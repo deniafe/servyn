@@ -3,6 +3,7 @@ import { z } from "zod";
 import { desc, getDb, liveListings } from "@servyn/db";
 import { getCurrentIdentity } from "@/lib/auth";
 import { loadMarketplaceStatsMap } from "@/lib/marketplace-stats";
+import { coarsenCoordinate } from "@/lib/public-location";
 
 const CreateListingSchema = z.object({
   kind: z.enum(["service", "product"]),
@@ -89,8 +90,13 @@ export async function GET(): Promise<NextResponse> {
       ok: true,
       listings: rows.map((r) => {
         const stats = statsMap.get(r.id);
+        const { address: _address, lat, lng, ...publicRow } = r;
+        void _address;
         return {
-          ...r,
+          ...publicRow,
+          address: null,
+          lat: coarsenCoordinate(lat) ?? null,
+          lng: coarsenCoordinate(lng) ?? null,
           soldCount: stats?.soldCount ?? 0,
           reviewCount: stats?.reviewCount ?? 0,
           avgRating: stats?.avgRating ?? 0,

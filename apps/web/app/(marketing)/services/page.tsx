@@ -16,6 +16,7 @@ import {
 } from "@/lib/data/services";
 import { SERVICE_PROVIDERS } from "@/lib/mock-services";
 import { loadMarketplaceStatsMap } from "@/lib/marketplace-stats";
+import { coarsenCoordinate } from "@/lib/public-location";
 
 export const metadata: Metadata = {
   title: "Services in Manchester — Servyn",
@@ -76,9 +77,9 @@ async function loadLiveServiceProviders(
         id: row.slug,
         ownerUserId: row.ownerUserId,
         photos: Array.isArray(row.photos) ? row.photos : [],
-        address: row.address ?? undefined,
-        lat: typeof row.lat === "number" ? row.lat : undefined,
-        lng: typeof row.lng === "number" ? row.lng : undefined,
+        address: undefined,
+        lat: coarsenCoordinate(row.lat),
+        lng: coarsenCoordinate(row.lng),
         initials,
         name: row.ownerName,
         categorySlug: catMeta.slug,

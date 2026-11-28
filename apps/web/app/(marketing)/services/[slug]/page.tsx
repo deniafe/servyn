@@ -12,6 +12,7 @@ import {
 } from "@/lib/data/services";
 import { SERVICE_PROVIDERS } from "@/lib/mock-services";
 import { loadMarketplaceStatsMap } from "@/lib/marketplace-stats";
+import { coarsenCoordinate } from "@/lib/public-location";
 
 async function resolveProvider(slug: string): Promise<ServiceProvider | null> {
   const staticProvider = await getServiceProviderBySlug(slug, true);
@@ -63,9 +64,9 @@ async function resolveProvider(slug: string): Promise<ServiceProvider | null> {
       id: row.slug,
       ownerUserId: row.ownerUserId,
       photos: Array.isArray(row.photos) ? row.photos : [],
-      address: row.address ?? undefined,
-      lat: typeof row.lat === "number" ? row.lat : undefined,
-      lng: typeof row.lng === "number" ? row.lng : undefined,
+      address: undefined,
+      lat: coarsenCoordinate(row.lat),
+      lng: coarsenCoordinate(row.lng),
       initials: initials || "SV",
       name: row.ownerName,
       categorySlug: "other-local-services" as ServiceCategorySlug,

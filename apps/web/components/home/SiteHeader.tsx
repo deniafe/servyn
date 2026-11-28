@@ -265,9 +265,11 @@ export function SiteHeader() {
               </span>
             </motion.button>
 
-            <React.Suspense fallback={<div className="h-9 w-24 rounded-full bg-cream/10" />}>
-              <HeaderAuthSlot />
-            </React.Suspense>
+            <div className="max-[480px]:hidden">
+              <React.Suspense fallback={<div className="h-9 w-24 rounded-full bg-cream/10" />}>
+                <HeaderAuthSlot />
+              </React.Suspense>
+            </div>
 
             <motion.button
               type="button"
@@ -275,7 +277,7 @@ export function SiteHeader() {
               aria-label={mobileOpen ? "Close menu" : "Menu"}
               aria-expanded={mobileOpen}
               onClick={() => setMobileOpen((prev) => !prev)}
-              className="inline-flex size-10 cursor-pointer items-center justify-center rounded-[12px] text-cream-85 transition-colors hover:bg-cream/10 hover:text-gold-300 min-[921px]:hidden"
+              className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-[12px] text-cream-85 transition-colors hover:bg-cream/10 hover:text-gold-300 min-[921px]:hidden"
             >
               {mobileOpen ? (
                 <X className="size-5" aria-hidden="true" />
