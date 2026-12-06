@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { ArrowLeft, ArrowRight, Check, ShieldCheck, Store } from "lucide-react";
-import { TurnstileWidget } from "@/components/observability/TurnstileWidget";
 
 const PRODUCT_CATEGORIES = [
   "African food & pantry",
@@ -28,7 +27,6 @@ export function SellerOnboardingWizard({
   const [dispatchWindow, setDispatchWindow] = React.useState("1–2 working days (UK)");
   const [ageConfirmed, setAgeConfirmed] = React.useState(false);
   const [termsAccepted, setTermsAccepted] = React.useState(false);
-  const [turnstileToken, setTurnstileToken] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -80,7 +78,6 @@ export function SellerOnboardingWizard({
         body: JSON.stringify({
           businessName: storefrontName.trim(),
           description: summary,
-          turnstileToken: turnstileToken ?? undefined,
         }),
       });
 
@@ -269,8 +266,6 @@ export function SellerOnboardingWizard({
               </span>
             </label>
           </div>
-
-          <TurnstileWidget action="become_seller" onToken={setTurnstileToken} />
         </div>
       ) : null}
 

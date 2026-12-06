@@ -8,7 +8,6 @@ import {
   createIdentityRepository,
   resolveRoles,
 } from "@servyn/domain-identity";
-import { getClientIp, verifyTurnstileToken } from "@servyn/observability";
 import { ACTIVE_ROLE_COOKIE, getCurrentIdentity } from "@/lib/auth";
 import { createApiLogger, enforceRateLimit } from "@/lib/api-guard";
 
@@ -37,40 +36,6 @@ export async function POST(request: Request): Promise<NextResponse> {
   if (!parsed.success) {
     return NextResponse.json(
       { ok: false, error: { code: "VALIDATION_ERROR", message: "Invalid vendor details" } },
-      { status: 400 },
-    );
-  }
-
-  const turnstile = await verifyTurnstileToken(
-    parsed.data.turnstileToken,
-    getClientIp(request),
-  );
-  if (!turnstile.success && turnstile.errorCodes.includes("missing-secret-key")) {
-    logger.error("turnstile_not_configured", { userId: current.identity.user.id });
-    return NextResponse.json(
-      {
-        ok: false,
-        error: {
-          code: "VERIFICATION_UNAVAILABLE",
-          message: "Verification is temporarily unavailable. Please try again later.",
-        },
-      },
-      { status: 503 },
-    );
-  }
-  if (!turnstile.success) {
-    logger.warn("turnstile_rejected", {
-      userId: current.identity.user.id,
-      errorCodes: turnstile.errorCodes,
-    });
-    return NextResponse.json(
-      {
-        ok: false,
-        error: {
-          code: "TURNSTILE_FAILED",
-          message: "Bot verification failed. Please retry the check and submit again.",
-        },
-      },
       { status: 400 },
     );
   }

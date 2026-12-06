@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { ArrowLeft, ArrowRight, Check, ShieldAlert, ShieldCheck } from "lucide-react";
-import { TurnstileWidget } from "@/components/observability/TurnstileWidget";
 
 const SERVICE_CATEGORIES = [
   "Hair & beauty",
@@ -48,7 +47,6 @@ export function VendorOnboardingWizard({
   );
   const [ageConfirmed, setAgeConfirmed] = React.useState(false);
   const [termsAccepted, setTermsAccepted] = React.useState(false);
-  const [turnstileToken, setTurnstileToken] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -102,7 +100,6 @@ export function VendorOnboardingWizard({
         body: JSON.stringify({
           businessName: businessName.trim(),
           description: summary,
-          turnstileToken: turnstileToken ?? undefined,
         }),
       });
 
@@ -328,8 +325,6 @@ export function VendorOnboardingWizard({
               </span>
             </label>
           </div>
-
-          <TurnstileWidget action="become_vendor" onToken={setTurnstileToken} />
         </div>
       ) : null}
 
