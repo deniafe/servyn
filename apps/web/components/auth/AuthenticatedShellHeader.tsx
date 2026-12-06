@@ -7,6 +7,7 @@ import { UserButton } from "@clerk/nextjs";
 import { Menu, Plus, X } from "lucide-react";
 import type { RoleContext } from "@servyn/shared";
 import { RoleSwitcher } from "@/components/auth/RoleSwitcher";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import { servynClerkAppearance } from "@/lib/clerk-appearance";
 import { cn } from "@/lib/utils";
 
@@ -35,9 +36,9 @@ export function AuthenticatedShellHeader({ roles, activeRole }: AuthenticatedShe
           <Link
             href="/"
             aria-label="Servyn home"
-            className="font-serif text-[22px] leading-none font-[650] tracking-[-0.01em] text-cream sm:text-[25px]"
+            className="flex shrink-0 items-center"
           >
-            Serv<em className="not-italic text-gold-400">yn</em>
+            <BrandLogo className="h-7 sm:h-8" />
           </Link>
 
           <nav aria-label="Shell navigation" className="hidden items-center gap-4 md:flex">

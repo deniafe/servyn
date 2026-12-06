@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, BadgeCheck, Lock, ShieldCheck } from "lucide-react";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 
 export interface AuthShellProps {
   badge?: string;
@@ -49,9 +50,9 @@ export function AuthShell({
             <Link
               href="/"
               aria-label="Servyn home"
-              className="inline-flex items-baseline font-serif text-[29px] font-[650] tracking-[-0.01em] text-cream"
+              className="inline-flex items-center"
             >
-              Serv<em className="not-italic text-gold-400">yn</em>
+              <BrandLogo className="h-10" />
             </Link>
 
             <p className="max-w-sm font-serif text-3xl leading-[1.12] font-medium italic text-gold-300">
@@ -104,8 +105,8 @@ export function AuthShell({
             style={{ background: "var(--sv-kente)" }}
           />
           <div className="flex items-center justify-between px-4 py-3">
-            <Link href="/" className="font-serif text-xl font-[650] tracking-[-0.01em] text-cream">
-              Serv<em className="not-italic text-gold-400">yn</em>
+            <Link href="/" aria-label="Servyn home" className="inline-flex items-center">
+              <BrandLogo className="h-7" />
             </Link>
             <span className="text-xs text-cream-75">Manchester first</span>
           </div>

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowUp } from "lucide-react";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import { CookiePreferencesTrigger } from "@/components/home/CookiePreferencesTrigger";
 
 interface FooterColumn {
@@ -55,9 +56,10 @@ export function SiteFooter() {
         <div>
           <Link
             href="#top"
-            className="inline-flex items-baseline font-serif text-[26px] leading-none font-[650] tracking-[-0.01em] text-cream"
+            aria-label="Servyn home"
+            className="inline-flex items-center"
           >
-            Serv<em className="not-italic text-gold-400">yn</em>
+            <BrandLogo className="h-9" />
           </Link>
           <p className="mt-3 font-serif text-[14px] italic text-gold-400">
             &ldquo;For the community, by the community.&rdquo;

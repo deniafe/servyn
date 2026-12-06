@@ -20,6 +20,7 @@ import {
 } from "@/components/home/BrowseMenu";
 import { useCart } from "@/components/home/CartProvider";
 import { HeaderAuthSlot } from "@/components/auth/HeaderAuthSlot";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import { NotificationsMenu } from "@/components/home/NotificationsMenu";
 import {
   Popover,
@@ -127,12 +128,9 @@ export function SiteHeader() {
           <Link
             href="/"
             aria-label="Servyn home"
-            className="group flex items-baseline font-serif text-[27px] leading-none font-[650] tracking-[-0.01em] text-cream max-[720px]:text-[23px]"
+            className="flex shrink-0 items-center"
           >
-            Serv
-            <em className="not-italic text-gold-400 transition-[text-shadow] duration-200 group-hover:[text-shadow:0_0_18px_rgba(242,184,75,0.7)]">
-              yn
-            </em>
+            <BrandLogo priority className="h-8 max-[720px]:h-7" />
           </Link>
 
           <Popover open={areaOpen} onOpenChange={setAreaOpen}>
