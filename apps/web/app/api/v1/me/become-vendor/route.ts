@@ -45,6 +45,19 @@ export async function POST(request: Request): Promise<NextResponse> {
     parsed.data.turnstileToken,
     getClientIp(request),
   );
+  if (!turnstile.success && turnstile.errorCodes.includes("missing-secret-key")) {
+    logger.error("turnstile_not_configured", { userId: current.identity.user.id });
+    return NextResponse.json(
+      {
+        ok: false,
+        error: {
+          code: "VERIFICATION_UNAVAILABLE",
+          message: "Verification is temporarily unavailable. Please try again later.",
+        },
+      },
+      { status: 503 },
+    );
+  }
   if (!turnstile.success) {
     logger.warn("turnstile_rejected", {
       userId: current.identity.user.id,
