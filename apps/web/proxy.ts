@@ -4,6 +4,10 @@ import { MFA_ENROLLED_COOKIE, verifyMfaEnrolledToken } from "@/lib/mfa-session-c
 
 const isProtectedRoute = createRouteMatcher([
   "/dashboard(.*)",
+  "/book(.*)",
+  "/bookings(.*)",
+  "/quotes(.*)",
+  "/disputes(.*)",
   "/vendor(.*)",
   "/seller(.*)",
   "/account(.*)",
@@ -24,7 +28,28 @@ function hasMfaClaim(sessionClaims: unknown): boolean {
 }
 
 export default clerkMiddleware(async (auth, req) => {
-  if (req.nextUrl.pathname === "/api/v1/marketplace/listings" && req.method === "GET") {
+  if (
+    req.method === "GET" &&
+    (req.nextUrl.pathname === "/api/v1/marketplace/listings" ||
+      req.nextUrl.pathname === "/api/v1/categories" ||
+      req.nextUrl.pathname === "/api/v1/locations" ||
+      req.nextUrl.pathname === "/api/v1/services/search" ||
+      req.nextUrl.pathname.startsWith("/api/v1/vendors/") ||
+      /^\/api\/v1\/services\/[^/]+\/slots$/.test(req.nextUrl.pathname))
+  ) {
+    return;
+  }
+  if (
+    req.method === "POST" &&
+    (req.nextUrl.pathname === "/api/v1/ai-match" ||
+      req.nextUrl.pathname === "/api/v1/ai-match/feedback")
+  ) {
+    return;
+  }
+  if (
+    req.method === "POST" &&
+    req.nextUrl.pathname === "/api/webhooks/stripe"
+  ) {
     return;
   }
   if (!isProtectedRoute(req)) return;

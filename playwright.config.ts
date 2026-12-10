@@ -34,6 +34,8 @@ export default defineConfig({
     timeout: 120_000,
     env: {
       INNGEST_DEV: "1",
+      // U15: shorten the auto-release window so the timer path is testable.
+      SERVYN_AUTO_RELEASE_MS: "30000",
     },
   },
 });

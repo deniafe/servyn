@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { CircleCheck, MapPin, ShieldCheck } from "lucide-react";
@@ -13,14 +14,19 @@ import { ProtectedPaymentSection } from "@/components/home/ProtectedPaymentSecti
 import { SiteFooter } from "@/components/home/SiteFooter";
 import { SiteHeader } from "@/components/home/SiteHeader";
 import { HomeDataSectionsSkeleton } from "@/components/ui/skeleton";
-import {
-  getCategoryCounts,
-  getFeaturedProviders,
-} from "@/lib/data/services";
-import {
-  getFeaturedMarketProducts,
-  getMarketProductCount,
-} from "@/lib/data/market";
+import { JsonLdScript } from "@/components/seo/JsonLdScript";
+import { buildWebSiteSchema, buildOrganizationSchema } from "@/lib/seo/json-ld";
+import { buildMetadata, SITE_URL } from "@/lib/seo/metadata";
+import { getCategoryCounts, getFeaturedProviders } from "@/lib/data/services";
+import { getFeaturedMarketProducts, getMarketProductCount } from "@/lib/data/market";
+
+export const metadata: Metadata = buildMetadata({
+  title: "Servyn — Find your people. Book your services. Shop your culture.",
+  description:
+    "UK-focused Afro-Caribbean marketplace to discover and book trusted local services, shop African products, and build lasting relationships with verified providers. Live in Manchester.",
+  canonical: SITE_URL,
+  ogType: "website",
+});
 
 async function HomeCatalogueSections() {
   // Opt into request-time streaming so the hero shell paints immediately while
@@ -36,10 +42,7 @@ async function HomeCatalogueSections() {
 
   return (
     <>
-      <CategorySection
-        categoryCounts={categoryCounts}
-        marketProductCount={marketProductCount}
-      />
+      <CategorySection categoryCounts={categoryCounts} marketProductCount={marketProductCount} />
       <CommunityFavouritesSection providers={featuredProviders} />
       <AfricanMarketSection products={featuredProducts} />
     </>
@@ -50,6 +53,7 @@ export default function Home() {
   return (
     <div id="top" className="flex min-h-screen flex-col bg-cream text-ink">
       <SiteHeader />
+      <JsonLdScript schema={[buildWebSiteSchema(SITE_URL), buildOrganizationSchema(SITE_URL)]} />
 
       <main className="flex flex-1 flex-col pt-[var(--sv-hdr-h)]">
         <section
@@ -59,33 +63,24 @@ export default function Home() {
           <div className="mx-auto grid w-full max-w-[1240px] grid-cols-1 items-center gap-10 px-6 pt-8 pb-36 lg:grid-cols-[1.08fr_0.92fr] lg:gap-12 lg:px-8 lg:py-10">
             <div className="flex flex-col items-start">
               <HeroRevealItem delay={0.02} y={10}>
-                <p className="mb-4 text-[13px] font-normal text-cream-60">
-                  Greater Manchester
-                </p>
+                <p className="mb-4 text-[13px] font-normal text-cream-60">Greater Manchester</p>
               </HeroRevealItem>
 
               <HeroRevealItem delay={0.06} y={16} blur>
                 <h1 className="mb-5 max-w-[18ch] font-serif [font-optical-sizing:auto] [font-variation-settings:'WONK'_0] text-[clamp(2.25rem,4.4vw,3.75rem)] leading-[1.06] font-medium tracking-[-0.025em] text-cream">
-                  Book trusted{" "}
-                  <span className="whitespace-nowrap">Afro-Caribbean</span>{" "}
-                  services across Manchester
+                  Book trusted <span className="whitespace-nowrap">Afro-Caribbean</span> services
+                  across Manchester
                 </h1>
               </HeroRevealItem>
 
               <HeroRevealItem delay={0.12} y={14}>
                 <p className="mb-8 max-w-[48ch] text-[16px] leading-[1.6] font-normal text-cream-75">
-                  Hair, barbering, catering, childcare, tailoring and home
-                  services from verified local providers — plus an African
-                  market for pantry staples, fabrics and craft.
+                  Hair, barbering, catering, childcare, tailoring and home services from verified
+                  local providers — plus an African market for pantry staples, fabrics and craft.
                 </p>
               </HeroRevealItem>
 
-              <HeroRevealItem
-                delay={0.18}
-                y={14}
-                scale={0.985}
-                className="w-full"
-              >
+              <HeroRevealItem delay={0.18} y={14} scale={0.985} className="w-full">
                 <HeroSearch />
               </HeroRevealItem>
 

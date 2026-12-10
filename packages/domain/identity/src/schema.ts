@@ -22,17 +22,30 @@ export type VerificationMetadata = z.infer<typeof VerificationMetadataSchema>;
 export const ConsentPreferencesSchema = z.object({
   essential: z.literal(true),
   analytics: z.boolean(),
-  marketing: z.boolean(),
+  maps: z.boolean().default(false),
+  marketing: z.boolean().default(false),
+  ai_match: z.boolean().default(false),
   updatedAt: z.string().datetime(),
   version: z.literal(1),
 });
 
 export type ConsentPreferences = z.infer<typeof ConsentPreferencesSchema>;
 
-export const UpdateConsentInputSchema = z.object({
-  analytics: z.boolean(),
-  marketing: z.boolean(),
-});
+export const UpdateConsentInputSchema = z
+  .object({
+    analytics: z.boolean().optional(),
+    maps: z.boolean().optional(),
+    marketing: z.boolean().optional(),
+    ai_match: z.boolean().optional(),
+  })
+  .refine(
+    (data) =>
+      data.analytics !== undefined ||
+      data.maps !== undefined ||
+      data.marketing !== undefined ||
+      data.ai_match !== undefined,
+    { message: "At least one consent preference must be provided" },
+  );
 
 export type UpdateConsentInput = z.infer<typeof UpdateConsentInputSchema>;
 

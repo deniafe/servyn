@@ -1,6 +1,9 @@
 import { sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
+  boolean,
   check,
+  customType,
   index,
   integer,
   jsonb,
@@ -9,6 +12,18 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+
+/**
+ * Read-only tsvector column type for Drizzle.
+ * The column is GENERATED ALWAYS AS … STORED and must never appear in
+ * INSERT or UPDATE statements. It is declared here only for SELECT queries.
+ * Nullable because generated columns return null on rows that pre-date the migration.
+ */
+const tsvector = customType<{ data: string | null }>({
+  dataType() {
+    return "tsvector";
+  },
+});
 import { geometry } from "../geometry";
 import { vendorProfiles, users } from "./identity";
 
@@ -22,14 +37,24 @@ export const categories = pgTable(
     name: text("name").notNull(),
     kind: text("kind").notNull().$type<"service" | "product">(),
     trustTier: text("trust_tier").notNull().default("standard").$type<"standard" | "enhanced">(),
+    description: text("description"), // SEO intro copy (U08 category pages)
+    tint: text("tint"), // soft-bg tile tint key: peach|blush|mint|sky|lav|butter|rose|sage
+    icon: text("icon"), // lucide icon key rendered via a typed map in apps/web
+    sortOrder: integer("sort_order").notNull().default(0),
+    active: boolean("active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex("categories_slug_idx").on(t.slug),
     index("categories_kind_idx").on(t.kind),
     index("categories_parent_id_idx").on(t.parentId),
+    index("categories_active_idx").on(t.active),
     check("categories_kind_check", sql`${t.kind} IN ('service', 'product')`),
     check("categories_trust_tier_check", sql`${t.trustTier} IN ('standard', 'enhanced')`),
+    check(
+      "categories_tint_check",
+      sql`${t.tint} IS NULL OR ${t.tint} IN ('peach', 'blush', 'mint', 'sky', 'lav', 'butter', 'rose', 'sage')`,
+    ),
   ],
 );
 
@@ -62,6 +87,14 @@ export const services = pgTable(
       .notNull()
       .default("draft")
       .$type<"draft" | "active" | "paused" | "deleted">(),
+    // U07 expand-only additions
+    addOns: jsonb("add_ons"), // parsed with ServiceAddOnsSchema at repo
+    depositMinor: integer("deposit_minor"), // optional deposit in pence
+    // U09 expand-only: generated FTS column — read-only, never in INSERT/UPDATE
+    searchVector: tsvector("search_vector"),
+    // U11 expand-only: per-service availability config
+    leadTimeMinutes: integer("lead_time_minutes").notNull().default(0),
+    bufferMinutes: integer("buffer_minutes").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -124,3 +157,30 @@ export const products = pgTable(
 
 export type ProductRow = typeof products.$inferSelect;
 export type NewProductRow = typeof products.$inferInsert;
+// ─── locations ────────────────────────────────────────────────────────────────
+// Operational geography (where Servyn operates: cities and service areas),
+// NOT vendor service areas (those live on vendor_profiles). Expanding
+// Manchester → Birmingham → London is a data change (AD-16 / AD-40).
+export const locations = pgTable(
+  "locations",
+  {
+    id: text("id").primaryKey(), // ULID
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    kind: text("kind").notNull().$type<"city" | "area">(),
+    parentId: text("parent_id").references((): AnyPgColumn => locations.id), // area → city
+    center: geometry("center").notNull(), // PostGIS Point(4326) WKT
+    active: boolean("active").notNull().default(true),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("locations_slug_idx").on(t.slug),
+    index("locations_kind_idx").on(t.kind),
+    index("locations_parent_id_idx").on(t.parentId),
+    index("locations_center_gist_idx").using("gist", sql`${t.center}`),
+    check("locations_kind_check", sql`${t.kind} IN ('city', 'area')`),
+  ],
+);
+export type LocationRow = typeof locations.$inferSelect;
+export type NewLocationRow = typeof locations.$inferInsert;

@@ -36,6 +36,8 @@ export default function GlobalError({
             >
               Try again
             </button>
+            {/* global-error replaces the root layout, so next/link (router context) is unavailable. */}
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a
               href="/"
               className="rounded-full border-[1.5px] border-line-2 px-5 py-2.5 text-sm font-semibold text-ink-2 transition-colors hover:border-leaf-500 hover:bg-leaf-50"

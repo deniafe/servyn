@@ -4,6 +4,9 @@ import { eq, getDb, liveListings, or } from "@servyn/db";
 import { SiteFooter } from "@/components/home/SiteFooter";
 import { SiteHeader } from "@/components/home/SiteHeader";
 import { MarketProductDetail } from "@/components/market/MarketProductDetail";
+import { JsonLdScript } from "@/components/seo/JsonLdScript";
+import { buildBreadcrumbSchema, buildProductSchema } from "@/lib/seo/json-ld";
+import { buildMetadata, SITE_URL } from "@/lib/seo/metadata";
 import { loadMarketplaceStatsMap } from "@/lib/marketplace-stats";
 import {
   MARKET_PRODUCTS,
@@ -70,26 +73,42 @@ export async function generateMetadata({
   if (!product) {
     return { title: "Product Not Found — Servyn Market" };
   }
-  return {
+  return buildMetadata({
     title: `${product.name} — Servyn Market`,
     description: product.originNote.slice(0, 160),
-  };
+    canonical: `${SITE_URL}/market/${slug}`,
+    ogType: "website",
+  });
 }
 
-export default async function MarketProductPage({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
+export default async function MarketProductPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const product = await resolveProduct(decodeURIComponent(slug));
   if (!product) {
     notFound();
   }
 
+  const schemas = [
+    buildBreadcrumbSchema([
+      { name: "Home", url: SITE_URL },
+      { name: "African Market", url: `${SITE_URL}/market` },
+      { name: product.name, url: `${SITE_URL}/market/${slug}` },
+    ]),
+    buildProductSchema({
+      name: product.name,
+      description: product.originNote,
+      url: `${SITE_URL}/market/${slug}`,
+      seller: product.vendor,
+      retailPrice: product.retailPrice,
+      currency: "GBP",
+      availability: (product.stock ?? 1) > 0 ? "InStock" : "OutOfStock",
+    }),
+  ];
+
   return (
     <div className="flex min-h-screen flex-col bg-cream text-ink">
       <SiteHeader />
+      <JsonLdScript schema={schemas} />
       <main className="flex-1 pt-[var(--sv-hdr-h)]">
         <MarketProductDetail product={product} />
       </main>

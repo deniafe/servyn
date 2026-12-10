@@ -26,6 +26,7 @@ import {
   useRevealMotion,
 } from "@/components/ui/motion";
 import { StripeCheckoutDialog } from "@/components/demo/StripeCheckoutDialog";
+import { QuoteRequestFormDialog } from "@/components/booking/QuoteRequestFormDialog";
 import { LeafletServiceMap } from "@/components/services/LeafletServiceMap";
 import {
   createInvoiceAndSend,
@@ -234,6 +235,7 @@ export function ServiceProviderDetail({
   const [selectedTime, setSelectedTime] = React.useState<string | null>(null);
   const [bookingConfirmed, setBookingConfirmed] = React.useState(false);
   const [bookingHint, setBookingHint] = React.useState<string | null>(null);
+  const [quoteOpen, setQuoteOpen] = React.useState(false);
 
   const [messageOpen, setMessageOpen] = React.useState(false);
   const [messageText, setMessageText] = React.useState("");
@@ -1282,6 +1284,23 @@ export function ServiceProviderDetail({
                 >
                   Your listing · View customer enquiries
                 </Link>
+              ) : selectedOffering?.isRealService && selectedOffering.bookingModel === "quote" ? (
+                <button
+                  type="button"
+                  onClick={() => setQuoteOpen(true)}
+                  className="mt-5 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-linear-to-b from-grad-gold-1 to-grad-gold-2 px-5 py-3.5 text-[14.5px] font-bold text-gold-ink shadow-gold hover:brightness-[1.03]"
+                >
+                  <span>Request a quote</span>
+                  <ArrowRight className="size-4" strokeWidth={2} aria-hidden="true" />
+                </button>
+              ) : selectedOffering?.isRealService ? (
+                <Link
+                  href={`/book/${encodeURIComponent(selectedOffering.id)}`}
+                  className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-linear-to-b from-grad-gold-1 to-grad-gold-2 px-5 py-3.5 text-[14.5px] font-bold text-gold-ink shadow-gold hover:brightness-[1.03]"
+                >
+                  <span>Book now</span>
+                  <ArrowRight className="size-4" strokeWidth={2} aria-hidden="true" />
+                </Link>
               ) : (
                 <motion.button
                   type="button"
@@ -1305,6 +1324,17 @@ export function ServiceProviderDetail({
             </motion.div>
           )}
           </AnimatePresence>
+
+          {selectedOffering?.isRealService && selectedOffering.bookingModel === "quote" && (
+            <QuoteRequestFormDialog
+              open={quoteOpen}
+              onOpenChange={setQuoteOpen}
+              vendorSlug={provider.id}
+              vendorName={provider.name}
+              serviceId={selectedOffering.id}
+              serviceTitle={selectedOffering.name}
+            />
+          )}
 
           <div className="mt-5 flex flex-col gap-2.5 border-t border-cream-line pt-4 text-[12px] leading-relaxed text-cream-75">
             <p className="flex items-start gap-2">

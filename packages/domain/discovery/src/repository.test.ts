@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { EmbeddingEntityTypeSchema, EmbeddingVectorSchema } from "./schema.js";
+import { EmbeddingEntityTypeSchema, EmbeddingVectorSchema } from "./schema";
 
 describe("EmbeddingEntityTypeSchema", () => {
   it("accepts valid entity types", () => {

@@ -2,46 +2,20 @@
 
 import * as React from "react";
 import { ArrowLeft, ArrowRight, Check, ShieldAlert, ShieldCheck } from "lucide-react";
-
-const SERVICE_CATEGORIES = [
-  "Hair & beauty",
-  "Barbering & grooming",
-  "Events & celebrations",
-  "Event decoration & styling",
-  "Event rentals",
-  "DJs & MCs",
-  "Catering & food",
-  "Cakes & baking",
-  "Childcare & family support",
-  "Fashion & tailoring",
-  "Home services",
-  "Other local services",
-] as const;
-
-const MANCHESTER_AREAS = [
-  "Greater Manchester",
-  "Hulme & Moss Side",
-  "Salford",
-  "Cheetham Hill",
-  "Levenshulme",
-  "Chorlton & Didsbury",
-  "Trafford",
-  "Oldham",
-] as const;
+import type { CategoryNodeDto, LocationDto } from "@servyn/shared";
 
 export interface VendorOnboardingWizardProps {
   defaultBusinessName: string;
   hasMfa: boolean;
 }
 
-export function VendorOnboardingWizard({
-  defaultBusinessName,
-}: VendorOnboardingWizardProps) {
+export function VendorOnboardingWizard({ defaultBusinessName }: VendorOnboardingWizardProps) {
   const [step, setStep] = React.useState<1 | 2 | 3>(1);
   const [businessName, setBusinessName] = React.useState(defaultBusinessName);
-  const [category, setCategory] = React.useState<string>("Hair & beauty");
+  const [category, setCategory] = React.useState<string>("");
+  const [categoryId, setCategoryId] = React.useState<string>("");
   const [bio, setBio] = React.useState("");
-  const [serviceArea, setServiceArea] = React.useState<string>("Greater Manchester");
+  const [serviceArea, setServiceArea] = React.useState<string>("");
   const [bookingModel, setBookingModel] = React.useState<"request" | "instant" | "quote">(
     "request",
   );
@@ -50,7 +24,53 @@ export function VendorOnboardingWizard({
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  const isChildcare = category === "Childcare & family support";
+  // Load categories and areas from canonical DB via API
+  const [serviceCategories, setServiceCategories] = React.useState<CategoryNodeDto[]>([]);
+  const [serviceAreas, setServiceAreas] = React.useState<LocationDto[]>([]);
+  const [loadingTaxonomy, setLoadingTaxonomy] = React.useState(true);
+
+  React.useEffect(() => {
+    void (async () => {
+      try {
+        const [catRes, locRes] = await Promise.all([
+          fetch("/api/v1/categories?kind=service"),
+          fetch("/api/v1/locations"),
+        ]);
+        const catData = (await catRes.json()) as {
+          ok: boolean;
+          data?: { categories: CategoryNodeDto[] };
+        };
+        const locData = (await locRes.json()) as {
+          ok: boolean;
+          data?: { locations: LocationDto[] };
+        };
+
+        const cats = catData.ok ? (catData.data?.categories ?? []) : [];
+        const locs = locData.ok
+          ? (locData.data?.locations ?? []).filter((l) => l.kind === "area")
+          : [];
+
+        setServiceCategories(cats);
+        setServiceAreas(locs);
+
+        // Seed defaults
+        if (cats.length > 0 && !category) {
+          setCategory(cats[0]!.name);
+          setCategoryId(cats[0]!.id);
+        }
+        if (locs.length > 0 && !serviceArea) {
+          setServiceArea(locs[0]!.name);
+        }
+      } catch {
+        // graceful degradation — form still usable with empty lists
+      } finally {
+        setLoadingTaxonomy(false);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const isChildcare = category.toLowerCase().includes("childcare");
 
   function handleNextStep() {
     setError(null);
@@ -94,12 +114,17 @@ export function VendorOnboardingWizard({
         .join(" · ")
         .slice(0, 500);
 
+      const locationSlug = serviceAreas.find((l) => l.name === serviceArea)?.slug;
+
       const res = await fetch("/api/v1/me/become-vendor", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           businessName: businessName.trim(),
           description: summary,
+          categoryId: categoryId || undefined,
+          bookingModel,
+          locationSlug,
         }),
       });
 
@@ -179,18 +204,29 @@ export function VendorOnboardingWizard({
             <label htmlFor="vendor-category" className="block text-xs font-semibold text-ink-2">
               Primary service category
             </label>
-            <select
-              id="vendor-category"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="w-full rounded-md border-[1.5px] border-line-2 bg-surface-2 px-3.5 py-2.5 text-sm font-medium text-ink focus:border-gold-500 focus:bg-surface focus:outline-none"
-            >
-              {SERVICE_CATEGORIES.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
+            {loadingTaxonomy ? (
+              <div className="h-10 animate-pulse rounded-md bg-surface-2" />
+            ) : (
+              <select
+                id="vendor-category"
+                value={categoryId}
+                onChange={(e) => {
+                  setCategoryId(e.target.value);
+                  const found = serviceCategories.find((c) => c.id === e.target.value);
+                  setCategory(found?.name ?? "");
+                }}
+                className="w-full rounded-md border-[1.5px] border-line-2 bg-surface-2 px-3.5 py-2.5 text-sm font-medium text-ink focus:border-gold-500 focus:bg-surface focus:outline-none"
+              >
+                {serviceCategories.length === 0 && (
+                  <option value="">No categories available</option>
+                )}
+                {serviceCategories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.name}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           {isChildcare ? (
@@ -225,25 +261,34 @@ export function VendorOnboardingWizard({
         <div className="space-y-4">
           <div className="space-y-2">
             <span className="block text-xs font-semibold text-ink-2">Primary service area</span>
-            <div className="flex flex-wrap gap-2">
-              {MANCHESTER_AREAS.map((area) => {
-                const active = serviceArea === area;
-                return (
-                  <button
-                    key={area}
-                    type="button"
-                    onClick={() => setServiceArea(area)}
-                    className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                      active
-                        ? "border-leaf-800 bg-leaf-800 text-cream"
-                        : "border-line-2 bg-surface-2 text-ink-2 hover:border-gold-500"
-                    }`}
-                  >
-                    {area}
-                  </button>
-                );
-              })}
-            </div>
+            {loadingTaxonomy ? (
+              <div className="h-20 animate-pulse rounded-md bg-surface-2" />
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {serviceAreas.map((area) => {
+                  const active = serviceArea === area.name;
+                  return (
+                    <button
+                      key={area.id}
+                      type="button"
+                      onClick={() => setServiceArea(area.name)}
+                      className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                        active
+                          ? "border-leaf-800 bg-leaf-800 text-cream"
+                          : "border-line-2 bg-surface-2 text-ink-2 hover:border-gold-500"
+                      }`}
+                    >
+                      {area.name}
+                    </button>
+                  );
+                })}
+                {serviceAreas.length === 0 && (
+                  <span className="text-xs text-mut">
+                    No areas loaded — Greater Manchester applies by default.
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -292,12 +337,10 @@ export function VendorOnboardingWizard({
           <div className="flex items-start gap-3 rounded-md border border-line bg-surface-2 p-4 text-xs leading-relaxed text-ink-2">
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-leaf-600" aria-hidden="true" />
             <div>
-              <p className="font-semibold text-ink">
-                Ready to activate your vendor dashboard
-              </p>
+              <p className="font-semibold text-ink">Ready to activate your vendor dashboard</p>
               <p className="mt-0.5 text-mut">
-                You can list services, manage availability, and receive Stripe-held protected payouts
-                immediately. Optional 2FA can be enabled anytime in Account Security.
+                You can list services, manage availability, and receive Stripe-held protected
+                payouts immediately. Optional 2FA can be enabled anytime in Account Security.
               </p>
             </div>
           </div>

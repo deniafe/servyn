@@ -3,10 +3,12 @@
 import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Baby,
   BadgeCheck,
   Balloon,
+  BookmarkPlus,
   Brush,
   Cake,
   Calendar,
@@ -14,6 +16,7 @@ import {
   Heart,
   Home,
   LayoutGrid,
+  Map,
   MapPin,
   Mic,
   RotateCcw,
@@ -44,12 +47,20 @@ import {
 } from "@/components/ui/motion";
 import { formatMinorGBP, useDemoFlow } from "@/lib/demo-flow-store";
 import { cn } from "@/lib/utils";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { ServicesMapView } from "@/components/services/ServicesMapView";
 
 type SearchMode = "auto" | "ai" | "keyword";
 type SortOption = "recommended" | "rating" | "price-asc" | "price-desc" | "reviews";
 type RatingFilter = 0 | 4 | 4.5 | 4.8;
 
-const CATEGORY_ICONS: Record<ServiceCategorySlug, LucideIcon> = {
+const CATEGORY_ICONS: Record<string, LucideIcon> = {
   "hair-beauty": Scissors,
   "barbering-grooming": Brush,
   "events-celebrations": Balloon,
@@ -63,6 +74,8 @@ const CATEGORY_ICONS: Record<ServiceCategorySlug, LucideIcon> = {
   "home-services": Home,
   "other-local-services": LayoutGrid,
 };
+/** Unknown/admin-added categories fall back to the grid icon. */
+const categoryIcon = (slug: string): LucideIcon => CATEGORY_ICONS[slug] ?? LayoutGrid;
 
 const STARS = [0, 1, 2, 3, 4] as const;
 
@@ -96,12 +109,13 @@ export function ServicesDirectory({
         categories.find((c) => c.label.toLowerCase() === svc.category.toLowerCase()) ??
         categories[0]!;
       const pricePounds = Math.max(1, Math.round(svc.priceMinor / 100));
-      const initials = svc.providerName
-        .split(" ")
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((w) => w[0]?.toUpperCase() ?? "")
-        .join("") || "SV";
+      const initials =
+        svc.providerName
+          .split(" ")
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((w) => w[0]?.toUpperCase() ?? "")
+          .join("") || "SV";
       return {
         id: svc.slug,
         ownerUserId: svc.ownerUserId,
@@ -176,9 +190,9 @@ export function ServicesDirectory({
   const [query, setQuery] = React.useState(initialQuery);
   const [searchMode, setSearchMode] = React.useState<SearchMode>(initialMode);
   const [sortBy, setSortBy] = React.useState<SortOption>("recommended");
-  const [selectedCategory, setSelectedCategory] = React.useState<
-    "all" | ServiceCategorySlug
-  >(initialCategory);
+  const [selectedCategory, setSelectedCategory] = React.useState<"all" | ServiceCategorySlug>(
+    initialCategory,
+  );
   const [selectedArea, setSelectedArea] = React.useState("All Manchester");
   const [maxPrice, setMaxPrice] = React.useState(150);
   const [minRating, setMinRating] = React.useState<RatingFilter>(0);
@@ -187,11 +201,22 @@ export function ServicesDirectory({
   const [savedOnly, setSavedOnly] = React.useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = React.useState(false);
   const [savedIds, setSavedIds] = React.useState<Set<string>>(
-    () =>
-      new Set(
-        providers.filter((p) => p.defaultSaved).map((p) => p.id),
-      ),
+    () => new Set(providers.filter((p) => p.defaultSaved).map((p) => p.id)),
   );
+
+  // Map/list toggle — synced to URL ?view=map|list
+  const searchParamsHook = useSearchParams();
+  const router = useRouter();
+  const viewMode = (searchParamsHook.get("view") ?? "list") as "list" | "map";
+
+  function setViewMode(mode: "list" | "map") {
+    const next = new URLSearchParams(searchParamsHook.toString());
+    next.set("view", mode);
+    router.replace(`?${next.toString()}`, { scroll: false });
+  }
+
+  // Save-search dialog stub (backend wired in U19)
+  const [saveSearchOpen, setSaveSearchOpen] = React.useState(false);
 
   function resetAllFilters() {
     setQuery("");
@@ -223,17 +248,12 @@ export function ServicesDirectory({
 
   const parsedPriceMatch = query.match(/under\s*£?(\d+)/i);
   const queryPriceCap =
-    searchMode !== "keyword" && parsedPriceMatch
-      ? Number(parsedPriceMatch[1])
-      : null;
+    searchMode !== "keyword" && parsedPriceMatch ? Number(parsedPriceMatch[1]) : null;
 
   const queryTerms = query
     .toLowerCase()
     .replace(/under\s*£?\d+/gi, " ")
-    .replace(
-      /\b(in|near|for|a|an|the|this|saturday|sunday|friday|tomorrow|under|with)\b/gi,
-      " ",
-    )
+    .replace(/\b(in|near|for|a|an|the|this|saturday|sunday|friday|tomorrow|under|with)\b/gi, " ")
     .split(/[\s,]+/)
     .map((token) => token.trim())
     .filter((token) => token.length >= 2);
@@ -256,19 +276,14 @@ export function ServicesDirectory({
       .join(" ")
       .toLowerCase();
 
-    const matchedCount = queryTerms.filter((term) =>
-      haystack.includes(term),
-    ).length;
+    const matchedCount = queryTerms.filter((term) => haystack.includes(term)).length;
     return {
       matchedAll: matchedCount === queryTerms.length,
       matchedCount,
     };
   }
 
-  function matchesNonQueryFilters(
-    provider: ServiceProvider,
-    ignoreCategory = false,
-  ): boolean {
+  function matchesNonQueryFilters(provider: ServiceProvider, ignoreCategory = false): boolean {
     if (
       !ignoreCategory &&
       selectedCategory !== "all" &&
@@ -276,10 +291,7 @@ export function ServicesDirectory({
     ) {
       return false;
     }
-    if (
-      selectedArea !== "All Manchester" &&
-      provider.area !== selectedArea
-    ) {
+    if (selectedArea !== "All Manchester" && provider.area !== selectedArea) {
       return false;
     }
     if (maxPrice < 150 && provider.startingPrice > maxPrice) {
@@ -303,9 +315,7 @@ export function ServicesDirectory({
     return true;
   }
 
-  function filterByQuery(
-    candidates: ReadonlyArray<ServiceProvider>,
-  ): ServiceProvider[] {
+  function filterByQuery(candidates: ReadonlyArray<ServiceProvider>): ServiceProvider[] {
     if (queryTerms.length === 0) {
       return [...candidates];
     }
@@ -315,9 +325,7 @@ export function ServicesDirectory({
       ...getQueryScore(provider),
     }));
 
-    const exactMatches = scored
-      .filter((entry) => entry.matchedAll)
-      .map((entry) => entry.provider);
+    const exactMatches = scored.filter((entry) => entry.matchedAll).map((entry) => entry.provider);
 
     if (exactMatches.length > 0 || searchMode === "keyword") {
       return exactMatches;
@@ -331,9 +339,7 @@ export function ServicesDirectory({
       .map((entry) => entry.provider);
   }
 
-  const baseMatching = filterByQuery(
-    allProviders.filter((p) => matchesNonQueryFilters(p, true)),
-  );
+  const baseMatching = filterByQuery(allProviders.filter((p) => matchesNonQueryFilters(p, true)));
 
   const filteredProviders = filterByQuery(
     allProviders.filter((p) => matchesNonQueryFilters(p, false)),
@@ -354,9 +360,7 @@ export function ServicesDirectory({
     });
   }
   if (selectedCategory !== "all") {
-    const catLabel =
-      categories.find((c) => c.slug === selectedCategory)?.label ??
-      selectedCategory;
+    const catLabel = categories.find((c) => c.slug === selectedCategory)?.label ?? selectedCategory;
     activeChips.push({
       key: "category",
       label: catLabel,
@@ -414,8 +418,7 @@ export function ServicesDirectory({
     (verifiedOnly ? 1 : 0) +
     (savedOnly ? 1 : 0);
 
-  const isAllChipActive =
-    !availableThisWeek && minRating === 0 && maxPrice === 150 && !savedOnly;
+  const isAllChipActive = !availableThisWeek && minRating === 0 && maxPrice === 150 && !savedOnly;
 
   const sliderPercent = ((maxPrice - 10) / (150 - 10)) * 100;
 
@@ -434,13 +437,11 @@ export function ServicesDirectory({
           <div className="grid grid-cols-1 items-end gap-7 lg:grid-cols-[1.05fr_1fr] lg:gap-10">
             <motion.div {...mastheadReveal}>
               <h1 className="font-serif text-[clamp(2.25rem,4vw,3.3rem)] leading-[1.06] font-semibold tracking-[-0.025em] text-cream">
-                Find your{" "}
-                <em className="font-normal text-gold-400 italic">person.</em>
+                Find your <em className="font-normal text-gold-400 italic">person.</em>
               </h1>
               <p className="mt-3 max-w-[54ch] text-[15px] leading-relaxed text-cream-85">
-                Verified African &amp; Afro-Caribbean specialists across
-                Manchester — transparent starting prices and protected payment
-                on every booking.
+                Verified African &amp; Afro-Caribbean specialists across Manchester — transparent
+                starting prices and protected payment on every booking.
               </p>
               <div className="mt-4">
                 <Link
@@ -509,9 +510,7 @@ export function ServicesDirectory({
                         onClick={() => setSearchMode(mode.id)}
                         className={cn(
                           "relative z-[1] inline-flex cursor-pointer items-center gap-1 rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors",
-                          active
-                            ? "text-cream"
-                            : "text-ink-2 hover:text-ink",
+                          active ? "text-cream" : "text-ink-2 hover:text-ink",
                         )}
                       >
                         {active && (
@@ -521,9 +520,7 @@ export function ServicesDirectory({
                             className="absolute inset-0 -z-[1] rounded-full bg-leaf-900 shadow-xs"
                           />
                         )}
-                        {mode.id === "ai" && (
-                          <Sparkles className="size-3" aria-hidden="true" />
-                        )}
+                        {mode.id === "ai" && <Sparkles className="size-3" aria-hidden="true" />}
                         <span>{mode.label}</span>
                       </motion.button>
                     );
@@ -568,9 +565,7 @@ export function ServicesDirectory({
                 <button
                   type="button"
                   aria-pressed={minRating === 4.8}
-                  onClick={() =>
-                    setMinRating((prev) => (prev === 4.8 ? 0 : 4.8))
-                  }
+                  onClick={() => setMinRating((prev) => (prev === 4.8 ? 0 : 4.8))}
                   className={cn(
                     "inline-flex cursor-pointer items-center gap-1 rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors",
                     minRating === 4.8
@@ -593,9 +588,7 @@ export function ServicesDirectory({
                 <button
                   type="button"
                   aria-pressed={maxPrice === 30}
-                  onClick={() =>
-                    setMaxPrice((prev) => (prev === 30 ? 150 : 30))
-                  }
+                  onClick={() => setMaxPrice((prev) => (prev === 30 ? 150 : 30))}
                   className={cn(
                     "cursor-pointer rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors",
                     maxPrice === 30
@@ -618,10 +611,7 @@ export function ServicesDirectory({
                   )}
                 >
                   <Heart
-                    className={cn(
-                      "size-3.5",
-                      savedOnly ? "fill-red text-red" : "text-gold-300",
-                    )}
+                    className={cn("size-3.5", savedOnly ? "fill-red text-red" : "text-gold-300")}
                     strokeWidth={2}
                     aria-hidden="true"
                   />
@@ -658,7 +648,7 @@ export function ServicesDirectory({
             </button>
 
             {categories.map((category) => {
-              const Icon = CATEGORY_ICONS[category.slug];
+              const Icon = categoryIcon(category.slug);
               const isSelected = selectedCategory === category.slug;
               return (
                 <button
@@ -673,10 +663,7 @@ export function ServicesDirectory({
                   )}
                 >
                   <Icon
-                    className={cn(
-                      "size-3.5",
-                      isSelected ? "text-gold-400" : "text-leaf-600",
-                    )}
+                    className={cn("size-3.5", isSelected ? "text-gold-400" : "text-leaf-600")}
                     strokeWidth={1.75}
                     aria-hidden="true"
                   />
@@ -693,10 +680,7 @@ export function ServicesDirectory({
               onClick={() => setMobileFiltersOpen((prev) => !prev)}
               className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-line-2 bg-surface px-4 py-2 text-[13px] font-semibold text-ink shadow-soft"
             >
-              <SlidersHorizontal
-                className="size-3.5 text-leaf-700"
-                aria-hidden="true"
-              />
+              <SlidersHorizontal className="size-3.5 text-leaf-700" aria-hidden="true" />
               <span>Filters</span>
               {secondaryFilterCount > 0 && (
                 <span className="flex size-5 items-center justify-center rounded-full bg-leaf-900 text-[11px] font-bold text-cream tabular-nums">
@@ -747,9 +731,7 @@ export function ServicesDirectory({
                     onClick={() => setSelectedCategory("all")}
                     className={cn(
                       "relative z-[1] flex w-full cursor-pointer items-center justify-between rounded-[9px] px-2.5 py-[5px] text-[12px] font-semibold transition-colors",
-                      selectedCategory === "all"
-                        ? "text-cream"
-                        : "text-ink hover:bg-surface-2",
+                      selectedCategory === "all" ? "text-cream" : "text-ink hover:bg-surface-2",
                     )}
                   >
                     {selectedCategory === "all" && (
@@ -774,11 +756,9 @@ export function ServicesDirectory({
                 </li>
 
                 {categories.map((category) => {
-                  const Icon = CATEGORY_ICONS[category.slug];
+                  const Icon = categoryIcon(category.slug);
                   const isSelected = selectedCategory === category.slug;
-                  const count = baseMatching.filter(
-                    (p) => p.categorySlug === category.slug,
-                  ).length;
+                  const count = baseMatching.filter((p) => p.categorySlug === category.slug).length;
 
                   return (
                     <li key={category.slug}>
@@ -814,9 +794,7 @@ export function ServicesDirectory({
                         <span
                           className={cn(
                             "shrink-0 rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums",
-                            isSelected
-                              ? "bg-cream/15 text-cream"
-                              : "bg-surface-2 text-mut",
+                            isSelected ? "bg-cream/15 text-cream" : "bg-surface-2 text-mut",
                           )}
                         >
                           {count}
@@ -907,9 +885,7 @@ export function ServicesDirectory({
                       onClick={() => setMinRating(option.value)}
                       className={cn(
                         "relative z-[1] inline-flex cursor-pointer items-center justify-center gap-0.5 rounded-full py-1 text-[11px] font-semibold transition-colors tabular-nums",
-                        active
-                          ? "text-cream"
-                          : "text-ink-2 hover:text-ink",
+                        active ? "text-cream" : "text-ink-2 hover:text-ink",
                       )}
                     >
                       {active && (
@@ -924,9 +900,7 @@ export function ServicesDirectory({
                         <Star
                           className={cn(
                             "size-2.5",
-                            active
-                              ? "fill-gold-400 text-gold-400"
-                              : "fill-gold-500 text-gold-500",
+                            active ? "fill-gold-400 text-gold-400" : "fill-gold-500 text-gold-500",
                           )}
                           aria-hidden="true"
                         />
@@ -939,9 +913,7 @@ export function ServicesDirectory({
 
             <div className="mt-2.5 flex flex-col gap-1.5 px-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[12px] font-medium text-ink">
-                  Available this week
-                </span>
+                <span className="text-[12px] font-medium text-ink">Available this week</span>
                 <button
                   type="button"
                   role="switch"
@@ -950,9 +922,7 @@ export function ServicesDirectory({
                   onClick={() => setAvailableThisWeek((prev) => !prev)}
                   className={cn(
                     "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors",
-                    availableThisWeek
-                      ? "justify-end bg-leaf-700"
-                      : "justify-start bg-line-2",
+                    availableThisWeek ? "justify-end bg-leaf-700" : "justify-start bg-line-2",
                   )}
                 >
                   <motion.span
@@ -964,9 +934,7 @@ export function ServicesDirectory({
               </div>
 
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[12px] font-medium text-ink">
-                  Verified only
-                </span>
+                <span className="text-[12px] font-medium text-ink">Verified only</span>
                 <button
                   type="button"
                   role="switch"
@@ -975,9 +943,7 @@ export function ServicesDirectory({
                   onClick={() => setVerifiedOnly((prev) => !prev)}
                   className={cn(
                     "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors",
-                    verifiedOnly
-                      ? "justify-end bg-leaf-700"
-                      : "justify-start bg-line-2",
+                    verifiedOnly ? "justify-end bg-leaf-700" : "justify-start bg-line-2",
                   )}
                 >
                   <motion.span
@@ -1005,9 +971,7 @@ export function ServicesDirectory({
                   onClick={() => setSavedOnly((prev) => !prev)}
                   className={cn(
                     "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors",
-                    savedOnly
-                      ? "justify-end bg-leaf-700"
-                      : "justify-start bg-line-2",
+                    savedOnly ? "justify-end bg-leaf-700" : "justify-start bg-line-2",
                   )}
                 >
                   <motion.span
@@ -1024,11 +988,7 @@ export function ServicesDirectory({
               onClick={resetAllFilters}
               className="mt-2.5 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-line py-1.5 text-[12px] font-semibold text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink"
             >
-              <RotateCcw
-                className="size-3.5"
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
+              <RotateCcw className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
               <span>Reset filters</span>
             </button>
           </aside>
@@ -1041,24 +1001,14 @@ export function ServicesDirectory({
                 <p className="text-[13px] text-mut tabular-nums">
                   {query.trim() ? (
                     <>
-                      Showing{" "}
-                      <span className="font-bold text-ink">
-                        {filteredProviders.length}
-                      </span>{" "}
-                      {filteredProviders.length === 1 ? "result" : "results"}{" "}
-                      for{" "}
-                      <span className="font-semibold text-ink">
-                        &ldquo;{query.trim()}&rdquo;
-                      </span>
+                      Showing <span className="font-bold text-ink">{filteredProviders.length}</span>{" "}
+                      {filteredProviders.length === 1 ? "result" : "results"} for{" "}
+                      <span className="font-semibold text-ink">&ldquo;{query.trim()}&rdquo;</span>
                     </>
                   ) : (
                     <>
-                      <span className="font-bold text-ink">
-                        {filteredProviders.length}
-                      </span>{" "}
-                      {filteredProviders.length === 1
-                        ? "verified provider"
-                        : "verified providers"}{" "}
+                      <span className="font-bold text-ink">{filteredProviders.length}</span>{" "}
+                      {filteredProviders.length === 1 ? "verified provider" : "verified providers"}{" "}
                       in Manchester
                     </>
                   )}
@@ -1094,7 +1044,6 @@ export function ServicesDirectory({
                   </button>
                 )}
               </div>
-
               <div className="relative hidden lg:block">
                 <select
                   aria-label="Sort providers"
@@ -1113,6 +1062,52 @@ export function ServicesDirectory({
                   aria-hidden="true"
                 />
               </div>
+              {/* Map / list toggle + save-search */}
+              <div className="hidden items-center gap-2 lg:flex">
+                <button
+                  type="button"
+                  onClick={() => setSaveSearchOpen(true)}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-line-2 bg-surface px-3 py-1.5 text-[12.5px] font-semibold text-ink-2 transition-colors hover:border-leaf-700 hover:text-ink"
+                >
+                  <BookmarkPlus className="size-3.5 text-leaf-600" aria-hidden="true" />
+                  <span>Save search</span>
+                </button>
+
+                <div
+                  role="group"
+                  aria-label="View mode"
+                  className="flex overflow-hidden rounded-lg border border-line"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={viewMode === "list"}
+                    onClick={() => setViewMode("list")}
+                    className={cn(
+                      "flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-[12.5px] font-semibold transition-colors",
+                      viewMode === "list"
+                        ? "bg-leaf-900 text-cream"
+                        : "bg-surface text-ink-2 hover:bg-surface-2",
+                    )}
+                  >
+                    <LayoutGrid className="size-3.5" aria-hidden="true" />
+                    <span>List</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={viewMode === "map"}
+                    onClick={() => setViewMode("map")}
+                    className={cn(
+                      "flex cursor-pointer items-center gap-1.5 border-l border-line px-3 py-1.5 text-[12.5px] font-semibold transition-colors",
+                      viewMode === "map"
+                        ? "bg-leaf-900 text-cream"
+                        : "bg-surface text-ink-2 hover:bg-surface-2",
+                    )}
+                  >
+                    <Map className="size-3.5" aria-hidden="true" />
+                    <span>Map</span>
+                  </button>
+                </div>
+              </div>{" "}
             </div>
 
             {searchMode !== "keyword" && query.trim().length > 0 ? (
@@ -1145,8 +1140,8 @@ export function ServicesDirectory({
                   No matching providers found
                 </p>
                 <p className="mt-1.5 max-w-[36ch] text-[13.5px] text-mut">
-                  Try widening your area filter, clearing search keywords, or
-                  raising your starting price limit.
+                  Try widening your area filter, clearing search keywords, or raising your starting
+                  price limit.
                 </p>
                 <button
                   type="button"
@@ -1156,6 +1151,32 @@ export function ServicesDirectory({
                   Reset filters
                 </button>
               </div>
+            ) : viewMode === "map" ? (
+              <div className="mt-4">
+                <ServicesMapView
+                  providers={filteredProviders
+                    .filter((p) => p.lat != null && p.lng != null)
+                    .map((p) => ({
+                      id: p.id,
+                      name: p.name,
+                      lat: p.lat!,
+                      lng: p.lng!,
+                      priceMinor: Math.round(p.startingPrice * 100),
+                      ratingAvg: p.rating > 0 ? p.rating : null,
+                      vendorSlug: p.id,
+                    }))}
+                />
+                {filteredProviders.filter((p) => p.lat == null || p.lng == null).length > 0 && (
+                  <p className="mt-3 text-center text-[12px] text-mut">
+                    {filteredProviders.filter((p) => p.lat == null || p.lng == null).length}{" "}
+                    provider
+                    {filteredProviders.filter((p) => p.lat == null || p.lng == null).length !== 1
+                      ? "s"
+                      : ""}{" "}
+                    without location data are not shown on the map.
+                  </p>
+                )}
+              </div>
             ) : (
               <motion.div
                 variants={gridMotion.container}
@@ -1164,7 +1185,7 @@ export function ServicesDirectory({
                 className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3"
               >
                 {filteredProviders.map((provider) => {
-                  const Watermark = CATEGORY_ICONS[provider.categorySlug];
+                  const Watermark = categoryIcon(provider.categorySlug);
                   const isSaved = savedIds.has(provider.id);
 
                   return (
@@ -1237,9 +1258,7 @@ export function ServicesDirectory({
                           whileTap={{ scale: 0.88 }}
                           aria-pressed={isSaved}
                           aria-label={
-                            isSaved
-                              ? `Remove ${provider.name} from saved`
-                              : `Save ${provider.name}`
+                            isSaved ? `Remove ${provider.name} from saved` : `Save ${provider.name}`
                           }
                           onClick={() => toggleSaved(provider.id)}
                           className={cn(
@@ -1261,10 +1280,7 @@ export function ServicesDirectory({
 
                       {/* Card Body (exact match to homepage card density & size) */}
                       <div className="flex flex-1 flex-col p-4 pt-3.5">
-                        <Link
-                          href={`/services/${provider.id}`}
-                          className="group"
-                        >
+                        <Link href={`/services/${provider.id}`} className="group">
                           <div className="flex items-start gap-1.5">
                             <h2 className="font-serif text-[16px] leading-snug font-semibold text-ink transition-colors group-hover:text-leaf-700">
                               {provider.name}
@@ -1288,22 +1304,15 @@ export function ServicesDirectory({
                               aria-hidden="true"
                             />
                             <span className="truncate">
-                              {provider.area} · {provider.distance} ·{" "}
-                              {provider.categoryLabel}
+                              {provider.area} · {provider.distance} · {provider.categoryLabel}
                             </span>
                           </p>
                         </Link>
 
                         <div className="mt-3 flex items-center justify-between gap-2">
-                          <div
-                            className="flex items-center gap-0.5"
-                            aria-hidden="true"
-                          >
+                          <div className="flex items-center gap-0.5" aria-hidden="true">
                             {STARS.map((index) => (
-                              <Star
-                                key={index}
-                                className="size-3.5 fill-gold-500 text-gold-500"
-                              />
+                              <Star key={index} className="size-3.5 fill-gold-500 text-gold-500" />
                             ))}
                           </div>
                           <p className="text-[12.5px] tabular-nums">
@@ -1312,9 +1321,7 @@ export function ServicesDirectory({
                                 <span className="font-bold text-ink">
                                   {provider.rating.toFixed(1)}
                                 </span>{" "}
-                                <span className="text-mut">
-                                  ({provider.reviews})
-                                </span>
+                                <span className="text-mut">({provider.reviews})</span>
                               </>
                             ) : (
                               <span className="font-semibold text-mut">New</span>
@@ -1352,11 +1359,7 @@ export function ServicesDirectory({
                             href={`/services/${provider.id}`}
                             className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] bg-linear-to-b from-grad-gold-1 to-grad-gold-2 px-3.5 py-1.5 text-[13px] font-bold text-gold-ink shadow-sm transition-transform hover:brightness-[1.03] active:scale-[0.97]"
                           >
-                            <Calendar
-                              className="size-3.5"
-                              strokeWidth={2}
-                              aria-hidden="true"
-                            />
+                            <Calendar className="size-3.5" strokeWidth={2} aria-hidden="true" />
                             <span>Book</span>
                           </Link>
                         </div>
@@ -1369,6 +1372,30 @@ export function ServicesDirectory({
           </div>
         </div>
       </div>
+
+      {/* Save-search dialog stub — backend wired in U19 */}
+      <Dialog open={saveSearchOpen} onOpenChange={setSaveSearchOpen}>
+        <DialogContent className="max-w-sm rounded-[22px] border border-line bg-surface p-6 shadow-modal">
+          <DialogHeader>
+            <DialogTitle className="font-serif text-[20px] font-semibold text-ink">
+              Save this search
+            </DialogTitle>
+            <DialogDescription className="mt-1.5 text-[13.5px] leading-relaxed text-ink-2">
+              Get notified when new providers match your search. Alerts are coming soon —
+              we&rsquo;ll let you know when this feature launches.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="mt-5 flex justify-end">
+            <button
+              type="button"
+              onClick={() => setSaveSearchOpen(false)}
+              className="cursor-pointer rounded-full bg-leaf-800 px-5 py-2.5 text-[13.5px] font-semibold text-cream transition-colors hover:bg-leaf-700"
+            >
+              Got it
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

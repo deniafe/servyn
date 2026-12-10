@@ -20,6 +20,7 @@ export type SafeguardingReportId = Brand<string, "SafeguardingReportId">;
 export type CategoryId = Brand<string, "CategoryId">;
 export type ServiceId = Brand<string, "ServiceId">;
 export type ProductId = Brand<string, "ProductId">;
+export type LocationId = Brand<string, "LocationId">;
 
 // ── Discovery ────────────────────────────────────────────────────────────────
 export type ListingEmbeddingId = Brand<string, "ListingEmbeddingId">;
@@ -97,6 +98,7 @@ export const asSafeguardingReportId = (id: string): SafeguardingReportId =>
 export const asCategoryId = (id: string): CategoryId => brandId<"CategoryId">(id);
 export const asServiceId = (id: string): ServiceId => brandId<"ServiceId">(id);
 export const asProductId = (id: string): ProductId => brandId<"ProductId">(id);
+export const asLocationId = (id: string): LocationId => brandId<"LocationId">(id);
 export const asListingEmbeddingId = (id: string): ListingEmbeddingId =>
   brandId<"ListingEmbeddingId">(id);
 export const asAvailabilityRuleId = (id: string): AvailabilityRuleId =>

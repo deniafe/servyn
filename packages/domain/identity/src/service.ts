@@ -1,7 +1,12 @@
 import "server-only";
 import { asUserId, type UserId } from "@servyn/core";
 import type { CustomerProfile, IdentityRepository, User, VendorProfile } from "./repository";
-import type { ClerkUserPayload, ClerkWebhookEvent, ConsentPreferences, RoleContext } from "./schema";
+import type {
+  ClerkUserPayload,
+  ClerkWebhookEvent,
+  ConsentPreferences,
+  RoleContext,
+} from "./schema";
 
 export interface ResolvedIdentity {
   user: User;
@@ -166,12 +171,20 @@ export async function markClerkUserDeleted(
 export async function updateConsentPreferences(
   repo: Pick<IdentityRepository, "updateUserConsentPreferences">,
   userId: UserId,
-  input: { analytics: boolean; marketing: boolean },
+  input: {
+    analytics?: boolean | undefined;
+    maps?: boolean | undefined;
+    marketing?: boolean | undefined;
+    ai_match?: boolean | undefined;
+  },
+  existing?: ConsentPreferences | null,
 ): Promise<ConsentPreferences> {
   const prefs: ConsentPreferences = {
     essential: true,
-    analytics: input.analytics,
-    marketing: input.marketing,
+    analytics: input.analytics ?? existing?.analytics ?? false,
+    maps: input.maps ?? existing?.maps ?? false,
+    marketing: input.marketing ?? existing?.marketing ?? false,
+    ai_match: input.ai_match ?? existing?.ai_match ?? false,
     updatedAt: new Date().toISOString(),
     version: 1,
   };

@@ -1,11 +1,13 @@
 import "server-only";
-import { eq } from "drizzle-orm";
-import type { DbExecutor } from "@servyn/db";
+import { and, desc, eq, lt, sql } from "drizzle-orm";
 import {
   payments,
   transfers,
   refunds,
   feeWaivers,
+  bookings,
+  services,
+  type DbExecutor,
   type PaymentRow,
   type NewPaymentRow,
   type TransferRow,
@@ -40,7 +42,7 @@ import {
   type ReleaseBasis,
   type RefundReason,
   type FeeWaiverKind,
-} from "./schema.js";
+} from "./schema";
 
 // ── Domain types ──────────────────────────────────────────────────────────────
 
@@ -57,6 +59,7 @@ export interface Payment {
   releasableAt: Date | null;
   releasedAt: Date | null;
   releaseBasis: ReleaseBasis | null;
+  autoReleaseAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -107,6 +110,7 @@ export function mapPayment(row: PaymentRow): Payment {
     releasableAt: row.releasableAt ?? null,
     releasedAt: row.releasedAt ?? null,
     releaseBasis: row.releaseBasis ?? null,
+    autoReleaseAt: row.autoReleaseAt ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -202,7 +206,15 @@ export function createPaymentsRepository(executor: DbExecutor) {
       id: PaymentId,
       state: PaymentState,
       extra?: Partial<
-        Pick<NewPaymentRow, "heldAt" | "releasableAt" | "releasedAt" | "releaseBasis">
+        Pick<
+          NewPaymentRow,
+          | "heldAt"
+          | "releasableAt"
+          | "releasedAt"
+          | "releaseBasis"
+          | "stripePaymentIntentId"
+          | "autoReleaseAt"
+        >
       >,
     ): Promise<Payment> {
       const [row] = await executor
@@ -212,6 +224,27 @@ export function createPaymentsRepository(executor: DbExecutor) {
         .returning();
       if (!row) throw new Error("Payment state update returned no row");
       return mapPayment(row);
+    },
+
+    async updateStripePaymentIntentId(
+      id: PaymentId,
+      stripePaymentIntentId: string,
+    ): Promise<void> {
+      await executor
+        .update(payments)
+        .set({ stripePaymentIntentId, updatedAt: new Date() })
+        .where(eq(payments.id, id));
+    },
+
+    async findPaymentByStripePaymentIntentId(
+      stripePaymentIntentId: string,
+    ): Promise<Payment | null> {
+      const [row] = await executor
+        .select()
+        .from(payments)
+        .where(eq(payments.stripePaymentIntentId, stripePaymentIntentId))
+        .limit(1);
+      return row ? mapPayment(row) : null;
     },
 
     // ── Transfers ───────────────────────────────────────────────────────────
@@ -263,6 +296,16 @@ export function createPaymentsRepository(executor: DbExecutor) {
       return rows.map(mapRefund);
     },
 
+    async findPaymentByStripeRefundId(stripeRefundId: string): Promise<Payment | null> {
+      const [row] = await executor
+        .select({ payment: payments })
+        .from(refunds)
+        .innerJoin(payments, eq(refunds.paymentId, payments.id))
+        .where(eq(refunds.stripeRefundId, stripeRefundId))
+        .limit(1);
+      return row ? mapPayment(row.payment) : null;
+    },
+
     // ── FeeWaivers ──────────────────────────────────────────────────────────
 
     async insertFeeWaiver(data: Omit<NewFeeWaiverRow, "id">): Promise<FeeWaiver> {
@@ -284,6 +327,120 @@ export function createPaymentsRepository(executor: DbExecutor) {
       const active = rows.map(mapFeeWaiver).find((fw) => fw.startsOn <= asOf && fw.endsOn >= asOf);
 
       return active ?? null;
+    },
+
+    // ── Vendor Earnings ─────────────────────────────────────────────────────
+
+    async getVendorEarnings(
+      vendorId: VendorId,
+      options?: { cursor?: Date; limit?: number },
+    ): Promise<{
+      summary: {
+        heldMinor: number;
+        releasableMinor: number;
+        releasedMinor: number;
+        refundedMinor: number;
+        platformFeesMinor: number;
+        pendingCount: number;
+        releasedCount: number;
+      };
+      transactions: Array<{
+        id: string;
+        bookingId: string | null;
+        serviceTitle: string | null;
+        amountMinor: number;
+        vendorShareMinor: number;
+        platformFeeMinor: number;
+        state: PaymentState;
+        heldAt: string | null;
+        releasedAt: string | null;
+        releaseBasis: ReleaseBasis | null;
+        autoReleaseAt: string | null;
+      }>;
+      nextCursor: string | null;
+    }> {
+      const pageSize = Math.min(Math.max(options?.limit ?? 50, 1), 100);
+
+      const summaryRows = await executor
+        .select({
+          heldMinor:
+            sql<number>`COALESCE(SUM(CASE WHEN ${payments.state} = 'held' THEN ${payments.vendorShareMinor} ELSE 0 END), 0)`,
+          releasableMinor:
+            sql<number>`COALESCE(SUM(CASE WHEN ${payments.state} = 'releasable' THEN ${payments.vendorShareMinor} ELSE 0 END), 0)`,
+          releasedMinor:
+            sql<number>`COALESCE(SUM(CASE WHEN ${payments.state} = 'released' THEN ${payments.vendorShareMinor} ELSE 0 END), 0)`,
+          refundedMinor:
+            sql<number>`COALESCE(SUM(CASE WHEN ${payments.state} = 'refunded' THEN ${payments.amountMinor} ELSE 0 END), 0)`,
+          platformFeesMinor:
+            sql<number>`COALESCE(SUM(CASE WHEN ${payments.state} = 'released' THEN ${payments.platformFeeMinor} ELSE 0 END), 0)`,
+          pendingCount:
+            sql<number>`COUNT(CASE WHEN ${payments.state} IN ('held', 'releasable', 'processing') THEN 1 END)`,
+          releasedCount:
+            sql<number>`COUNT(CASE WHEN ${payments.state} = 'released' THEN 1 END)`,
+        })
+        .from(payments)
+        .innerJoin(bookings, eq(payments.bookingId, bookings.id))
+        .where(eq(bookings.vendorId, vendorId));
+
+      const raw = summaryRows[0];
+      const summary = {
+        heldMinor: Number(raw?.heldMinor ?? 0),
+        releasableMinor: Number(raw?.releasableMinor ?? 0),
+        releasedMinor: Number(raw?.releasedMinor ?? 0),
+        refundedMinor: Number(raw?.refundedMinor ?? 0),
+        platformFeesMinor: Number(raw?.platformFeesMinor ?? 0),
+        pendingCount: Number(raw?.pendingCount ?? 0),
+        releasedCount: Number(raw?.releasedCount ?? 0),
+      };
+
+      const whereClause = options?.cursor
+        ? and(eq(bookings.vendorId, vendorId), lt(payments.createdAt, options.cursor))
+        : eq(bookings.vendorId, vendorId);
+
+      const txRows = await executor
+        .select({
+          id: payments.id,
+          bookingId: payments.bookingId,
+          serviceTitle: services.title,
+          amountMinor: payments.amountMinor,
+          vendorShareMinor: payments.vendorShareMinor,
+          platformFeeMinor: payments.platformFeeMinor,
+          state: payments.state,
+          heldAt: payments.heldAt,
+          releasedAt: payments.releasedAt,
+          releaseBasis: payments.releaseBasis,
+          autoReleaseAt: payments.autoReleaseAt,
+          createdAt: payments.createdAt,
+        })
+        .from(payments)
+        .innerJoin(bookings, eq(payments.bookingId, bookings.id))
+        .leftJoin(services, eq(bookings.serviceId, services.id))
+        .where(whereClause)
+        .orderBy(desc(payments.createdAt))
+        .limit(pageSize + 1);
+
+      const hasMore = txRows.length > pageSize;
+      const pageRows = hasMore ? txRows.slice(0, pageSize) : txRows;
+
+      const transactions = pageRows.map((r) => ({
+        id: r.id,
+        bookingId: r.bookingId ?? null,
+        serviceTitle: r.serviceTitle ?? null,
+        amountMinor: r.amountMinor,
+        vendorShareMinor: r.vendorShareMinor,
+        platformFeeMinor: r.platformFeeMinor,
+        state: PaymentStateSchema.parse(r.state),
+        heldAt: r.heldAt ? r.heldAt.toISOString() : null,
+        releasedAt: r.releasedAt ? r.releasedAt.toISOString() : null,
+        releaseBasis: r.releaseBasis ?? null,
+        autoReleaseAt: r.autoReleaseAt ? r.autoReleaseAt.toISOString() : null,
+      }));
+
+      const nextCursor = hasMore
+        ? (pageRows[pageRows.length - 1]?.createdAt?.toISOString() ?? null)
+        : null;
+
+      return { summary, transactions, nextCursor };
     },
   };
 }

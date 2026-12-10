@@ -1614,3 +1614,69 @@
 .servyn-leaflet-map .leaflet-control-attribution a {
   color: var(--sv-leaf-700) !important;
 }
+
+/* ============ Prose — MDX article bodies ============ */
+.prose {
+  color: var(--sv-ink-2);
+  font-size: 16px;
+  line-height: 1.7;
+  max-width: 68ch;
+}
+.prose h2 {
+  font-family: var(--font-serif);
+  font-size: clamp(1.3rem, 2.2vw, 1.6rem);
+  font-weight: 600;
+  color: var(--sv-ink);
+  margin-top: 2.5rem;
+  margin-bottom: 0.75rem;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.prose h3 {
+  font-family: var(--font-serif);
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--sv-ink);
+  margin-top: 2rem;
+  margin-bottom: 0.5rem;
+  line-height: 1.3;
+}
+.prose p {
+  margin-top: 0;
+  margin-bottom: 1.25rem;
+}
+.prose ul,
+.prose ol {
+  margin-top: 0;
+  margin-bottom: 1.25rem;
+  padding-left: 1.5rem;
+}
+.prose li {
+  margin-bottom: 0.4rem;
+}
+.prose strong {
+  font-weight: 600;
+  color: var(--sv-ink);
+}
+.prose a {
+  color: var(--sv-leaf-700);
+  text-decoration: underline;
+  text-decoration-color: var(--sv-leaf-200);
+  text-underline-offset: 3px;
+}
+.prose a:hover {
+  color: var(--sv-leaf-900);
+  text-decoration-color: var(--sv-leaf-400);
+}
+.prose hr {
+  border: none;
+  border-top: 1px solid var(--sv-line);
+  margin: 2rem 0;
+}
+.prose blockquote {
+  border-left: 3px solid var(--sv-gold-400);
+  padding-left: 1rem;
+  margin-left: 0;
+  color: var(--sv-ink-2);
+  font-style: italic;
+}

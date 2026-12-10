@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   ArrowRight,
+  Calendar,
   CalendarCheck,
   Check,
   CheckCircle2,
@@ -15,6 +16,7 @@ import {
   Gift,
   Heart,
   MessageSquare,
+  Receipt,
   RotateCcw,
   Search,
   ShieldCheck,
@@ -206,6 +208,27 @@ export function CustomerDashboardClient({
               </span>
             </div>
             <Link
+              href="/bookings"
+              className="flex items-center justify-between rounded-md border border-cream/10 bg-leaf-900/50 px-3 py-2.5 text-cream-75 transition-colors hover:border-cream/25 hover:text-cream"
+            >
+              <span>My bookings</span>
+              <Calendar className="size-3.5 text-gold-300" aria-hidden="true" />
+            </Link>
+            <Link
+              href="/quotes"
+              className="flex items-center justify-between rounded-md border border-cream/10 bg-leaf-900/50 px-3 py-2.5 text-cream-75 transition-colors hover:border-cream/25 hover:text-cream"
+            >
+              <span>My quotes</span>
+              <Receipt className="size-3.5 text-gold-300" aria-hidden="true" />
+            </Link>
+            <Link
+              href="/disputes"
+              className="flex items-center justify-between rounded-md border border-cream/10 bg-leaf-900/50 px-3 py-2.5 text-cream-75 transition-colors hover:border-cream/25 hover:text-cream"
+            >
+              <span>Disputes</span>
+              <AlertTriangle className="size-3.5 text-gold-300" aria-hidden="true" />
+            </Link>
+            <Link
               href="/messages"
               className="flex items-center justify-between rounded-md border border-cream/10 bg-leaf-900/50 px-3 py-2.5 text-cream-75 transition-colors hover:border-cream/25 hover:text-cream"
             >
@@ -356,6 +379,27 @@ export function CustomerDashboardClient({
                 <p className="font-semibold text-ink">African Market</p>
                 <p className="text-mut">Retail &amp; bulk goods</p>
               </div>
+            </Link>
+            <Link
+              href="/bookings"
+              className="flex items-center justify-between rounded-md border border-cream/10 bg-leaf-900/50 px-3 py-2.5 text-cream-75 transition-colors hover:border-cream/25 hover:text-cream"
+            >
+              <span>My bookings</span>
+              <Calendar className="size-3.5 text-gold-300" aria-hidden="true" />
+            </Link>
+            <Link
+              href="/quotes"
+              className="flex items-center justify-between rounded-md border border-cream/10 bg-leaf-900/50 px-3 py-2.5 text-cream-75 transition-colors hover:border-cream/25 hover:text-cream"
+            >
+              <span>My quotes</span>
+              <Receipt className="size-3.5 text-gold-300" aria-hidden="true" />
+            </Link>
+            <Link
+              href="/disputes"
+              className="flex items-center justify-between rounded-md border border-cream/10 bg-leaf-900/50 px-3 py-2.5 text-cream-75 transition-colors hover:border-cream/25 hover:text-cream"
+            >
+              <span>Disputes</span>
+              <AlertTriangle className="size-3.5 text-gold-300" aria-hidden="true" />
             </Link>
             <Link
               href="/messages"

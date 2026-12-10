@@ -77,6 +77,19 @@ export const vendorProfiles = pgTable(
       .$type<"unverified" | "pending" | "verified" | "rejected">(),
     ratingAvg: integer("rating_avg").notNull().default(0), // stored * 100 (e.g. 450 = 4.50)
     ratingCount: integer("rating_count").notNull().default(0),
+    // U07 expand-only additions
+    galleryImages: jsonb("gallery_images"), // parsed with VendorGallerySchema at repo
+    socialLinks: jsonb("social_links"), // parsed with VendorSocialLinksSchema at repo
+    policiesText: text("policies_text"),
+    bookingModel: text("booking_model")
+      .notNull()
+      .default("request")
+      .$type<"request" | "instant" | "quote">(),
+    categoryId: text("category_id"), // FK to categories.id (enforced at migration level)
+    // U14 expand-only additions — cached Stripe Connect status
+    connectChargesEnabled: boolean("connect_charges_enabled").notNull().default(false),
+    connectPayoutsEnabled: boolean("connect_payouts_enabled").notNull().default(false),
+    connectDetailsSubmitted: boolean("connect_details_submitted").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -84,9 +97,14 @@ export const vendorProfiles = pgTable(
     uniqueIndex("vendor_profiles_user_id_idx").on(t.userId),
     uniqueIndex("vendor_profiles_slug_idx").on(t.slug),
     index("vendor_profiles_service_area_gist_idx").using("gist", sql`${t.serviceArea}`),
+    index("vendor_profiles_category_id_idx").on(t.categoryId),
     check(
       "vendor_profiles_verification_status_check",
       sql`${t.verificationStatus} IN ('unverified', 'pending', 'verified', 'rejected')`,
+    ),
+    check(
+      "vendor_profiles_booking_model_check",
+      sql`${t.bookingModel} IN ('request', 'instant', 'quote')`,
     ),
   ],
 );

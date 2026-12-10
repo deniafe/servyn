@@ -1,13 +1,17 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
-import type { DbExecutor } from "@servyn/db";
 import {
+  findServiceForEmbeddingQuery,
   listingEmbeddings,
+  semanticSearchListings,
+  type DbExecutor,
   type ListingEmbeddingRow,
   type NewListingEmbeddingRow,
+  type ServiceEmbeddingSourceRow,
 } from "@servyn/db";
 import { asListingEmbeddingId, newUlid, type ListingEmbeddingId } from "@servyn/core";
-import { EmbeddingEntityTypeSchema, type EmbeddingEntityType } from "./schema.js";
+import type { ServiceSearchResultDto } from "@servyn/shared";
+import { EmbeddingEntityTypeSchema, type EmbeddingEntityType } from "./schema";
 
 // ── Domain type ───────────────────────────────────────────────────────────────
 
@@ -18,6 +22,20 @@ export interface ListingEmbedding {
   model: string;
   embedding: number[];
   updatedAt: Date;
+}
+
+export interface SemanticSearchOpts {
+  queryEmbedding: number[];
+  topK: number;
+  geoPoint: { lat: number; lng: number } | null;
+  radiusMeters?: number | undefined;
+  categorySlug?: string | undefined;
+  verifiedOnly?: boolean | undefined;
+}
+
+function coarsen(value: number | null | undefined): number | null {
+  if (value == null || !Number.isFinite(value)) return null;
+  return Math.round(value * 100) / 100;
 }
 
 // ── Mapper ────────────────────────────────────────────────────────────────────
@@ -87,6 +105,32 @@ export function createDiscoveryRepository(executor: DbExecutor) {
         )
         .limit(1);
       return row ? mapListingEmbedding(row) : null;
+    },
+
+    async semanticSearch(opts: SemanticSearchOpts): Promise<ServiceSearchResultDto[]> {
+      const rows = await semanticSearchListings(executor, opts);
+      return rows.map((row) => ({
+        serviceId: row.serviceId,
+        serviceTitle: row.serviceTitle,
+        serviceDescription: row.serviceDescription ?? null,
+        priceMinor: row.priceMinor,
+        durationMinutes: row.durationMinutes,
+        categorySlug: row.categorySlug,
+        categoryName: row.categoryName,
+        vendorSlug: row.vendorSlug,
+        vendorName: row.vendorName,
+        ratingAvg: row.ratingAvgStored > 0 ? row.ratingAvgStored / 100 : null,
+        ratingCount: row.ratingCount,
+        verificationStatus: row.verificationStatus,
+        area: null,
+        lat: coarsen(row.vendorLat),
+        lng: coarsen(row.vendorLng),
+        tsRank: null,
+      }));
+    },
+
+    async findServiceForEmbedding(serviceId: string): Promise<ServiceEmbeddingSourceRow | null> {
+      return findServiceForEmbeddingQuery(executor, serviceId);
     },
   };
 }

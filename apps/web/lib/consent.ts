@@ -6,7 +6,9 @@ export const OPEN_CONSENT_EVENT = "servyn-open-cookie-preferences";
 export interface ConsentPreferences {
   essential: true;
   analytics: boolean;
+  maps: boolean;
   marketing: boolean;
+  ai_match?: boolean;
   updatedAt: string;
   version: 1;
 }
@@ -19,16 +21,14 @@ export function parseConsent(raw: string | null): ConsentPreferences | null {
     const obj = parsed as Record<string, unknown>;
     if (obj["essential"] !== true) return null;
     if (typeof obj["analytics"] !== "boolean") return null;
-    if (typeof obj["marketing"] !== "boolean") return null;
 
     return {
       essential: true,
       analytics: obj["analytics"],
-      marketing: obj["marketing"],
-      updatedAt:
-        typeof obj["updatedAt"] === "string"
-          ? obj["updatedAt"]
-          : new Date().toISOString(),
+      maps: typeof obj["maps"] === "boolean" ? obj["maps"] : false,
+      marketing: typeof obj["marketing"] === "boolean" ? obj["marketing"] : false,
+      ...(typeof obj["ai_match"] === "boolean" ? { ai_match: obj["ai_match"] } : {}),
+      updatedAt: typeof obj["updatedAt"] === "string" ? obj["updatedAt"] : new Date().toISOString(),
       version: 1,
     };
   } catch {
@@ -51,13 +51,17 @@ export function readStoredConsent(): ConsentPreferences | null {
 
 export function writeStoredConsent(input: {
   analytics: boolean;
-  marketing: boolean;
+  maps?: boolean;
+  marketing?: boolean;
+  ai_match?: boolean;
   updatedAt?: string;
 }): ConsentPreferences {
   const prefs: ConsentPreferences = {
     essential: true,
     analytics: input.analytics,
-    marketing: input.marketing,
+    maps: input.maps ?? false,
+    marketing: input.marketing ?? false,
+    ...(input.ai_match !== undefined ? { ai_match: input.ai_match } : {}),
     updatedAt: input.updatedAt ?? new Date().toISOString(),
     version: 1,
   };
@@ -66,7 +70,12 @@ export function writeStoredConsent(input: {
     try {
       window.localStorage.setItem(CONSENT_STORAGE_KEY, JSON.stringify(prefs));
       const cookieVal = encodeURIComponent(
-        JSON.stringify({ a: prefs.analytics ? 1 : 0, m: prefs.marketing ? 1 : 0, v: 1 }),
+        JSON.stringify({
+          a: prefs.analytics ? 1 : 0,
+          mp: prefs.maps ? 1 : 0,
+          m: prefs.marketing ? 1 : 0,
+          v: 1,
+        }),
       );
       const secure = window.location.protocol === "https:" ? "; Secure" : "";
       document.cookie = `${CONSENT_COOKIE_NAME}=${cookieVal}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;

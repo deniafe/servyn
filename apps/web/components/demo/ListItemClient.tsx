@@ -14,44 +14,59 @@ import {
   Trash2,
   Wrench,
 } from "lucide-react";
-import {
-  computeServynFeeMinor,
-  formatMinorGBP,
-  publishLiveListing,
-} from "@/lib/demo-flow-store";
+import { computeServynFeeMinor, formatMinorGBP, publishLiveListing } from "@/lib/demo-flow-store";
 import { cn } from "@/lib/utils";
 
-const SERVICE_CATEGORIES = [
-  "Hair & Beauty",
-  "Barbering & Grooming",
-  "Events & Celebrations",
-  "Event Decoration",
-  "Event Rentals",
-  "DJs & MCs",
-  "Catering & Food",
-  "Cakes & Baking",
-  "Childcare & Family",
-  "Fashion & Tailoring",
-  "Home Services",
-] as const;
+// Canonical categories and areas come from the taxonomy APIs (U06):
+// GET /api/v1/categories and GET /api/v1/locations.
 
-const PRODUCT_CATEGORIES = [
-  "Food & Pantry",
-  "Beauty & Care",
-  "Fashion & Textiles",
-  "Homeware & Craft",
-] as const;
+interface CategoryOption {
+  slug: string;
+  name: string;
+}
 
-const MANCHESTER_AREAS = [
-  "Hulme",
-  "Salford",
-  "Cheetham Hill",
-  "Levenshulme",
-  "Moss Side",
-  "Chorlton",
-  "Trafford",
-  "Oldham",
-] as const;
+async function fetchCategoryOptions(kind: "service" | "product"): Promise<CategoryOption[]> {
+  try {
+    const res = await fetch(`/api/v1/categories?kind=${kind}`);
+    if (!res.ok) return [];
+    const body = (await res.json()) as {
+      ok: boolean;
+      data?: {
+        categories: Array<{
+          slug: string;
+          name: string;
+          children?: Array<{ slug: string; name: string }>;
+        }>;
+      };
+    };
+    if (!body.ok || !body.data) return [];
+    if (kind === "product") {
+      const root = body.data.categories.find((n) => n.slug === "african-market");
+      const list = root?.children?.length ? root.children : body.data.categories;
+      return list.map((node) => ({ slug: node.slug, name: node.name }));
+    }
+    return body.data.categories.map((node) => ({ slug: node.slug, name: node.name }));
+  } catch {
+    return [];
+  }
+}
+
+async function fetchAreas(): Promise<string[]> {
+  try {
+    const res = await fetch("/api/v1/locations");
+    if (!res.ok) return [];
+    const body = (await res.json()) as {
+      ok: boolean;
+      data?: { locations: Array<{ name: string; kind: string; active: boolean }> };
+    };
+    if (!body.ok || !body.data) return [];
+    return body.data.locations
+      .filter((loc) => loc.kind === "area" && loc.active)
+      .map((loc) => loc.name);
+  } catch {
+    return [];
+  }
+}
 
 export function ListItemClient() {
   const searchParams = useSearchParams();
@@ -61,10 +76,11 @@ export function ListItemClient() {
   const [kind, setKind] = React.useState<"service" | "product">(initialKind);
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
-  const [category, setCategory] = React.useState<string>(
-    initialKind === "product" ? PRODUCT_CATEGORIES[0] : SERVICE_CATEGORIES[0],
-  );
-  const [area, setArea] = React.useState<string>("Hulme");
+  const [serviceCats, setServiceCats] = React.useState<CategoryOption[]>([]);
+  const [productCats, setProductCats] = React.useState<CategoryOption[]>([]);
+  const [areas, setAreas] = React.useState<string[]>([]);
+  const [category, setCategory] = React.useState<string>("");
+  const [area, setArea] = React.useState<string>("");
   const [address, setAddress] = React.useState("");
   const [priceGBP, setPriceGBP] = React.useState(initialKind === "product" ? "14.00" : "45.00");
   const [durationMins, setDurationMins] = React.useState("90");
@@ -78,9 +94,32 @@ export function ListItemClient() {
   const [error, setError] = React.useState<string | null>(null);
   const [publishedSlug, setPublishedSlug] = React.useState<string | null>(null);
 
+  // Load the canonical taxonomy and locations once, then default the selects.
+  React.useEffect(() => {
+    void (async () => {
+      const [svc, prd, areaNames] = await Promise.all([
+        fetchCategoryOptions("service"),
+        fetchCategoryOptions("product"),
+        fetchAreas(),
+      ]);
+      setServiceCats(svc);
+      setProductCats(prd);
+      if (areaNames.length > 0) setAreas(areaNames);
+      const first = initialKind === "product" ? prd[0] : svc[0];
+      if (first) setCategory((prev) => (prev === "" ? first.slug : prev));
+    })();
+  }, [initialKind]);
+
+  const kindCategories = kind === "product" ? productCats : serviceCats;
+  const effectiveCategory = kindCategories.some((c) => c.slug === category)
+    ? category
+    : (kindCategories[0]?.slug ?? "");
+  const effectiveArea = areas.includes(area) ? area : (areas[0] ?? "");
+
   function switchKind(nextKind: "service" | "product") {
     setKind(nextKind);
-    setCategory(nextKind === "product" ? PRODUCT_CATEGORIES[0] : SERVICE_CATEGORIES[0]);
+    const nextCats = nextKind === "product" ? productCats : serviceCats;
+    setCategory(nextCats[0]?.slug ?? "");
     setPriceGBP(nextKind === "product" ? "14.00" : "45.00");
     setError(null);
     setPublishedSlug(null);
@@ -127,15 +166,14 @@ export function ListItemClient() {
     const res = await publishLiveListing({
       kind,
       title: title.trim(),
-      category,
-      area,
+      category: effectiveCategory,
+      area: effectiveArea,
       address: address.trim() || undefined,
       description: description.trim(),
       priceMinor,
       durationMins:
         kind === "service" ? Math.max(15, Number.parseInt(durationMins, 10) || 60) : undefined,
-      bulkPriceMinor:
-        kind === "product" && parsedBulkMinor >= 100 ? parsedBulkMinor : undefined,
+      bulkPriceMinor: kind === "product" && parsedBulkMinor >= 100 ? parsedBulkMinor : undefined,
       minBulkQty:
         kind === "product" ? Math.max(2, Number.parseInt(minBulkQty, 10) || 10) : undefined,
       stock: kind === "product" ? Math.max(1, Number.parseInt(stock, 10) || 20) : undefined,
@@ -332,13 +370,18 @@ export function ListItemClient() {
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-ink-2">Category</label>
                 <select
-                  value={category}
+                  value={effectiveCategory}
                   onChange={(e) => setCategory(e.target.value)}
                   className="w-full rounded-lg border-[1.5px] border-line-2 bg-surface-2 px-3 py-2.5 text-sm text-ink focus:border-gold-500 focus:outline-none"
                 >
-                  {(kind === "service" ? SERVICE_CATEGORIES : PRODUCT_CATEGORIES).map((c) => (
-                    <option key={c} value={c}>
-                      {c}
+                  {kindCategories.length === 0 && (
+                    <option value="" disabled>
+                      Loading categories…
+                    </option>
+                  )}
+                  {kindCategories.map((c) => (
+                    <option key={c.slug} value={c.slug}>
+                      {c.name}
                     </option>
                   ))}
                 </select>
@@ -346,11 +389,16 @@ export function ListItemClient() {
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-ink-2">Manchester Area</label>
                 <select
-                  value={area}
+                  value={effectiveArea}
                   onChange={(e) => setArea(e.target.value)}
                   className="w-full rounded-lg border-[1.5px] border-line-2 bg-surface-2 px-3 py-2.5 text-sm text-ink focus:border-gold-500 focus:outline-none"
                 >
-                  {MANCHESTER_AREAS.map((a) => (
+                  {areas.length === 0 && (
+                    <option value="" disabled>
+                      Loading areas…
+                    </option>
+                  )}
+                  {areas.map((a) => (
                     <option key={a} value={a}>
                       {a}
                     </option>

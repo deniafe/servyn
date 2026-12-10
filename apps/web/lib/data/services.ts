@@ -1,13 +1,11 @@
 import { cache } from "react";
 import {
   ALL_SERVICE_PROVIDERS,
-  MANCHESTER_SERVICE_AREAS,
-  SERVICE_CATEGORIES,
   SERVICE_PROVIDERS,
   type ServiceCategoryMeta,
-  type ServiceCategorySlug,
   type ServiceProvider,
 } from "@/lib/mock-services";
+import { getActiveServiceCategories, getServiceAreas as fetchDbAreas } from "@/lib/data/taxonomy";
 import { simulateLatency } from "@/lib/data/simulate";
 
 export type {
@@ -20,33 +18,43 @@ export type {
   ServiceProvider,
 } from "@/lib/mock-services";
 
-/** Listing of every indexable service category, ordered for navigation. */
-export async function getServiceCategories(): Promise<
-  ReadonlyArray<ServiceCategoryMeta>
-> {
-  await simulateLatency(180, 360);
-  return SERVICE_CATEGORIES;
+/** Category count shape used by the homepage CategorySection. */
+export interface CategoryCount {
+  slug: string;
+  providers: number;
 }
 
-/** Manchester service areas used by the area filter. */
-export async function getServiceAreas(): Promise<ReadonlyArray<string>> {
-  // Small lookup table — modelled as a near-instant indexed read.
-  await simulateLatency(120, 240);
-  return MANCHESTER_SERVICE_AREAS;
+/** Listing of every indexable service category, ordered for navigation (DB). */
+export async function getServiceCategories(): Promise<ReadonlyArray<ServiceCategoryMeta>> {
+  return getActiveServiceCategories();
 }
+
+/** Manchester service areas used by the area filter (DB `locations`). */
+export async function getServiceAreas(): Promise<ReadonlyArray<string>> {
+  return ["All Manchester", ...(await fetchDbAreas())];
+}
+
+/** Provider counts per top-level category (used by homepage CategorySection). */
+export const getCategoryCounts = cache(async (): Promise<ReadonlyArray<CategoryCount>> => {
+  await simulateLatency(80, 160);
+  // Count providers per category from the mock data (swapped for real DB in U07).
+  const counts: Record<string, number> = {};
+  for (const provider of ALL_SERVICE_PROVIDERS) {
+    if (provider.categorySlug) {
+      counts[provider.categorySlug] = (counts[provider.categorySlug] ?? 0) + 1;
+    }
+  }
+  return Object.entries(counts).map(([slug, providers]) => ({ slug, providers }));
+});
 
 /** All service providers shown in the directory. */
-export const listServiceProviders = cache(async (): Promise<
-  ReadonlyArray<ServiceProvider>
-> => {
+export const listServiceProviders = cache(async (): Promise<ReadonlyArray<ServiceProvider>> => {
   await simulateLatency(320, 620);
   return SERVICE_PROVIDERS;
 });
 
 /** Curated "community favourites" surfaced on the homepage. */
-export const getFeaturedProviders = cache(async (): Promise<
-  ReadonlyArray<ServiceProvider>
-> => {
+export const getFeaturedProviders = cache(async (): Promise<ReadonlyArray<ServiceProvider>> => {
   await simulateLatency(300, 560);
   const featuredSlugs: ReadonlyArray<string> = [
     "amara-hair-beauty",
@@ -61,10 +69,7 @@ export const getFeaturedProviders = cache(async (): Promise<
 
 /** A single provider by slug (indexed lookup). */
 export const getServiceProviderBySlug = cache(
-  async (
-    slug: string,
-    skipDelay = false,
-  ): Promise<ServiceProvider | undefined> => {
+  async (slug: string, skipDelay = false): Promise<ServiceProvider | undefined> => {
     if (!skipDelay) {
       await simulateLatency(140, 300);
     }
@@ -73,28 +78,6 @@ export const getServiceProviderBySlug = cache(
 );
 
 /** Slugs for static pre-generation of the provider detail pages. */
-export async function listAllServiceProviderSlugs(): Promise<
-  { slug: string }[]
-> {
+export async function listAllServiceProviderSlugs(): Promise<{ slug: string }[]> {
   return ALL_SERVICE_PROVIDERS.map((provider) => ({ slug: provider.id }));
 }
-
-export interface CategoryCount {
-  slug: ServiceCategorySlug;
-  label: string;
-  providers: number;
-}
-
-/** Provider counts per category — drives the homepage "browse" cards. */
-export const getCategoryCounts = cache(async (): Promise<
-  ReadonlyArray<CategoryCount>
-> => {
-  await simulateLatency(220, 420);
-  return SERVICE_CATEGORIES.map((category) => ({
-    slug: category.slug,
-    label: category.label,
-    providers: SERVICE_PROVIDERS.filter(
-      (provider) => provider.categorySlug === category.slug,
-    ).length,
-  }));
-});

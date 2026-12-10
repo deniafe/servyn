@@ -14,7 +14,7 @@ export const RATE_LIMIT_BUCKETS: Record<RateLimitBucket, RateLimitConfig> = {
   auth: { limit: 20, windowMs: 60_000, upstashWindow: "1 m" },
   api: { limit: 60, windowMs: 60_000, upstashWindow: "1 m" },
   search: { limit: 60, windowMs: 60_000, upstashWindow: "1 m" },
-  aiMatch: { limit: 15, windowMs: 60_000, upstashWindow: "1 m" },
+  aiMatch: { limit: 10, windowMs: 60_000, upstashWindow: "1 m" },
   report: { limit: 10, windowMs: 600_000, upstashWindow: "10 m" },
 };
 

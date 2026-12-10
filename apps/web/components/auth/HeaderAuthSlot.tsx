@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useAuth, UserButton } from "@clerk/nextjs";
 import type { RoleContext } from "@servyn/shared";
 import { RoleSwitcher } from "@/components/auth/RoleSwitcher";
+import { NotificationsMenu } from "@/components/home/NotificationsMenu";
 import { servynClerkAppearance } from "@/lib/clerk-appearance";
 
 interface MeSummary {
@@ -49,16 +50,22 @@ export function HeaderAuthSlot() {
 
   if (!isSignedIn) {
     return (
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 items-center gap-1.5">
+        <Link
+          href="/list"
+          className="hidden shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[13.5px] font-medium text-cream-75 transition-colors hover:bg-cream/10 hover:text-cream xl:inline-flex"
+        >
+          List a service
+        </Link>
         <Link
           href="/sign-in"
-          className="shrink-0 whitespace-nowrap rounded-full border border-gold-45 px-3.5 py-1.5 text-xs font-semibold text-cream transition-colors hover:bg-cream/10"
+          className="shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[13.5px] font-medium text-cream-85 transition-colors hover:bg-cream/10 hover:text-cream"
         >
           Sign in
         </Link>
         <Link
           href="/sign-up"
-          className="shrink-0 whitespace-nowrap rounded-full bg-linear-to-b from-grad-gold-1 to-grad-gold-2 px-3.5 py-1.5 text-xs font-semibold text-gold-ink shadow-gold transition-all hover:brightness-105"
+          className="shrink-0 whitespace-nowrap rounded-full bg-linear-to-b from-grad-gold-1 to-grad-gold-2 px-4 py-1.5 text-[13px] font-semibold text-gold-ink shadow-gold transition-all hover:brightness-105"
         >
           Join
         </Link>
@@ -68,18 +75,13 @@ export function HeaderAuthSlot() {
 
   return (
     <div
-      className="flex items-center gap-2.5"
+      className="flex items-center gap-1.5 sm:gap-2"
       data-auth-degraded={syncDegraded ? "true" : undefined}
     >
+      <NotificationsMenu />
       <div className="hidden sm:block">
         <RoleSwitcher roles={roles} activeRole={activeRole} />
       </div>
-      <Link
-        href="/dashboard"
-        className="hidden rounded-full border border-cream-line px-3 py-1 text-xs font-semibold text-cream-85 transition-colors hover:bg-cream/10 md:inline-flex"
-      >
-        Dashboard
-      </Link>
       <UserButton appearance={servynClerkAppearance} />
     </div>
   );

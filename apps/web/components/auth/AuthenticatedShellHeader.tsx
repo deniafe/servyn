@@ -31,44 +31,40 @@ export function AuthenticatedShellHeader({ roles, activeRole }: AuthenticatedShe
   return (
     <header className="sticky top-0 z-[100] bg-leaf-900 text-cream shadow-soft">
       <div aria-hidden="true" className="h-1.5 w-full" style={{ background: "var(--sv-kente)" }} />
-      <div className="mx-auto flex h-[calc(var(--sv-hdr-h)-6px)] max-w-[1240px] items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
-        <div className="flex items-center gap-4 lg:gap-6">
-          <Link
-            href="/"
-            aria-label="Servyn home"
-            className="flex shrink-0 items-center"
-          >
-            <BrandLogo className="h-7 sm:h-8" />
-          </Link>
+      <div className="mx-auto flex h-[calc(var(--sv-hdr-h)-6px)] max-w-[1240px] items-center justify-between gap-4 px-4 sm:px-6 md:grid md:grid-cols-[1fr_auto_1fr]">
+        <Link
+          href="/"
+          aria-label="Servyn home"
+          className="flex shrink-0 items-center justify-self-start"
+        >
+          <BrandLogo className="h-7 sm:h-8" />
+        </Link>
 
-          <nav aria-label="Shell navigation" className="hidden items-center gap-4 md:flex">
-            {SHELL_LINKS.map((item) => {
-              const isActive = pathname.startsWith(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={cn(
-                    "border-b-2 py-1 text-[14px] font-semibold transition-colors",
-                    isActive
-                      ? "border-gold-400 text-gold-400"
-                      : "border-transparent text-cream-75 hover:text-cream",
-                  )}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
+        <nav
+          aria-label="Shell navigation"
+          className="hidden items-center gap-1 justify-self-center md:flex"
+        >
+          {SHELL_LINKS.map((item) => {
+            const isActive = pathname.startsWith(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={isActive ? "page" : undefined}
+                className={cn(
+                  "rounded-full px-3 py-1.5 text-[14px] font-medium transition-colors",
+                  isActive
+                    ? "bg-cream/10 text-gold-300"
+                    : "text-cream-75 hover:bg-cream/8 hover:text-cream",
+                )}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
 
-        <div className="flex items-center gap-1.5 sm:gap-2.5">
-          <Link
-            href="/list"
-            className="hidden shrink-0 whitespace-nowrap rounded-full bg-linear-to-b from-grad-gold-1 to-grad-gold-2 px-3 py-1.5 text-xs font-bold text-gold-ink shadow-gold hover:brightness-105 sm:inline-flex"
-          >
-            + List
-          </Link>
+        <div className="flex items-center gap-2 justify-self-end">
           <RoleSwitcher roles={roles} activeRole={activeRole} />
           <UserButton appearance={servynClerkAppearance} />
           <button
@@ -76,9 +72,13 @@ export function AuthenticatedShellHeader({ roles, activeRole }: AuthenticatedShe
             aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
             aria-expanded={mobileOpen}
             onClick={() => setMobileOpen((prev) => !prev)}
-            className="inline-flex size-9 cursor-pointer items-center justify-center rounded-lg text-cream-85 hover:bg-cream/10 hover:text-gold-300 md:hidden"
+            className="inline-flex size-9 cursor-pointer items-center justify-center rounded-full text-cream-75 hover:bg-cream/10 hover:text-cream md:hidden"
           >
-            {mobileOpen ? <X className="size-5" aria-hidden="true" /> : <Menu className="size-5" aria-hidden="true" />}
+            {mobileOpen ? (
+              <X className="size-5" aria-hidden="true" />
+            ) : (
+              <Menu className="size-5" aria-hidden="true" />
+            )}
           </button>
         </div>
       </div>

@@ -6,13 +6,18 @@ describe("parseConsent", () => {
     expect(parseConsent(null)).toBeNull();
     expect(parseConsent("ssr-hidden")).toBeNull();
     expect(parseConsent("{not-json")).toBeNull();
-    expect(parseConsent(JSON.stringify({ essential: false, analytics: true, marketing: false }))).toBeNull();
+    expect(
+      parseConsent(JSON.stringify({ essential: false, analytics: true, marketing: false })),
+    ).toBeNull();
   });
 
-  it("parses legacy v1 payloads and full ConsentPreferences payloads", () => {
-    const legacy = parseConsent(JSON.stringify({ essential: true, analytics: true, marketing: false }));
+  it("parses legacy v1 payloads without maps and full ConsentPreferences payloads", () => {
+    const legacy = parseConsent(
+      JSON.stringify({ essential: true, analytics: true, marketing: false }),
+    );
     expect(legacy?.essential).toBe(true);
     expect(legacy?.analytics).toBe(true);
+    expect(legacy?.maps).toBe(false);
     expect(legacy?.marketing).toBe(false);
     expect(legacy?.version).toBe(1);
 
@@ -20,7 +25,8 @@ describe("parseConsent", () => {
       JSON.stringify({
         essential: true,
         analytics: false,
-        marketing: true,
+        maps: true,
+        marketing: false,
         updatedAt: "2026-11-25T12:00:00.000Z",
         version: 1,
       }),
@@ -28,7 +34,8 @@ describe("parseConsent", () => {
     expect(full).toEqual({
       essential: true,
       analytics: false,
-      marketing: true,
+      maps: true,
+      marketing: false,
       updatedAt: "2026-11-25T12:00:00.000Z",
       version: 1,
     });

@@ -12,6 +12,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { users } from "./identity";
+import { categories } from "./catalog";
 
 // ── live_listings ─────────────────────────────────────────────────────────────
 export const liveListings = pgTable(
@@ -25,6 +26,7 @@ export const liveListings = pgTable(
     ownerName: text("owner_name").notNull(),
     slug: text("slug").notNull(),
     title: text("title").notNull(),
+    categoryId: text("category_id").references(() => categories.id),
     category: text("category").notNull(),
     area: text("area").notNull(),
     address: text("address"),
@@ -37,7 +39,10 @@ export const liveListings = pgTable(
     durationMins: integer("duration_mins"),
     stock: integer("stock"),
     unit: text("unit"),
-    photos: jsonb("photos").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    photos: jsonb("photos")
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -108,12 +113,7 @@ export type NewLiveMessageRow = typeof liveMessages.$inferInsert;
 
 // ── live_invoices ─────────────────────────────────────────────────────────────
 export type LiveInvoiceStatus =
-  | "sent"
-  | "paid_held"
-  | "delivered"
-  | "disputed"
-  | "released"
-  | "refunded";
+  "sent" | "paid_held" | "delivered" | "disputed" | "released" | "refunded";
 
 export const liveInvoices = pgTable(
   "live_invoices",

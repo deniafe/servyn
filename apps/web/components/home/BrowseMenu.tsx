@@ -22,11 +22,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 export interface BrowseMenuItem {
   label: string;
@@ -38,7 +34,11 @@ export const BROWSE_SERVICES: ReadonlyArray<BrowseMenuItem> = [
   { label: "Hair & Beauty", href: "/services?category=hair-beauty", icon: Scissors },
   { label: "Barbering & Grooming", href: "/services?category=barbering-grooming", icon: Brush },
   { label: "Events & Celebrations", href: "/services?category=events-celebrations", icon: Balloon },
-  { label: "Event Decoration & Styling", href: "/services?category=event-decoration", icon: Sparkles },
+  {
+    label: "Event Decoration & Styling",
+    href: "/services?category=event-decoration",
+    icon: Sparkles,
+  },
   { label: "Event Rentals", href: "/services?category=event-rentals", icon: Tent },
   { label: "DJs & MCs", href: "/services?category=djs-mcs", icon: Mic },
   { label: "Catering & Food", href: "/services?category=catering-food", icon: Utensils },
@@ -46,17 +46,21 @@ export const BROWSE_SERVICES: ReadonlyArray<BrowseMenuItem> = [
   { label: "Childcare & Family", href: "/services?category=childcare-family", icon: Baby },
   { label: "Fashion & Tailoring", href: "/services?category=fashion-tailoring", icon: Shirt },
   { label: "Home Services", href: "/services?category=home-services", icon: Home },
-  { label: "Other Local Services", href: "/services?category=other-local-services", icon: LayoutGrid },
+  {
+    label: "Other Local Services",
+    href: "/services?category=other-local-services",
+    icon: LayoutGrid,
+  },
 ];
 
 export const BROWSE_MARKET_PLACES: ReadonlyArray<BrowseMenuItem> = [
-  { label: "Pantry & Food", href: "/market?category=Food%20%26%20Pantry", icon: Utensils },
-  { label: "Fabrics", href: "/market?category=Fashion%20%26%20Textiles", icon: Shirt },
-  { label: "Beauty & Skincare", href: "/market?category=Beauty%20%26%20Care", icon: Sparkles },
-  { label: "Homeware & Craft", href: "/market", icon: Store },
+  { label: "Pantry & Food", href: "/market?category=food-pantry", icon: Utensils },
+  { label: "Fashion & Textiles", href: "/market?category=fashion-textiles", icon: Shirt },
+  { label: "Beauty & Care", href: "/market?category=beauty-care", icon: Sparkles },
+  { label: "Home & Living", href: "/market?category=home-living", icon: Store },
   { label: "Manchester", href: "/services", icon: MapPin },
   { label: "All locations", href: "/services", icon: Globe },
-  { label: "AI Match", href: "/ai-match", icon: Sparkles },
+  { label: "All categories", href: "/categories", icon: LayoutGrid },
 ];
 
 function BrowseColumn({
@@ -66,7 +70,7 @@ function BrowseColumn({
 }: {
   heading: string;
   items: ReadonlyArray<BrowseMenuItem>;
-  onSelectItem: (e: React.MouseEvent<HTMLAnchorElement>, item: BrowseMenuItem) => void;
+  onSelectItem: () => void;
 }) {
   return (
     <div>
@@ -80,7 +84,7 @@ function BrowseColumn({
             <li key={item.label}>
               <Link
                 href={item.href}
-                onClick={(e) => onSelectItem(e, item)}
+                onClick={onSelectItem}
                 className="group flex items-center gap-3 rounded-[10px] px-2.5 py-2 text-[14px] leading-snug font-medium text-ink transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none"
               >
                 <Icon
@@ -98,12 +102,7 @@ function BrowseColumn({
   );
 }
 
-export function BrowseMenu({
-  isActive = true,
-}: {
-  isActive?: boolean;
-  onSelectAiMatch?: () => void;
-}) {
+export function BrowseMenu() {
   const [open, setOpen] = React.useState(false);
 
   React.useEffect(() => {
@@ -116,10 +115,7 @@ export function BrowseMenu({
     return () => window.cancelAnimationFrame(frameId);
   }, []);
 
-  function handleSelectItem(
-    _e: React.MouseEvent<HTMLAnchorElement>,
-    _item: BrowseMenuItem,
-  ) {
+  function handleSelectItem() {
     setOpen(false);
   }
 
@@ -130,18 +126,13 @@ export function BrowseMenu({
           type="button"
           aria-expanded={open}
           className={cn(
-            "relative inline-flex cursor-pointer items-center gap-1 rounded-[8px] px-[13px] py-2 text-[14.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/75",
-            isActive
-              ? "text-gold-400 hover:text-gold-300 after:absolute after:inset-x-[13px] after:bottom-[2px] after:h-[2px] after:rounded-[2px] after:bg-gold-400"
-              : "text-cream-75 hover:text-cream",
+            "relative inline-flex cursor-pointer items-center gap-1 rounded-full px-3 py-1.5 text-[14px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/75",
+            open ? "bg-cream/10 text-gold-300" : "text-cream-75 hover:bg-cream/8 hover:text-cream",
           )}
         >
           <span>Browse</span>
           <ChevronDown
-            className={cn(
-              "size-3.5 transition-transform duration-200",
-              open && "rotate-180",
-            )}
+            className={cn("size-3.5 transition-transform duration-200", open && "rotate-180")}
             strokeWidth={2}
             aria-hidden="true"
           />

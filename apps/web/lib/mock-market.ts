@@ -1,17 +1,13 @@
 export type MarketProductId =
-  | "soap"
-  | "shea"
-  | "plantain"
-  | "ankara"
-  | "bonnet"
-  | "jollof"
-  | "oil"
-  | "beads";
+  "soap" | "shea" | "plantain" | "ankara" | "bonnet" | "jollof" | "oil" | "beads";
 
 export type MarketCategory =
   | "Fashion & Textiles"
   | "Beauty & Care"
-  | "Food & Pantry";
+  | "Food & Pantry"
+  | "Home & Living"
+  | "Arts & Crafts"
+  | (string & {});
 
 export type PricingMode = "retail" | "bulk";
 

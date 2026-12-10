@@ -57,6 +57,8 @@ export const payments = pgTable(
     releasableAt: timestamp("releasable_at", { withTimezone: true }),
     releasedAt: timestamp("released_at", { withTimezone: true }),
     releaseBasis: text("release_basis").$type<"completion_confirm" | "auto_48h" | "delivery">(),
+    /** U15: when the 48h auto-release timer fires for this payment (null when not scheduled). */
+    autoReleaseAt: timestamp("auto_release_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

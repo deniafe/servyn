@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { AppError } from "@servyn/core";
 import { checkRateLimit, createLogger, type RateLimitBucket } from "@servyn/observability";
 
 export function createApiLogger(module: string) {
@@ -30,5 +31,22 @@ export async function enforceRateLimit(
         "X-RateLimit-Remaining": "0",
       },
     },
+  );
+}
+
+/**
+ * Serialise a thrown error (domain AppError expected) into the standard
+ * `{ ok: false, error: { code, message } }` shape with its HTTP status.
+ */
+export function appErrorResponse(err: unknown): NextResponse {
+  if (err instanceof AppError) {
+    return NextResponse.json({ ok: false, error: err.toJSON() }, { status: err.httpStatus });
+  }
+  return NextResponse.json(
+    {
+      ok: false,
+      error: { code: "INTERNAL_ERROR", message: "Something went wrong. Please try again." },
+    },
+    { status: 500 },
   );
 }

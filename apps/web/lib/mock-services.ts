@@ -1,16 +1,4 @@
-export type ServiceCategorySlug =
-  | "hair-beauty"
-  | "barbering-grooming"
-  | "events-celebrations"
-  | "event-decoration"
-  | "event-rentals"
-  | "djs-mcs"
-  | "catering-food"
-  | "cakes-baking"
-  | "childcare-family"
-  | "fashion-tailoring"
-  | "home-services"
-  | "other-local-services";
+export type ServiceCategorySlug = string;
 
 export interface ServiceCategoryMeta {
   slug: ServiceCategorySlug;
@@ -23,6 +11,8 @@ export interface ProviderServiceOffering {
   description: string;
   duration: string;
   price: number;
+  bookingModel?: "request" | "instant" | "quote";
+  isRealService?: boolean;
 }
 
 export interface ProviderAvailabilitySlot {
@@ -54,42 +44,11 @@ export type RatingBreakdown = ReadonlyArray<{
   count: number;
 }>;
 
-export const SERVICE_CATEGORIES: ReadonlyArray<ServiceCategoryMeta> = [
-  { slug: "hair-beauty", label: "Hair & Beauty" },
-  { slug: "barbering-grooming", label: "Barbering & Grooming" },
-  { slug: "events-celebrations", label: "Events & Celebrations" },
-  { slug: "event-decoration", label: "Event Decoration" },
-  { slug: "event-rentals", label: "Event Rentals" },
-  { slug: "djs-mcs", label: "DJs & MCs" },
-  { slug: "catering-food", label: "Catering & Food" },
-  { slug: "cakes-baking", label: "Cakes & Baking" },
-  { slug: "childcare-family", label: "Childcare & Family" },
-  { slug: "fashion-tailoring", label: "Fashion & Tailoring" },
-  { slug: "home-services", label: "Home Services" },
-  { slug: "other-local-services", label: "Other Local Services" },
-];
+// NOTE: the canonical category taxonomy and service areas now live in the
+// `categories` / `locations` tables, exposed via `lib/data/taxonomy.ts`
+// (U06). The mock constants that used to live here were deleted.
 
-export const MANCHESTER_SERVICE_AREAS: ReadonlyArray<string> = [
-  "All Manchester",
-  "Hulme",
-  "Salford",
-  "Cheetham Hill",
-  "Levenshulme",
-  "Moss Side",
-  "Ardwick",
-  "Chorlton",
-  "Trafford",
-  "Gorton",
-];
-
-const BASE_TIMES = [
-  "09:00",
-  "10:30",
-  "12:00",
-  "13:30",
-  "15:00",
-  "16:30",
-] as const;
+const BASE_TIMES = ["09:00", "10:30", "12:00", "13:30", "15:00", "16:30"] as const;
 
 const AVAILABILITY_PATTERNS: ReadonlyArray<ReadonlyArray<number>> = [
   [0, 3, 0, 5, 2, 4, 4, 4, 2, 0],
@@ -135,13 +94,10 @@ function buildUpcomingCalendarDays(count = 10): ReadonlyArray<{
 
 const CALENDAR_DAYS = buildUpcomingCalendarDays(10);
 
-function buildAvailability(
-  patternIndex: number,
-): ReadonlyArray<ProviderAvailabilityDay> {
-  const counts =
-    AVAILABILITY_PATTERNS[patternIndex % AVAILABILITY_PATTERNS.length] ?? [
-      0, 3, 0, 5, 2, 4, 4, 4, 2, 0,
-    ];
+function buildAvailability(patternIndex: number): ReadonlyArray<ProviderAvailabilityDay> {
+  const counts = AVAILABILITY_PATTERNS[patternIndex % AVAILABILITY_PATTERNS.length] ?? [
+    0, 3, 0, 5, 2, 4, 4, 4, 2, 0,
+  ];
 
   return CALENDAR_DAYS.map((day, dayIdx) => {
     const freeCount = counts[dayIdx] ?? 0;
@@ -238,14 +194,12 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
     categoryLabel: "Catering & Food",
     area: "Cheetham Hill",
     distance: "2.1 mi",
-    tagline:
-      "Smoky party jollof trays, puff-puff platters & home-style West African catering.",
+    tagline: "Smoky party jollof trays, puff-puff platters & home-style West African catering.",
     about:
       "Party jollof with the proper smoky bottom-pot taste, small chops fried to order, and puff-puff that disappears first. Trays for 10 to 300 guests.",
     joinedLabel: "Joined May 2026",
     completedBookings: 388,
-    serviceRadiusLabel:
-      "Covers 5 miles around Cheetham Hill · Delivery & kitchen pickup",
+    serviceRadiusLabel: "Covers 5 miles around Cheetham Hill · Delivery & kitchen pickup",
     mapPinPosition: { xPercent: 52, yPercent: 34 },
     nextSlot: "Tomorrow 11:00",
     slots: ["Tomorrow 11:00", "Sat 13:00", "Sun 15:30"],
@@ -267,32 +221,28 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
       {
         id: "jollof-tray",
         name: "Jollof party tray (serves 10)",
-        description:
-          "Smoky party jollof, fried plantain and choice of chicken or beef.",
+        description: "Smoky party jollof, fried plantain and choice of chicken or beef.",
         duration: "1h",
         price: 65,
       },
       {
         id: "small-chops-50",
         name: "Small chops box (50 pc)",
-        description:
-          "Spring rolls, samosas, puff-puff and peppered gizzards.",
+        description: "Spring rolls, samosas, puff-puff and peppered gizzards.",
         duration: "1h",
         price: 40,
       },
       {
         id: "chef-dinner",
         name: "Personal chef dinner (4 courses)",
-        description:
-          "Four-course private home menu prepared fresh in your kitchen.",
+        description: "Four-course private home menu prepared fresh in your kitchen.",
         duration: "3h",
         price: 90,
       },
       {
         id: "taster-box",
         name: "Jollof & plantain taster box (serves 2)",
-        description:
-          "Individual smoky party jollof portions with suya chicken.",
+        description: "Individual smoky party jollof portions with suya chicken.",
         duration: "45m",
         price: 8,
       },
@@ -312,8 +262,7 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
         avatarClass: "bg-sky-d",
         rating: 5,
         timeAgo: "2d ago",
-        comment:
-          "The jollof converted my Ghanaian in-laws. Highest praise possible.",
+        comment: "The jollof converted my Ghanaian in-laws. Highest praise possible.",
       },
       {
         id: "rev-me-2",
@@ -335,14 +284,12 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
     categoryLabel: "Hair & Beauty",
     area: "Hulme",
     distance: "0.4 mi",
-    tagline:
-      "Tension-free knotless braids, silk presses & natural protective styling studio.",
+    tagline: "Tension-free knotless braids, silk presses & natural protective styling studio.",
     about:
       "Calm private braiding studio in Hulme specialising in featherlight knotless box braids, scalp-kind silk presses, and custom frontal installations with pre-stretched hair included.",
     joinedLabel: "Joined Jan 2026",
     completedBookings: 412,
-    serviceRadiusLabel:
-      "Private studio on Stretford Road, Hulme · 4 min from bus stop",
+    serviceRadiusLabel: "Private studio on Stretford Road, Hulme · 4 min from bus stop",
     mapPinPosition: { xPercent: 44, yPercent: 58 },
     nextSlot: "Sat 10:30",
     slots: ["Sat 10:30", "Sat 14:00", "Tue 09:30"],
@@ -372,24 +319,21 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
       {
         id: "silk-press",
         name: "Wash, deep steam & silk press",
-        description:
-          "Clarifying cleanse, honey moisture mask, trim and weightless bouncy finish.",
+        description: "Clarifying cleanse, honey moisture mask, trim and weightless bouncy finish.",
         duration: "1h 45m",
         price: 45,
       },
       {
         id: "wig-install",
         name: "HD lace frontal wig install & styling",
-        description:
-          "Braid-down foundation, melted hairline tint, elastic band security & curls.",
+        description: "Braid-down foundation, melted hairline tint, elastic band security & curls.",
         duration: "2h",
         price: 65,
       },
       {
         id: "scalp-detox",
         name: "Express take-down & scalp ritual",
-        description:
-          "Gentle braid removal, detangling and soothing peppermint oil massage.",
+        description: "Gentle braid removal, detangling and soothing peppermint oil massage.",
         duration: "1h",
         price: 25,
       },
@@ -427,14 +371,12 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
     categoryLabel: "Home Services",
     area: "Moss Side",
     distance: "1.1 mi",
-    tagline:
-      "Plant-derived deep cleans & end-of-tenancy resets by a DBS-vetted local team.",
+    tagline: "Plant-derived deep cleans & end-of-tenancy resets by a DBS-vetted local team.",
     about:
       "Two-person DBS-checked domestic cleaning team using biodegradable plant-based products safe around babies and pets. Ideal for regular home resets or inspection-ready move-outs.",
     joinedLabel: "Joined Mar 2026",
     completedBookings: 295,
-    serviceRadiusLabel:
-      "Mobile across Moss Side, Hulme, Rusholme & City Centre",
+    serviceRadiusLabel: "Mobile across Moss Side, Hulme, Rusholme & City Centre",
     mapPinPosition: { xPercent: 56, yPercent: 62 },
     nextSlot: "Tomorrow 09:00",
     slots: ["Tomorrow 09:00", "Fri 13:30", "Mon 10:00"],
@@ -450,35 +392,26 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
     availableThisWeek: true,
     verified: true,
     recommendedOrder: 3,
-    keywords: [
-      "deep clean",
-      "inspection",
-      "cleaning",
-      "home",
-      "end of tenancy",
-    ],
+    keywords: ["deep clean", "inspection", "cleaning", "home", "end of tenancy"],
     offerings: [
       {
         id: "hourly-reset",
         name: "Standard home refresh (per hour)",
-        description:
-          "Kitchen surfaces, bathrooms, hoovering & mopping with eco botanicals.",
+        description: "Kitchen surfaces, bathrooms, hoovering & mopping with eco botanicals.",
         duration: "1h",
         price: 20,
       },
       {
         id: "deep-clean-2bed",
         name: "Full deep clean (up to 2-bed flat)",
-        description:
-          "Skirting boards, tiles, interior windows, descaling and appliances.",
+        description: "Skirting boards, tiles, interior windows, descaling and appliances.",
         duration: "3h 30m",
         price: 78,
       },
       {
         id: "tenancy-clean",
         name: "End-of-tenancy inspection clean",
-        description:
-          "Inventory-grade checklist clean including oven rack soak and cupboards.",
+        description: "Inventory-grade checklist clean including oven rack soak and cupboards.",
         duration: "4h 30m",
         price: 115,
       },
@@ -492,8 +425,7 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
         avatarClass: "bg-leaf-700",
         rating: 5,
         timeAgo: "4d ago",
-        comment:
-          "Got our full deposit back without a single snag on the inventory report.",
+        comment: "Got our full deposit back without a single snag on the inventory report.",
       },
       {
         id: "rev-ss-2",
@@ -516,14 +448,12 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
     categoryLabel: "DJs & MCs",
     area: "Chorlton",
     distance: "3.2 mi",
-    tagline:
-      "Afrobeats, Amapiano & UK dancehall sets with full PA rig & MC hosting.",
+    tagline: "Afrobeats, Amapiano & UK dancehall sets with full PA rig & MC hosting.",
     about:
       "Open-format Manchester club & wedding DJ blending Afrobeats, Amapiano, Bashment, R&B and classic Soul. Brings dual RCF speakers, wireless mics and floor uplighting.",
     joinedLabel: "Joined Feb 2026",
     completedBookings: 164,
-    serviceRadiusLabel:
-      "Covers Greater Manchester & Cheshire · Full sound & lighting rig",
+    serviceRadiusLabel: "Covers Greater Manchester & Cheshire · Full sound & lighting rig",
     mapPinPosition: { xPercent: 34, yPercent: 68 },
     nextSlot: "Sat 19:00",
     slots: ["Sat 19:00", "Fri 20:00", "Sun 17:00"],
@@ -539,21 +469,12 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
     availableThisWeek: true,
     verified: true,
     recommendedOrder: 4,
-    keywords: [
-      "dj",
-      "music",
-      "afrobeats",
-      "amapiano",
-      "wedding",
-      "party",
-      "mc",
-    ],
+    keywords: ["dj", "music", "afrobeats", "amapiano", "wedding", "party", "mc"],
     offerings: [
       {
         id: "birthday-set",
         name: "Birthday & private party DJ set (3h)",
-        description:
-          "Custom playlist consultation, Pioneer controller, dual tops & cordless mic.",
+        description: "Custom playlist consultation, Pioneer controller, dual tops & cordless mic.",
         duration: "3h",
         price: 120,
       },
@@ -568,8 +489,7 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
       {
         id: "sound-add",
         name: "Extra subwoofer & room uplighters",
-        description:
-          "High-impact bass reinforcement and 8 warm amber LED uplighters.",
+        description: "High-impact bass reinforcement and 8 warm amber LED uplighters.",
         duration: "Per event",
         price: 65,
       },
@@ -593,8 +513,7 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
         avatarClass: "bg-leaf-900",
         rating: 5,
         timeAgo: "2w ago",
-        comment:
-          "Crisp sound, seamless transitions, and zero mic screeching during speeches.",
+        comment: "Crisp sound, seamless transitions, and zero mic screeching during speeches.",
       },
     ],
     availability: buildAvailability(1),
@@ -607,14 +526,12 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
     categoryLabel: "Barbering & Grooming",
     area: "Cheetham Hill",
     distance: "2.3 mi",
-    tagline:
-      "Razor-sharp skin fades, hot-towel beard sculpting & textured crop specialists.",
+    tagline: "Razor-sharp skin fades, hot-towel beard sculpting & textured crop specialists.",
     about:
       "Dedicated grooming lounge on Bury New Road run by Master Barbers trained in Afro-textured hair, razor crisp lineups, waves training and traditional hot-towel straight-razor shaves.",
     joinedLabel: "Joined Jan 2026",
     completedBookings: 520,
-    serviceRadiusLabel:
-      "Bury New Road Lounge · Free customer forecourt parking",
+    serviceRadiusLabel: "Bury New Road Lounge · Free customer forecourt parking",
     mapPinPosition: { xPercent: 49, yPercent: 30 },
     nextSlot: "Today 16:30",
     slots: ["Today 16:30", "Tomorrow 11:30", "Sat 09:00"],
@@ -635,8 +552,7 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
       {
         id: "junior-shapeup",
         name: "Express shape-up & kids cut",
-        description:
-          "Clean neck taper, crisp hairline and gentle clipper blend for under-14s.",
+        description: "Clean neck taper, crisp hairline and gentle clipper blend for under-14s.",
         duration: "25m",
         price: 15,
       },
@@ -666,8 +582,7 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
         avatarClass: "bg-leaf-800",
         rating: 5,
         timeAgo: "1d ago",
-        comment:
-          "Fast, meticulous lineup and never kept waiting past my slot time.",
+        comment: "Fast, meticulous lineup and never kept waiting past my slot time.",
       },
       {
         id: "rev-kc-2",
@@ -676,8 +591,7 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
         avatarClass: "bg-gold-600",
         rating: 5,
         timeAgo: "10d ago",
-        comment:
-          "Best beard trim on this side of town — hot towel at the end is unreal.",
+        comment: "Best beard trim on this side of town — hot towel at the end is unreal.",
       },
     ],
     availability: buildAvailability(2),
@@ -690,14 +604,12 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
     categoryLabel: "Events & Celebrations",
     area: "Ardwick",
     distance: "1.6 mi",
-    tagline:
-      "Full-service coordination for traditional engagements, milestones & gala banquets.",
+    tagline: "Full-service coordination for traditional engagements, milestones & gala banquets.",
     about:
       "Cultural wedding & milestone planners coordinating Nigerian and Caribbean engagements across Greater Manchester — handling vendor timelines, alaga coordination, seating charts and day-of direction.",
     joinedLabel: "Joined Apr 2026",
     completedBookings: 118,
-    serviceRadiusLabel:
-      "Greater Manchester & North West venues · Full site visits included",
+    serviceRadiusLabel: "Greater Manchester & North West venues · Full site visits included",
     mapPinPosition: { xPercent: 60, yPercent: 52 },
     nextSlot: "Wed 11:00",
     slots: ["Wed 11:00", "Fri 14:00", "Sat 10:00"],
@@ -713,14 +625,7 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
     availableThisWeek: false,
     verified: true,
     recommendedOrder: 6,
-    keywords: [
-      "owambe",
-      "events",
-      "party",
-      "planning",
-      "wedding",
-      "celebration",
-    ],
+    keywords: ["owambe", "events", "party", "planning", "wedding", "celebration"],
     offerings: [
       {
         id: "event-consult",
@@ -766,8 +671,7 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
         avatarClass: "bg-sky-d",
         rating: 5,
         timeAgo: "3w ago",
-        comment:
-          "Worth every penny for the vendor run-sheet alone.",
+        comment: "Worth every penny for the vendor run-sheet alone.",
       },
     ],
     availability: buildAvailability(0),
@@ -780,14 +684,12 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
     categoryLabel: "Cakes & Baking",
     area: "Trafford",
     distance: "3.5 mi",
-    tagline:
-      "Bespoke tiered celebration cakes with hibiscus, spiced rum & vegan sponges.",
+    tagline: "Bespoke tiered celebration cakes with hibiscus, spiced rum & vegan sponges.",
     about:
       "5-star hygiene registered bakery crafting bespoke buttercream cakes infused with Caribbean rum fruit, salted caramel, sobolo hibiscus curd and eggless vanilla bean.",
     joinedLabel: "Joined Feb 2026",
     completedBookings: 204,
-    serviceRadiusLabel:
-      "Collection in Old Trafford or chilled delivery within 6 miles",
+    serviceRadiusLabel: "Collection in Old Trafford or chilled delivery within 6 miles",
     mapPinPosition: { xPercent: 33, yPercent: 56 },
     nextSlot: "Sat 12:00",
     slots: ["Sat 12:00", "Tue 15:00", "Thu 11:00"],
@@ -839,8 +741,7 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
         avatarClass: "bg-lav-d",
         rating: 5,
         timeAgo: "4d ago",
-        comment:
-          "The hibiscus velvet sponge stayed moist for three days and looked like art.",
+        comment: "The hibiscus velvet sponge stayed moist for three days and looked like art.",
       },
       {
         id: "rev-sa-2",
@@ -849,8 +750,7 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
         avatarClass: "bg-gold-600",
         rating: 5,
         timeAgo: "2w ago",
-        comment:
-          "Best eggless vanilla cake anyone in our family has ever tasted.",
+        comment: "Best eggless vanilla cake anyone in our family has ever tasted.",
       },
     ],
     availability: buildAvailability(1),
@@ -863,14 +763,12 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
     categoryLabel: "Fashion & Tailoring",
     area: "Levenshulme",
     distance: "2.8 mi",
-    tagline:
-      "Made-to-measure Ankara gowns, agbada tailoring & same-week bridal fittings.",
+    tagline: "Made-to-measure Ankara gowns, agbada tailoring & same-week bridal fittings.",
     about:
       "Bespoke African garment tailoring studio led by a former Savile-trained pattern cutter. From Aso-Ebi silhouettes and crisp Agbada embroidery to same-week trouser hems.",
     joinedLabel: "Joined Mar 2026",
     completedBookings: 247,
-    serviceRadiusLabel:
-      "Stockport Road workshop, Levenshulme · Private fitting booth",
+    serviceRadiusLabel: "Stockport Road workshop, Levenshulme · Private fitting booth",
     mapPinPosition: { xPercent: 66, yPercent: 66 },
     nextSlot: "Fri 10:30",
     slots: ["Fri 10:30", "Sat 11:30", "Mon 16:00"],
@@ -886,36 +784,26 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
     availableThisWeek: true,
     verified: true,
     recommendedOrder: 8,
-    keywords: [
-      "ankara",
-      "tailor",
-      "alterations",
-      "sewing",
-      "fashion",
-      "agbada",
-    ],
+    keywords: ["ankara", "tailor", "alterations", "sewing", "fashion", "agbada"],
     offerings: [
       {
         id: "express-hem",
         name: "Express trouser or dress hemming",
-        description:
-          "Blind-stitch or original denim finish with pinning session in studio.",
+        description: "Blind-stitch or original denim finish with pinning session in studio.",
         duration: "30m fitting",
         price: 10,
       },
       {
         id: "aso-ebi-fit",
         name: "Bridal / Aso-Ebi dress tailoring",
-        description:
-          "Bodice sculpting, zip replacement, corsetry adjustment and steamer press.",
+        description: "Bodice sculpting, zip replacement, corsetry adjustment and steamer press.",
         duration: "1h fitting",
         price: 45,
       },
       {
         id: "custom-ankara",
         name: "Bespoke two-piece Ankara set",
-        description:
-          "Full pattern drafting from your fabric (or studio stock) with lined pockets.",
+        description: "Full pattern drafting from your fabric (or studio stock) with lined pockets.",
         duration: "2 fittings",
         price: 85,
       },
@@ -929,8 +817,7 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
         avatarClass: "bg-gold-600",
         rating: 5,
         timeAgo: "3d ago",
-        comment:
-          "Turned three yards of Ankara into a razor-sharp suit fit in five days.",
+        comment: "Turned three yards of Ankara into a razor-sharp suit fit in five days.",
       },
       {
         id: "rev-aa-2",
@@ -939,8 +826,7 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
         avatarClass: "bg-red",
         rating: 5,
         timeAgo: "18d ago",
-        comment:
-          "Fixed a tricky beaded lace bridesmaid dress without losing a single sequin.",
+        comment: "Fixed a tricky beaded lace bridesmaid dress without losing a single sequin.",
       },
     ],
     availability: buildAvailability(2),
@@ -953,14 +839,12 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
     categoryLabel: "Childcare & Family",
     area: "Salford",
     distance: "1.9 mi",
-    tagline:
-      "Ofsted-registered home nursery & trusted wrap-around evening family care.",
+    tagline: "Ofsted-registered home nursery & trusted wrap-around evening family care.",
     about:
       "Warm, calm Ofsted-registered childcare led by an Early Years practitioner with 9 years' experience, Enhanced DBS on the Update Service, Paediatric First Aid & allergy certification.",
     joinedLabel: "Joined Jan 2026",
     completedBookings: 192,
-    serviceRadiusLabel:
-      "Ordsall family home nursery & Salford evening babysitting",
+    serviceRadiusLabel: "Ordsall family home nursery & Salford evening babysitting",
     mapPinPosition: { xPercent: 39, yPercent: 42 },
     nextSlot: "Tomorrow 08:30",
     slots: ["Tomorrow 08:30", "Fri 15:30", "Sat 18:00"],
@@ -977,20 +861,12 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
     verified: true,
     enhancedChecks: true,
     recommendedOrder: 9,
-    keywords: [
-      "childcare",
-      "childminder",
-      "dbs",
-      "ofsted",
-      "babysitting",
-      "after school",
-    ],
+    keywords: ["childcare", "childminder", "dbs", "ofsted", "babysitting", "after school"],
     offerings: [
       {
         id: "hourly-minding",
         name: "Wrap-around & hourly childminding",
-        description:
-          "Supervised creative play, healthy fruit snack and Montessori story corner.",
+        description: "Supervised creative play, healthy fruit snack and Montessori story corner.",
         duration: "1h",
         price: 12,
       },
@@ -1005,8 +881,7 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
       {
         id: "weekend-day",
         name: "Saturday full-day nursery session (7h)",
-        description:
-          "Home-cooked nutritious hot lunch, garden play and sensory craft activities.",
+        description: "Home-cooked nutritious hot lunch, garden play and sensory craft activities.",
         duration: "7h",
         price: 75,
       },
@@ -1026,8 +901,7 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
         avatarClass: "bg-sky-d",
         rating: 5,
         timeAgo: "2d ago",
-        comment:
-          "Checked all Ofsted documents in person — our toddler runs to the door smiling.",
+        comment: "Checked all Ofsted documents in person — our toddler runs to the door smiling.",
       },
       {
         id: "rev-ls-2",
@@ -1036,8 +910,7 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
         avatarClass: "bg-leaf-700",
         rating: 5,
         timeAgo: "12d ago",
-        comment:
-          "Lifesaver for shift weeks, calm home setting and thoughtful photo updates.",
+        comment: "Lifesaver for shift weeks, calm home setting and thoughtful photo updates.",
       },
     ],
     availability: buildAvailability(1),
@@ -1050,14 +923,12 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
     categoryLabel: "Event Decoration",
     area: "Hulme",
     distance: "0.7 mi",
-    tagline:
-      "Sculptural organic balloon arches, pleated backdrops & candlelit tablescapes.",
+    tagline: "Sculptural organic balloon arches, pleated backdrops & candlelit tablescapes.",
     about:
       "Luxury event styling studio turning Manchester halls, restaurants and living rooms into warm editorial scenes with double-stuffed biodegradable balloons, linen sails and dried florals.",
     joinedLabel: "Joined Apr 2026",
     completedBookings: 136,
-    serviceRadiusLabel:
-      "Studio in Hulme · Setup & next-day teardown across Greater Manchester",
+    serviceRadiusLabel: "Studio in Hulme · Setup & next-day teardown across Greater Manchester",
     mapPinPosition: { xPercent: 46, yPercent: 56 },
     nextSlot: "Sat 09:30",
     slots: ["Sat 09:30", "Sun 10:00", "Thu 14:00"],
@@ -1073,13 +944,7 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
     availableThisWeek: true,
     verified: true,
     recommendedOrder: 10,
-    keywords: [
-      "decor",
-      "decoration",
-      "backdrop",
-      "balloon",
-      "tablescape",
-    ],
+    keywords: ["decor", "decoration", "backdrop", "balloon", "tablescape"],
     offerings: [
       {
         id: "organic-garland",
@@ -1115,8 +980,7 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
         avatarClass: "bg-blush-d",
         rating: 5,
         timeAgo: "6d ago",
-        comment:
-          "Matched our terracotta and emerald colour swatches down to the exact shade.",
+        comment: "Matched our terracotta and emerald colour swatches down to the exact shade.",
       },
       {
         id: "rev-zl-2",
@@ -1125,8 +989,7 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
         avatarClass: "bg-gold-600",
         rating: 5,
         timeAgo: "3w ago",
-        comment:
-          "Zero wall tape marks left behind when they packed everything away on Sunday.",
+        comment: "Zero wall tape marks left behind when they packed everything away on Sunday.",
       },
     ],
     availability: buildAvailability(2),
@@ -1139,14 +1002,12 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
     categoryLabel: "Event Rentals",
     area: "Gorton",
     distance: "3.9 mi",
-    tagline:
-      "Champagne Chiavari chairs, crisp table linens & banquet chafing sets delivered.",
+    tagline: "Champagne Chiavari chairs, crisp table linens & banquet chafing sets delivered.",
     about:
       "Clean, reliable wedding and community banquet hire stocked locally in Gorton — every chair pad freshly steamed and steel chafing dishes polished before dispatch.",
     joinedLabel: "Joined Mar 2026",
     completedBookings: 109,
-    serviceRadiusLabel:
-      "Direct van delivery within 12 miles of Gorton Depot",
+    serviceRadiusLabel: "Direct van delivery within 12 miles of Gorton Depot",
     mapPinPosition: { xPercent: 72, yPercent: 55 },
     nextSlot: "Tue 10:00",
     slots: ["Tue 10:00", "Thu 09:00", "Sat 08:30"],
@@ -1162,28 +1023,19 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
     availableThisWeek: false,
     verified: true,
     recommendedOrder: 11,
-    keywords: [
-      "rentals",
-      "chairs",
-      "tables",
-      "marquee",
-      "chiavari",
-      "hire",
-    ],
+    keywords: ["rentals", "chairs", "tables", "marquee", "chiavari", "hire"],
     offerings: [
       {
         id: "chafing-set",
         name: "4-pan stainless chafing dish buffet bundle",
-        description:
-          "Includes full-size insulated chafers, 4h gel fuel cans & serving tongs.",
+        description: "Includes full-size insulated chafers, 4h gel fuel cans & serving tongs.",
         duration: "Weekend hire",
         price: 40,
       },
       {
         id: "chiavari-50",
         name: "50 champagne-gold Chiavari chairs",
-        description:
-          "Ivory padded seats, Manchester ground-floor delivery and stacked collection.",
+        description: "Ivory padded seats, Manchester ground-floor delivery and stacked collection.",
         duration: "Weekend hire",
         price: 140,
       },
@@ -1205,8 +1057,7 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
         avatarClass: "bg-peach-d",
         rating: 5,
         timeAgo: "8d ago",
-        comment:
-          "Prompt 8am van drop-off before our venue setup crew even arrived.",
+        comment: "Prompt 8am van drop-off before our venue setup crew even arrived.",
       },
       {
         id: "rev-ge-2",
@@ -1215,8 +1066,7 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
         avatarClass: "bg-leaf-700",
         rating: 5,
         timeAgo: "1m ago",
-        comment:
-          "Chairs looked brand new — not a single scuffed frame in 100 units.",
+        comment: "Chairs looked brand new — not a single scuffed frame in 100 units.",
       },
     ],
     availability: buildAvailability(0),
@@ -1229,14 +1079,12 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
     categoryLabel: "Other Local Services",
     area: "Moss Side",
     distance: "1.2 mi",
-    tagline:
-      "Precision shelf mounting, flat-pack builds & reliable same-day Manchester errands.",
+    tagline: "Precision shelf mounting, flat-pack builds & reliable same-day Manchester errands.",
     about:
       "Detail-focused local handyman for furniture assembly, TV wall mounts, curtain poles, minor joinery repairs and trusted Manchester estate errands with digital photo receipts.",
     joinedLabel: "Joined Feb 2026",
     completedBookings: 173,
-    serviceRadiusLabel:
-      "Covers Manchester city & south suburbs · Fully insured",
+    serviceRadiusLabel: "Covers Manchester city & south suburbs · Fully insured",
     mapPinPosition: { xPercent: 54, yPercent: 64 },
     nextSlot: "Tomorrow 14:00",
     slots: ["Tomorrow 14:00", "Sat 10:00", "Mon 13:00"],
@@ -1272,9 +1120,8 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
       },
       {
         id: "tv-mount",
-        name: "55\"–75\" TV bracket mount & cable tidy",
-        description:
-          "Stud & wiring scan, heavy-duty bracket installation and neat cord channel.",
+        name: '55"–75" TV bracket mount & cable tidy',
+        description: "Stud & wiring scan, heavy-duty bracket installation and neat cord channel.",
         duration: "1h 30m",
         price: 55,
       },
@@ -1298,8 +1145,7 @@ export const SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
         avatarClass: "bg-sky-d",
         rating: 5,
         timeAgo: "2w ago",
-        comment:
-          "Calm, tidy, and wears shoe covers without even asking.",
+        comment: "Calm, tidy, and wears shoe covers without even asking.",
       },
     ],
     availability: buildAvailability(1),
@@ -1315,14 +1161,12 @@ export const EXTRA_HOMEPAGE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
     categoryLabel: "Beauty & Skincare",
     area: "Chorlton",
     distance: "3.2 mi",
-    tagline:
-      "Deep-cleanse glow facials, whipped shea body rituals & hyperpigmentation care.",
+    tagline: "Deep-cleanse glow facials, whipped shea body rituals & hyperpigmentation care.",
     about:
       "Holistic skincare studio in Chorlton formulated specifically for melanin-rich skin barriers, pairing clinical LED soothing with small-batch raw Ghanaian shea butter.",
     joinedLabel: "Joined Jan 2026",
     completedBookings: 284,
-    serviceRadiusLabel:
-      "Wilbraham Road Studio, Chorlton · 3 min walk from tram",
+    serviceRadiusLabel: "Wilbraham Road Studio, Chorlton · 3 min walk from tram",
     mapPinPosition: { xPercent: 35, yPercent: 67 },
     nextSlot: "Tomorrow 12:00",
     slots: ["Tomorrow 12:00", "Sat 10:30", "Tue 14:00"],
@@ -1344,24 +1188,21 @@ export const EXTRA_HOMEPAGE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
       {
         id: "shea-hand-foot",
         name: "Whipped shea restorative scrub & mask",
-        description:
-          "Exfoliating raw black-soap polish and warm ivory shea wrap.",
+        description: "Exfoliating raw black-soap polish and warm ivory shea wrap.",
         duration: "35m",
         price: 18,
       },
       {
         id: "glow-facial",
         name: "Deep cleanse melanin glow facial",
-        description:
-          "Ultrasonic extraction, vitamin C mist, lymphatic massage and soothing mask.",
+        description: "Ultrasonic extraction, vitamin C mist, lymphatic massage and soothing mask.",
         duration: "60m",
         price: 45,
       },
       {
         id: "led-pigment",
         name: "Glass-skin hydro peel & LED session",
-        description:
-          "Gentle lactic brightening peel finished with zero-downtime red LED therapy.",
+        description: "Gentle lactic brightening peel finished with zero-downtime red LED therapy.",
         duration: "75m",
         price: 68,
       },
@@ -1375,8 +1216,7 @@ export const EXTRA_HOMEPAGE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
         avatarClass: "bg-blush-d",
         rating: 5,
         timeAgo: "2d ago",
-        comment:
-          "My dark spots faded noticeably within two sessions without irritation.",
+        comment: "My dark spots faded noticeably within two sessions without irritation.",
       },
       {
         id: "rev-zg-2",
@@ -1385,8 +1225,7 @@ export const EXTRA_HOMEPAGE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
         avatarClass: "bg-gold-600",
         rating: 5,
         timeAgo: "9d ago",
-        comment:
-          "Calm room, lovely music and zero hard upselling at the end.",
+        comment: "Calm room, lovely music and zero hard upselling at the end.",
       },
     ],
     availability: buildAvailability(2),
@@ -1399,14 +1238,12 @@ export const EXTRA_HOMEPAGE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
     categoryLabel: "Food & Catering",
     area: "Moss Side",
     distance: "1.1 mi",
-    tagline:
-      "Ghanaian smoky jollof, Waakye weekend trays, kelewele & grilled tilapia.",
+    tagline: "Ghanaian smoky jollof, Waakye weekend trays, kelewele & grilled tilapia.",
     about:
       "Authentic Ghanaian kitchen on Princess Parkway cooking slow-simmered shito, charcoal-grilled spiced tilapia, kelewele sweet plantain and generous catering bowls for Manchester homes and offices.",
     joinedLabel: "Joined Feb 2026",
     completedBookings: 261,
-    serviceRadiusLabel:
-      "Moss Side kitchen · Hot delivery across M14, M15, M16 & City",
+    serviceRadiusLabel: "Moss Side kitchen · Hot delivery across M14, M15, M16 & City",
     mapPinPosition: { xPercent: 52, yPercent: 60 },
     nextSlot: "Sat 12:30",
     slots: ["Sat 12:30", "Sun 14:00", "Wed 18:00"],
@@ -1435,16 +1272,14 @@ export const EXTRA_HOMEPAGE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
       {
         id: "kofi-jollof-box",
         name: "Office lunch buffet box (serves 8)",
-        description:
-          "Ghanaian party jollof, ginger-chili grilled wings and crisp coleslaw.",
+        description: "Ghanaian party jollof, ginger-chili grilled wings and crisp coleslaw.",
         duration: "1h prep",
         price: 54,
       },
       {
         id: "tilapia-feast",
         name: "Grilled banku & jumbo tilapia platters (4)",
-        description:
-          "Whole seasoned tilapia over charcoal with fresh blended green pepper salsa.",
+        description: "Whole seasoned tilapia over charcoal with fresh blended green pepper salsa.",
         duration: "1h prep",
         price: 62,
       },
@@ -1458,8 +1293,7 @@ export const EXTRA_HOMEPAGE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
         avatarClass: "bg-leaf-700",
         rating: 5,
         timeAgo: "4d ago",
-        comment:
-          "Authentic Waakye leaf aroma and the green pepper sauce hits the exact spot.",
+        comment: "Authentic Waakye leaf aroma and the green pepper sauce hits the exact spot.",
       },
       {
         id: "rev-kk-2",
@@ -1468,8 +1302,7 @@ export const EXTRA_HOMEPAGE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
         avatarClass: "bg-gold-600",
         rating: 5,
         timeAgo: "16d ago",
-        comment:
-          "Ordered for a studio birthday lunch — portions were huge and piping hot.",
+        comment: "Ordered for a studio birthday lunch — portions were huge and piping hot.",
       },
     ],
     availability: buildAvailability(0),
@@ -1481,8 +1314,6 @@ export const ALL_SERVICE_PROVIDERS: ReadonlyArray<ServiceProvider> = [
   ...EXTRA_HOMEPAGE_PROVIDERS,
 ];
 
-export function getServiceProviderBySlug(
-  slug: string,
-): ServiceProvider | undefined {
+export function getServiceProviderBySlug(slug: string): ServiceProvider | undefined {
   return ALL_SERVICE_PROVIDERS.find((provider) => provider.id === slug);
 }

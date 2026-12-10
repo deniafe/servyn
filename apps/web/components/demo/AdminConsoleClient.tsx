@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   BarChart3,
@@ -23,7 +24,13 @@ import { cn } from "@/lib/utils";
 type AdminTab = "overview" | "vendors" | "disputes" | "finance" | "users";
 
 const DEMO_USERS = [
-  { name: "Adaeze N.", email: "adaeze@servyn.uk", role: "Customer", area: "Hulme", status: "Active" },
+  {
+    name: "Adaeze N.",
+    email: "adaeze@servyn.uk",
+    role: "Customer",
+    area: "Hulme",
+    status: "Active",
+  },
   {
     name: "Amara Hair & Beauty",
     email: "amara@servyn.uk",
@@ -47,11 +54,7 @@ const DEMO_USERS = [
   },
 ] as const;
 
-export function AdminConsoleClient({
-  adminEmail,
-}: {
-  adminEmail: string;
-}) {
+export function AdminConsoleClient({ adminEmail }: { adminEmail: string }) {
   const { invoices, pendingVendors, customServices, customProducts } = useDemoFlow();
   const [tab, setTab] = React.useState<AdminTab>("overview");
 
@@ -135,7 +138,12 @@ export function AdminConsoleClient({
                   icon: AlertTriangle,
                   badge: openDisputes.length > 0 ? openDisputes.length : null,
                 },
-                { id: "finance", label: "Bookings & finance", icon: FileText, badge: invoices.length },
+                {
+                  id: "finance",
+                  label: "Bookings & finance",
+                  icon: FileText,
+                  badge: invoices.length,
+                },
                 { id: "users", label: "Users & accounts", icon: Users, badge: null },
               ] as const
             ).map((item) => {
@@ -170,7 +178,22 @@ export function AdminConsoleClient({
         <div className="mt-6 border-t border-cream/12 pt-4 text-[11px] text-cream-60">
           <p className="font-semibold text-cream">Operator</p>
           <p className="truncate">{adminEmail}</p>
-          <p className="mt-1">All dispute resolutions &amp; approvals update the platform ledger.</p>
+          <p className="mt-1">
+            All dispute resolutions &amp; approvals update the platform ledger.
+          </p>
+          <Link
+            href="/admin/taxonomy"
+            className="mt-3 inline-flex items-center gap-1 text-gold-300 hover:text-gold-200 underline underline-offset-2 transition-colors"
+          >
+            Manage taxonomy →
+          </Link>
+          <br />
+          <Link
+            href="/admin/disputes"
+            className="mt-2 inline-flex items-center gap-1 text-gold-300 hover:text-gold-200 underline underline-offset-2 transition-colors"
+          >
+            Dispute resolution console →
+          </Link>
         </div>
       </aside>
 
@@ -221,7 +244,9 @@ export function AdminConsoleClient({
                 <p className="mt-1 font-serif text-2xl font-semibold tabular-nums text-gold-600">
                   {formatMinorGBP(feeRevenueMinor)}
                 </p>
-                <p className="mt-1 text-xs text-mut">Released payouts: {formatMinorGBP(releasedMinor)}</p>
+                <p className="mt-1 text-xs text-mut">
+                  Released payouts: {formatMinorGBP(releasedMinor)}
+                </p>
               </div>
               <div className="rounded-[16px] border border-line bg-surface p-4 shadow-soft">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-mut">
@@ -237,10 +262,12 @@ export function AdminConsoleClient({
             </div>
 
             <div className="rounded-[18px] border border-line bg-surface p-6 shadow-soft text-sm text-ink-2">
-              <h2 className="font-serif text-lg font-semibold text-ink">Live Marketplace Summary</h2>
+              <h2 className="font-serif text-lg font-semibold text-ink">
+                Live Marketplace Summary
+              </h2>
               <p className="mt-2 leading-relaxed">
-                Manchester launch catalogue includes <strong>{customServices.length}</strong>{" "}
-                newly published vendor services and <strong>{customProducts.length}</strong> newly
+                Manchester launch catalogue includes <strong>{customServices.length}</strong> newly
+                published vendor services and <strong>{customProducts.length}</strong> newly
                 published seller products alongside seeded providers. All protected-payment payouts
                 remain held until customer confirmation or admin dispute resolution.
               </p>
@@ -320,10 +347,7 @@ export function AdminConsoleClient({
               </div>
             ) : (
               openDisputes.map((inv) => (
-                <div
-                  key={inv.id}
-                  className="rounded-lg border border-blush-d/30 bg-surface-2 p-4"
-                >
+                <div key={inv.id} className="rounded-lg border border-blush-d/30 bg-surface-2 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <div className="flex items-center gap-2">
@@ -392,7 +416,9 @@ export function AdminConsoleClient({
                             : "bg-mint text-mint-d",
                         )}
                       >
-                        {inv.status === "refunded" ? "Refunded to customer" : "Released to provider"}
+                        {inv.status === "refunded"
+                          ? "Refunded to customer"
+                          : "Released to provider"}
                       </span>
                     </div>
                   ))}
@@ -438,7 +464,9 @@ export function AdminConsoleClient({
                       <td className="py-2.5 pr-3 font-medium text-ink">{inv.title}</td>
                       <td className="py-2.5 pr-3 text-mut">{inv.customerName}</td>
                       <td className="py-2.5 pr-3 text-mut">{inv.providerName}</td>
-                      <td className="py-2.5 pr-3 tabular-nums">{formatMinorGBP(inv.subtotalMinor)}</td>
+                      <td className="py-2.5 pr-3 tabular-nums">
+                        {formatMinorGBP(inv.subtotalMinor)}
+                      </td>
                       <td className="py-2.5 pr-3 tabular-nums">{formatMinorGBP(inv.feeMinor)}</td>
                       <td className="py-2.5">
                         <span className="rounded-full bg-surface-2 px-2.5 py-0.5 font-semibold text-ink-2">

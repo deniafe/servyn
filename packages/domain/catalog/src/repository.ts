@@ -1,10 +1,12 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import type { DbExecutor } from "@servyn/db";
 import {
   categories,
-  services,
+  locations,
+  liveListings,
   products,
+  services,
   type CategoryRow,
   type NewCategoryRow,
   type ServiceRow,
@@ -16,17 +18,20 @@ import {
   asCategoryId,
   asServiceId,
   asProductId,
+  asLocationId,
   asVendorId,
   asUserId,
   newUlid,
   type CategoryId,
   type ServiceId,
   type ProductId,
+  type LocationId,
   type VendorId,
   type UserId,
   money,
   type Money,
 } from "@servyn/core";
+import type { CategoryTint, LocationDto } from "@servyn/shared";
 import {
   ServiceImagesSchema,
   ProductBulkOptionsSchema,
@@ -34,9 +39,9 @@ import {
   type ServiceImages,
   type ProductBulkOptions,
   type ProductImages,
-} from "./schema.js";
+} from "./schema";
 
-// ── Domain types ──────────────────────────────────────────────────────────────
+// ─── Domain types ─────────────────────────────────────────────────────────────
 
 export interface Category {
   id: CategoryId;
@@ -45,7 +50,23 @@ export interface Category {
   name: string;
   kind: "service" | "product";
   trustTier: "standard" | "enhanced";
+  description: string | null;
+  tint: CategoryTint | null;
+  icon: string | null;
+  sortOrder: number;
+  active: boolean;
   createdAt: Date;
+}
+
+export interface Location {
+  id: LocationId;
+  slug: string;
+  name: string;
+  kind: "city" | "area";
+  parentSlug: string | null;
+  center: { lat: number; lng: number };
+  active: boolean;
+  sortOrder: number;
 }
 
 export interface Service {
@@ -81,7 +102,7 @@ export interface Product {
   updatedAt: Date;
 }
 
-// ── Mappers ───────────────────────────────────────────────────────────────────
+// ─── Mappers ──────────────────────────────────────────────────────────────────
 
 export function mapCategory(row: CategoryRow): Category {
   return {
@@ -92,7 +113,50 @@ export function mapCategory(row: CategoryRow): Category {
     name: row.name,
     kind: row.kind,
     trustTier: row.trustTier,
+    description: row.description ?? null,
+    tint: (row.tint ?? null) as CategoryTint | null,
+    icon: row.icon ?? null,
+    sortOrder: row.sortOrder,
+    active: row.active,
     createdAt: row.createdAt,
+  };
+}
+
+interface LocationSelect {
+  id: string;
+  slug: string;
+  name: string;
+  kind: "city" | "area";
+  parentId: string | null;
+  lat: number;
+  lng: number;
+  active: boolean;
+  sortOrder: number;
+}
+
+export function mapLocation(row: LocationSelect & { parentSlug: string | null }): Location {
+  return {
+    id: asLocationId(row.id),
+    slug: row.slug,
+    name: row.name,
+    kind: row.kind,
+    parentSlug: row.parentSlug,
+    center: { lat: row.lat, lng: row.lng },
+    active: row.active,
+    sortOrder: row.sortOrder,
+  };
+}
+
+export function toLocationDto(row: Location): LocationDto {
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    kind: row.kind,
+    parentSlug: row.parentSlug,
+    center: row.center,
+    active: row.active,
+    sortOrder: row.sortOrder,
   };
 }
 
@@ -141,12 +205,16 @@ export function mapProduct(row: ProductRow): Product {
   };
 }
 
-// ── Repository factory ────────────────────────────────────────────────────────
+// WKT helpers for the PostGIS point center.
+export function pointWkt(center: { lat: number; lng: number }): string {
+  return `POINT(${center.lng} ${center.lat})`;
+}
+
+// ─── Repository factory ───────────────────────────────────────────────────────
 
 export function createCatalogRepository(executor: DbExecutor) {
   return {
-    // ── Categories ──────────────────────────────────────────────────────────
-
+    // ─── Categories ────────────────────────────────────────────────────────
     async insertCategory(data: Omit<NewCategoryRow, "id">): Promise<Category> {
       const id = newUlid();
       const [row] = await executor
@@ -166,13 +234,216 @@ export function createCatalogRepository(executor: DbExecutor) {
       return row ? mapCategory(row) : null;
     },
 
-    async findCategoriesByKind(kind: "service" | "product"): Promise<Category[]> {
-      const rows = await executor.select().from(categories).where(eq(categories.kind, kind));
+    async findCategoryById(id: string): Promise<Category | null> {
+      const [row] = await executor.select().from(categories).where(eq(categories.id, id)).limit(1);
+      return row ? mapCategory(row) : null;
+    },
+
+    async listCategories(kind?: "service" | "product"): Promise<Category[]> {
+      const rows = kind
+        ? await executor
+            .select()
+            .from(categories)
+            .where(eq(categories.kind, kind))
+            .orderBy(asc(categories.sortOrder), asc(categories.name))
+        : await executor
+            .select()
+            .from(categories)
+            .orderBy(asc(categories.sortOrder), asc(categories.name));
       return rows.map(mapCategory);
     },
 
-    // ── Services ────────────────────────────────────────────────────────────
+    async updateCategory(
+      id: string,
+      patch: Partial<
+        Pick<
+          Category,
+          | "parentId"
+          | "slug"
+          | "name"
+          | "trustTier"
+          | "description"
+          | "tint"
+          | "icon"
+          | "sortOrder"
+          | "active"
+        >
+      >,
+    ): Promise<Category | null> {
+      const [row] = await executor
+        .update(categories)
+        .set({
+          ...(patch.parentId !== undefined ? { parentId: patch.parentId } : {}),
+          ...(patch.slug !== undefined ? { slug: patch.slug } : {}),
+          ...(patch.name !== undefined ? { name: patch.name } : {}),
+          ...(patch.trustTier !== undefined ? { trustTier: patch.trustTier } : {}),
+          ...(patch.description !== undefined ? { description: patch.description } : {}),
+          ...(patch.tint !== undefined ? { tint: patch.tint } : {}),
+          ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
+          ...(patch.sortOrder !== undefined ? { sortOrder: patch.sortOrder } : {}),
+          ...(patch.active !== undefined ? { active: patch.active } : {}),
+        })
+        .where(eq(categories.id, id))
+        .returning();
+      return row ? mapCategory(row) : null;
+    },
 
+    async deleteCategory(id: string): Promise<boolean> {
+      const rows = await executor.delete(categories).where(eq(categories.id, id)).returning();
+      return rows.length > 0;
+    },
+
+    async countServicesByCategory(id: string): Promise<number> {
+      const [row] = await executor
+        .select({ n: sql<number>`count(*)::int` })
+        .from(services)
+        .where(eq(services.categoryId, id));
+      return row?.n ?? 0;
+    },
+
+    async countProductsByCategory(id: string): Promise<number> {
+      const [row] = await executor
+        .select({ n: sql<number>`count(*)::int` })
+        .from(products)
+        .where(eq(products.categoryId, id));
+      return row?.n ?? 0;
+    },
+
+    async countLiveListingsByCategory(id: string): Promise<number> {
+      const [row] = await executor
+        .select({ n: sql<number>`count(*)::int` })
+        .from(liveListings)
+        .where(eq(liveListings.categoryId, id));
+      return row?.n ?? 0;
+    },
+
+    async countChildCategories(id: string): Promise<number> {
+      const [row] = await executor
+        .select({ n: sql<number>`count(*)::int` })
+        .from(categories)
+        .where(eq(categories.parentId, id));
+      return row?.n ?? 0;
+    },
+
+    async listSiblingOrder(
+      parentId: string | null,
+      kind: "service" | "product",
+    ): Promise<Array<{ id: string; sortOrder: number }>> {
+      const parentClause =
+        parentId === null ? sql`${categories.parentId} IS NULL` : eq(categories.parentId, parentId);
+      const rows = await executor
+        .select({ id: categories.id, sortOrder: categories.sortOrder })
+        .from(categories)
+        .where(and(eq(categories.kind, kind), parentClause))
+        .orderBy(asc(categories.sortOrder), asc(categories.name));
+      return rows;
+    },
+
+    // ─── Locations ─────────────────────────────────────────────────────────
+    async insertLocation(data: {
+      slug: string;
+      name: string;
+      kind: "city" | "area";
+      parentId?: string | null;
+      center: { lat: number; lng: number };
+      sortOrder?: number;
+    }): Promise<Location> {
+      const id = newUlid();
+      const rows = await executor
+        .insert(locations)
+        .values({
+          id,
+          slug: data.slug,
+          name: data.name,
+          kind: data.kind,
+          parentId: data.parentId ?? null,
+          center: sql`ST_GeomFromText(${pointWkt(data.center)}, 4326)`,
+          sortOrder: data.sortOrder ?? 0,
+        })
+        .returning({ id: locations.id });
+      if (rows.length === 0) throw new Error("Insert location returned no row");
+      const inserted = await this.findLocationBySlug(data.slug);
+      if (!inserted) throw new Error("Inserted location not found");
+      return inserted;
+    },
+
+    async findLocationBySlug(slug: string): Promise<Location | null> {
+      const rows = await executor
+        .select(locationColumns())
+        .from(locations)
+        .where(eq(locations.slug, slug))
+        .limit(1);
+      return rows[0] ? await withParentSlug(executor, rows[0]) : null;
+    },
+
+    async findLocationByName(name: string): Promise<Location | null> {
+      const rows = await executor
+        .select(locationColumns())
+        .from(locations)
+        .where(eq(locations.name, name))
+        .limit(1);
+      return rows[0] ? await withParentSlug(executor, rows[0]) : null;
+    },
+
+    async listLocations(activeOnly: boolean): Promise<Location[]> {
+      const rows = await executor
+        .select(locationColumns())
+        .from(locations)
+        .where(activeOnly ? eq(locations.active, true) : sql`true`)
+        .orderBy(asc(locations.sortOrder), asc(locations.name));
+      const slugById = new Map(rows.map((row) => [row.id, row.slug]));
+      return rows.map((row) =>
+        mapLocation({
+          ...row,
+          parentSlug: row.parentId ? (slugById.get(row.parentId) ?? null) : null,
+        }),
+      );
+    },
+
+    async listAreas(citySlug: string): Promise<Location[]> {
+      const city = await this.findLocationBySlug(citySlug);
+      if (!city || city.kind !== "city") return [];
+      const rows = await executor
+        .select(locationColumns())
+        .from(locations)
+        .where(
+          and(
+            eq(locations.kind, "area"),
+            eq(locations.parentId, city.id),
+            eq(locations.active, true),
+          ),
+        )
+        .orderBy(asc(locations.sortOrder), asc(locations.name));
+      return rows.map((row) => mapLocation({ ...row, parentSlug: city.slug }));
+    },
+
+    async updateLocation(
+      id: string,
+      patch: {
+        name?: string;
+        slug?: string;
+        active?: boolean;
+        sortOrder?: number;
+        center?: { lat: number; lng: number };
+      },
+    ): Promise<boolean> {
+      const rows = await executor
+        .update(locations)
+        .set({
+          ...(patch.name !== undefined ? { name: patch.name } : {}),
+          ...(patch.slug !== undefined ? { slug: patch.slug } : {}),
+          ...(patch.active !== undefined ? { active: patch.active } : {}),
+          ...(patch.sortOrder !== undefined ? { sortOrder: patch.sortOrder } : {}),
+          ...(patch.center !== undefined
+            ? { center: sql`ST_GeomFromText(${pointWkt(patch.center)}, 4326)` }
+            : {}),
+        })
+        .where(eq(locations.id, id))
+        .returning({ id: locations.id });
+      return rows.length > 0;
+    },
+
+    // ─── Services ──────────────────────────────────────────────────────────
     async insertService(
       data: Omit<NewServiceRow, "id" | "priceMinor" | "images"> & {
         price: Money;
@@ -203,8 +474,7 @@ export function createCatalogRepository(executor: DbExecutor) {
       return rows.map(mapService);
     },
 
-    // ── Products ────────────────────────────────────────────────────────────
-
+    // ─── Products ──────────────────────────────────────────────────────────
     async insertProduct(
       data: Omit<NewProductRow, "id" | "priceMinor" | "bulkOptions" | "images"> & {
         price: Money;
@@ -237,6 +507,35 @@ export function createCatalogRepository(executor: DbExecutor) {
       return rows.map(mapProduct);
     },
   };
+}
+
+/** Select shape that flattens the PostGIS center into plain values. */
+function locationColumns() {
+  return {
+    id: locations.id,
+    slug: locations.slug,
+    name: locations.name,
+    kind: locations.kind,
+    parentId: locations.parentId,
+    lat: sql<number>`ST_Y(${locations.center})`,
+    lng: sql<number>`ST_X(${locations.center})`,
+    active: locations.active,
+    sortOrder: locations.sortOrder,
+  };
+}
+
+/** Resolve a single row's parent slug (locations is a small table — JS join). */
+async function withParentSlug(executor: DbExecutor, row: LocationSelect): Promise<Location> {
+  let parentSlug: string | null = null;
+  if (row.parentId) {
+    const [parent] = await executor
+      .select({ slug: locations.slug })
+      .from(locations)
+      .where(eq(locations.id, row.parentId))
+      .limit(1);
+    parentSlug = parent?.slug ?? null;
+  }
+  return mapLocation({ ...row, parentSlug });
 }
 
 export type CatalogRepository = ReturnType<typeof createCatalogRepository>;

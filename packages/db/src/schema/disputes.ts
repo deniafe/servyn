@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { check, index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { users } from "./identity";
 import { bookings } from "./booking";
 
@@ -26,6 +26,12 @@ export const disputes = pgTable(
       .$type<"open" | "under_review" | "resolved_customer" | "resolved_vendor" | "closed">(),
     openedAt: timestamp("opened_at", { withTimezone: true }).notNull().defaultNow(),
     resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    // U16 resolution metadata (all nullable — expand-only)
+    reasonCode: text("reason_code"),
+    adminNote: text("admin_note"),
+    resolvedBy: text("resolved_by").references(() => users.id),
+    refundMinor: integer("refund_minor"),
+    transferMinor: integer("transfer_minor"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

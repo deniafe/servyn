@@ -5,6 +5,8 @@ export default defineConfig({
   resolve: {
     alias: {
       "server-only": path.resolve(import.meta.dirname, "vitest.setup.ts"),
+      // Resolve the Next.js `@/` path alias for apps/web tests.
+      "@/": path.resolve(import.meta.dirname, "apps/web/") + "/",
     },
   },
   test: {

@@ -16,11 +16,7 @@ import {
 import { motion } from "motion/react";
 import { formatMinorGBP, useDemoFlow } from "@/lib/demo-flow-store";
 import { cn } from "@/lib/utils";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 interface NotificationItem {
   id: string;
@@ -41,7 +37,9 @@ function readStoredIds(): Set<string> {
     const raw = window.localStorage.getItem(READ_STORAGE_KEY);
     if (!raw) return new Set();
     const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) ? new Set(parsed.filter((v): v is string => typeof v === "string")) : new Set();
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((v): v is string => typeof v === "string"))
+      : new Set();
   } catch {
     return new Set();
   }
@@ -65,9 +63,7 @@ export function NotificationsMenu() {
   const [readIds, setReadIds] = React.useState<Set<string>>(() => readStoredIds());
 
   React.useEffect(() => {
-    const param = new URLSearchParams(window.location.search).get(
-      "notifications",
-    );
+    const param = new URLSearchParams(window.location.search).get("notifications");
     if (param !== "open") return;
 
     const frameId = window.requestAnimationFrame(() => {
@@ -80,9 +76,7 @@ export function NotificationsMenu() {
     if (!currentUserId) return [];
 
     const myInvoices = invoices.filter(
-      (inv) =>
-        inv.customerUserId === currentUserId ||
-        inv.providerUserId === currentUserId,
+      (inv) => inv.customerUserId === currentUserId || inv.providerUserId === currentUserId,
     );
 
     const list: Array<NotificationItem & { sortAt: string }> = [];
@@ -177,9 +171,7 @@ export function NotificationsMenu() {
       });
     }
 
-    return list
-      .sort((a, b) => b.sortAt.localeCompare(a.sortAt))
-      .slice(0, 12);
+    return list.sort((a, b) => b.sortAt.localeCompare(a.sortAt)).slice(0, 12);
   }, [currentUserId, invoices, reviews, readIds]);
 
   const unreadCount = items.filter((item) => item.unread).length;
@@ -217,17 +209,13 @@ export function NotificationsMenu() {
         <motion.button
           type="button"
           whileTap={{ scale: 0.94 }}
-          aria-label={
-            unreadCount > 0
-              ? `Notifications (${unreadCount} unread)`
-              : "Notifications"
-          }
+          aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : "Notifications"}
           aria-expanded={open}
-          className="relative inline-flex size-10 cursor-pointer items-center justify-center rounded-[12px] text-cream-85 transition-colors hover:bg-cream/10 hover:text-gold-300"
+          className="relative inline-flex size-9 cursor-pointer items-center justify-center rounded-full text-cream-75 transition-colors hover:bg-cream/10 hover:text-cream"
         >
-          <Bell className="size-5" aria-hidden="true" />
+          <Bell className="size-[18px]" aria-hidden="true" />
           {unreadCount > 0 && (
-            <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-[8px] border-2 border-leaf-900 bg-red px-1 text-[10px] font-extrabold text-cream tabular-nums">
+            <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full border-2 border-leaf-900 bg-red px-1 text-[10px] font-extrabold text-cream tabular-nums">
               {unreadCount}
             </span>
           )}
@@ -240,9 +228,7 @@ export function NotificationsMenu() {
         className="z-[110] w-[360px] max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-[20px] border border-line bg-surface p-0 text-ink shadow-[0_24px_60px_rgba(7,30,22,0.34)] ring-0"
       >
         <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
-          <h2 className="font-serif text-[16px] font-semibold text-ink">
-            Notifications
-          </h2>
+          <h2 className="font-serif text-[16px] font-semibold text-ink">Notifications</h2>
           {items.length > 0 ? (
             <button
               type="button"
@@ -258,9 +244,7 @@ export function NotificationsMenu() {
 
         {items.length === 0 ? (
           <div className="px-5 py-8 text-center">
-            <p className="font-serif text-sm font-semibold text-ink">
-              You&apos;re all caught up
-            </p>
+            <p className="font-serif text-sm font-semibold text-ink">You&apos;re all caught up</p>
             <p className="mt-1 text-xs text-mut">
               Bookings, invoices, payouts, and customer reviews will appear here.
             </p>
@@ -282,23 +266,14 @@ export function NotificationsMenu() {
                   )}
                 >
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-leaf-900 text-gold-300">
-                    <Icon
-                      className="size-[18px]"
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                    />
+                    <Icon className="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[14px] font-semibold text-ink">
-                        {item.title}
-                      </span>
+                      <span className="text-[14px] font-semibold text-ink">{item.title}</span>
                       {item.rating && (
                         <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-ink tabular-nums">
-                          <Star
-                            className="size-3 fill-gold-500 text-gold-500"
-                            aria-hidden="true"
-                          />
+                          <Star className="size-3 fill-gold-500 text-gold-500" aria-hidden="true" />
                           {item.rating}
                         </span>
                       )}
@@ -309,9 +284,7 @@ export function NotificationsMenu() {
                         />
                       )}
                     </div>
-                    <p className="mt-0.5 text-[12.5px] leading-[1.45] text-mut">
-                      {item.body}
-                    </p>
+                    <p className="mt-0.5 text-[12.5px] leading-[1.45] text-mut">{item.body}</p>
                     <p className="mt-1.5 text-[11.5px] text-placeholder tabular-nums">
                       {item.time}
                     </p>

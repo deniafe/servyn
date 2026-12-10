@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ServiceImagesSchema, ProductBulkOptionsSchema } from "./schema.js";
+import { ServiceImagesSchema, ProductBulkOptionsSchema } from "./schema";
 
 describe("ServiceImagesSchema", () => {
   it("parses a valid image array", () => {

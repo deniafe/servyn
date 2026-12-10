@@ -22,7 +22,16 @@ import {
 } from "@/lib/demo-flow-store";
 
 const stripePublishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? "";
-const stripePromise = stripePublishableKey ? loadStripe(stripePublishableKey) : null;
+const hasStripeKey = Boolean(stripePublishableKey);
+let cachedStripePromise: Promise<Stripe | null> | null = null;
+
+function getStripePromise(): Promise<Stripe | null> | null {
+  if (!stripePublishableKey) return null;
+  if (!cachedStripePromise) {
+    cachedStripePromise = loadStripe(stripePublishableKey);
+  }
+  return cachedStripePromise;
+}
 
 export interface StripeCheckoutDialogProps {
   invoice: DemoInvoice | null;
@@ -51,7 +60,9 @@ export function StripeCheckoutDialog({
   const cardRef = React.useRef<StripeCardElement | null>(null);
 
   React.useEffect(() => {
-    if (!open || paidDone || !isSignedIn || !stripePromise) return;
+    if (!open || paidDone || !isSignedIn) return;
+    const stripePromise = getStripePromise();
+    if (!stripePromise) return;
     let active = true;
     let mountedCard: StripeCardElement | null = null;
 
@@ -300,7 +311,7 @@ export function StripeCheckoutDialog({
                 </span>
                 <span className="text-[10.5px] font-semibold text-mut">Secured by Stripe</span>
               </div>
-              {stripePromise ? (
+              {hasStripeKey ? (
                 <div
                   ref={cardMountRef}
                   className="min-h-[38px] rounded-md border border-line-2 bg-surface-2 px-3 py-2.5"
@@ -355,7 +366,10 @@ export function StripeCheckoutDialog({
             </div>
 
             {error ? (
-              <p role="alert" className="rounded-md bg-blush px-3 py-2 text-xs font-semibold text-blush-d">
+              <p
+                role="alert"
+                className="rounded-md bg-blush px-3 py-2 text-xs font-semibold text-blush-d"
+              >
                 {error}
               </p>
             ) : null}
@@ -370,13 +384,15 @@ export function StripeCheckoutDialog({
               </button>
               <button
                 type="button"
-                disabled={loading || (Boolean(stripePromise) && !cardReady)}
+                disabled={loading || (hasStripeKey && !cardReady)}
                 onClick={() => void handlePay()}
                 className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-linear-to-b from-grad-gold-1 to-grad-gold-2 px-6 py-2.5 text-sm font-semibold text-gold-ink shadow-gold transition-all hover:brightness-105 disabled:opacity-60"
               >
                 <Lock className="size-3.5" aria-hidden="true" />
                 <span>
-                  {loading ? "Processing with Stripe..." : `Pay ${formatMinorGBP(effectiveTotalMinor)}`}
+                  {loading
+                    ? "Processing with Stripe..."
+                    : `Pay ${formatMinorGBP(effectiveTotalMinor)}`}
                 </span>
               </button>
             </DialogFooter>

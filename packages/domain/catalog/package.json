@@ -13,6 +13,8 @@
   "dependencies": {
     "@servyn/core": "workspace:*",
     "@servyn/db": "workspace:*",
+    "@servyn/observability": "workspace:*",
+    "@servyn/shared": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "server-only": "^0.0.1",
     "zod": "^4.6.7"

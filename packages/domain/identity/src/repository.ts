@@ -80,6 +80,9 @@ export interface VendorProfile {
   description: string | null;
   serviceArea: string | null; // WKT string from PostGIS
   stripeAccountId: string | null;
+  connectChargesEnabled: boolean;
+  connectPayoutsEnabled: boolean;
+  connectDetailsSubmitted: boolean;
   isSeller: boolean;
   verificationStatus: "unverified" | "pending" | "verified" | "rejected";
   ratingAvg: number; // stored * 100 (e.g. 450 = 4.50)
@@ -165,6 +168,9 @@ export function mapVendorProfile(row: VendorProfileRow): VendorProfile {
     description: row.description ?? null,
     serviceArea: row.serviceArea ?? null,
     stripeAccountId: row.stripeAccountId ?? null,
+    connectChargesEnabled: row.connectChargesEnabled,
+    connectPayoutsEnabled: row.connectPayoutsEnabled,
+    connectDetailsSubmitted: row.connectDetailsSubmitted,
     isSeller: row.isSeller,
     verificationStatus: row.verificationStatus,
     ratingAvg: row.ratingAvg,

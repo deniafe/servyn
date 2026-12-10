@@ -1,8 +1,12 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Check, ChevronDown, MessageSquare, Plus } from "lucide-react";
 import type { RoleContext } from "@servyn/shared";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 
 export interface RoleSwitcherProps {
   roles: RoleContext[];
@@ -25,6 +29,7 @@ const ROLE_DESTINATIONS: Record<RoleContext, string> = {
 
 export function RoleSwitcher({ roles, activeRole }: RoleSwitcherProps) {
   const router = useRouter();
+  const [open, setOpen] = React.useState(false);
   const [optimisticRole, setOptimisticRole] = React.useState<RoleContext | null>(null);
   const [switching, setSwitching] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
@@ -36,6 +41,7 @@ export function RoleSwitcher({ roles, activeRole }: RoleSwitcherProps) {
     setErrorMessage(null);
     setOptimisticRole(role);
     setSwitching(true);
+    setOpen(false);
     try {
       if (!roles.includes(role)) {
         router.push(`/onboarding/${role}`);
@@ -70,39 +76,87 @@ export function RoleSwitcher({ roles, activeRole }: RoleSwitcherProps) {
 
   return (
     <div className="inline-flex items-center gap-2">
-      <div
-        role="group"
-        aria-label="Active role context"
-        className="inline-flex items-center rounded-full border border-cream-line bg-leaf-950 p-0.5"
-      >
-        {displayedRoles.map((role) => {
-          const isUnlocked = roles.includes(role);
-          const isActive = isUnlocked && role === current;
-          return (
-            <button
-              key={role}
-              type="button"
-              disabled={switching}
-              onClick={() => void handleSelect(role)}
-              aria-pressed={isActive}
-              title={
-                isUnlocked
-                  ? `Switch to ${ROLE_LABELS[role]}`
-                  : `Complete ${ROLE_LABELS[role].toLowerCase()} onboarding`
-              }
-              className={`cursor-pointer rounded-full px-2.5 py-1 text-xs font-semibold transition-all sm:px-3 ${
-                isActive
-                  ? "bg-linear-to-b from-grad-gold-1 to-grad-gold-2 text-gold-ink shadow-gold"
-                  : isUnlocked
-                    ? "text-cream-75 hover:text-cream"
-                    : "text-gold-300 hover:bg-leaf-900 hover:text-gold-200"
-              }`}
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            disabled={switching}
+            aria-label="Active role context"
+            aria-expanded={open}
+            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-cream-line bg-leaf-950/80 px-3 text-[13px] font-medium text-cream transition-colors hover:border-gold-400/50 hover:bg-leaf-950 disabled:opacity-60"
+          >
+            <span className="size-1.5 rounded-full bg-gold-400" aria-hidden="true" />
+            <span>{ROLE_LABELS[current]}</span>
+            <ChevronDown
+              className={cn(
+                "size-3.5 text-cream-60 transition-transform duration-200",
+                open && "rotate-180",
+              )}
+              aria-hidden="true"
+            />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent
+          align="end"
+          sideOffset={10}
+          className="z-[110] w-60 rounded-[16px] border border-line bg-surface p-2 text-ink shadow-modal ring-0"
+        >
+          <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-mut">
+            Switch workspace
+          </p>
+          <div className="flex flex-col gap-0.5">
+            {displayedRoles.map((role) => {
+              const isUnlocked = roles.includes(role);
+              const isActive = isUnlocked && role === current;
+              return (
+                <button
+                  key={role}
+                  type="button"
+                  disabled={switching}
+                  onClick={() => void handleSelect(role)}
+                  className={cn(
+                    "flex w-full cursor-pointer items-center justify-between rounded-[10px] px-2.5 py-2 text-left text-[13.5px] transition-colors",
+                    isActive
+                      ? "bg-leaf-50 font-semibold text-leaf-900"
+                      : isUnlocked
+                        ? "font-medium text-ink hover:bg-surface-2"
+                        : "font-medium text-ink-2 hover:bg-surface-2",
+                  )}
+                >
+                  <span>{ROLE_LABELS[role]}</span>
+                  {isActive ? (
+                    <Check className="size-3.5 text-leaf-700" aria-hidden="true" />
+                  ) : !isUnlocked ? (
+                    <span className="text-[11px] font-semibold text-leaf-700">Set up</span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="my-1.5 h-px bg-line" />
+
+          <div className="flex flex-col gap-0.5">
+            <Link
+              href="/messages"
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-[13.5px] font-medium text-ink transition-colors hover:bg-surface-2"
             >
-              {isUnlocked ? ROLE_LABELS[role] : `+ ${ROLE_LABELS[role]}`}
-            </button>
-          );
-        })}
-      </div>
+              <MessageSquare className="size-4 text-leaf-700" aria-hidden="true" />
+              <span>Messages</span>
+            </Link>
+            <Link
+              href="/list"
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-[13.5px] font-medium text-ink transition-colors hover:bg-surface-2"
+            >
+              <Plus className="size-4 text-leaf-700" aria-hidden="true" />
+              <span>List a service or product</span>
+            </Link>
+          </div>
+        </PopoverContent>
+      </Popover>
+
       {errorMessage ? (
         <span role="alert" className="text-[11px] font-semibold text-gold-300">
           {errorMessage}

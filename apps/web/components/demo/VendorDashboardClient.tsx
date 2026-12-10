@@ -13,11 +13,14 @@ import {
   ImagePlus,
   MapPin,
   MessageSquare,
+  AlertTriangle,
   Plus,
+  Receipt,
   ShieldCheck,
   Star,
   Trash2,
   Wrench,
+  CalendarDays,
 } from "lucide-react";
 import {
   addServiceListing,
@@ -34,7 +37,7 @@ import { downloadGdprPdf } from "@/lib/gdpr-pdf";
 import { extractBookingDayMonth } from "@/lib/payout-rules";
 import { cn } from "@/lib/utils";
 
-const VENDOR_CATEGORIES = [
+const VENDOR_CATEGORIES_FALLBACK = [
   { label: "Hair & Beauty", tint: "bg-peach text-peach-d" },
   { label: "Barbering & Grooming", tint: "bg-sky text-sky-d" },
   { label: "Events & Celebrations", tint: "bg-lav text-lav-d" },
@@ -44,7 +47,7 @@ const VENDOR_CATEGORIES = [
   { label: "Home Services", tint: "bg-sage text-sage-d" },
 ] as const;
 
-const MANCHESTER_AREAS = [
+const MANCHESTER_AREAS_FALLBACK = [
   "Hulme",
   "Salford",
   "Cheetham Hill",
@@ -93,6 +96,73 @@ export function VendorDashboardClient({
   const [priceGBP, setPriceGBP] = React.useState("45.00");
   const [description, setDescription] = React.useState("");
   const [publishedBanner, setPublishedBanner] = React.useState<string | null>(null);
+
+  // Load canonical categories and areas from DB via API (U07 — replace hardcoded arrays)
+  const [dbCategories, setDbCategories] = React.useState<
+    Array<{ id: string; name: string; tint: string }>
+  >([]);
+  const [dbAreas, setDbAreas] = React.useState<string[]>([]);
+  React.useEffect(() => {
+    void (async () => {
+      try {
+        const [catRes, locRes] = await Promise.all([
+          fetch("/api/v1/categories?kind=service"),
+          fetch("/api/v1/locations"),
+        ]);
+        const catData = (await catRes.json()) as {
+          ok: boolean;
+          data?: { categories: Array<{ id: string; name: string; tint?: string | null }> };
+        };
+        const locData = (await locRes.json()) as {
+          ok: boolean;
+          data?: { locations: Array<{ id: string; name: string; kind: string }> };
+        };
+
+        const TINT_MAP: Record<string, string> = {
+          peach: "bg-peach text-peach-d",
+          blush: "bg-blush text-blush-d",
+          mint: "bg-mint text-mint-d",
+          sky: "bg-sky text-sky-d",
+          lav: "bg-lav text-lav-d",
+          butter: "bg-butter text-butter-d",
+          rose: "bg-rose text-rose-d",
+          sage: "bg-sage text-sage-d",
+        };
+
+        const cats = catData.ok
+          ? (catData.data?.categories ?? []).map((c) => ({
+              id: c.id,
+              name: c.name,
+              tint: (c.tint && TINT_MAP[c.tint]) ?? "bg-sky text-sky-d",
+            }))
+          : VENDOR_CATEGORIES_FALLBACK.map((c, i) => ({
+              id: String(i),
+              name: c.label,
+              tint: c.tint,
+            }));
+
+        const areas = locData.ok
+          ? (locData.data?.locations ?? []).filter((l) => l.kind === "area").map((l) => l.name)
+          : [...MANCHESTER_AREAS_FALLBACK];
+
+        setDbCategories(cats);
+        setDbAreas(areas);
+
+        if (cats.length > 0) setCategory(cats[0]!.name);
+        if (areas.length > 0) setArea(areas[0]!);
+      } catch {
+        // graceful degradation
+        setDbCategories(
+          VENDOR_CATEGORIES_FALLBACK.map((c, i) => ({
+            id: String(i),
+            name: c.label,
+            tint: c.tint,
+          })),
+        );
+        setDbAreas([...MANCHESTER_AREAS_FALLBACK]);
+      }
+    })();
+  }, []);
   const [exportingPdf, setExportingPdf] = React.useState(false);
 
   const serviceInvoices = invoices.filter((i) => i.kind === "service");
@@ -266,6 +336,65 @@ export function VendorDashboardClient({
               <span>Customer chat</span>
               <MessageSquare className="size-3.5 text-gold-300" aria-hidden="true" />
             </Link>
+            {/* U07 / U12 / U13 — links to real vendor management surfaces */}
+            <div className="border-t border-cream/10 pt-2">
+              <Link
+                href="/vendor/requests"
+                className="flex items-center justify-between rounded-md border border-cream/10 bg-leaf-900/50 px-3 py-2.5 text-cream-75 transition-colors hover:text-cream"
+              >
+                <span>Booking requests</span>
+                <Calendar className="size-3.5 text-gold-300" aria-hidden="true" />
+              </Link>
+              <Link
+                href="/vendor/quotes"
+                className="mt-1.5 flex items-center justify-between rounded-md border border-cream/10 bg-leaf-900/50 px-3 py-2.5 text-cream-75 transition-colors hover:text-cream"
+              >
+                <span>Quote requests</span>
+                <Receipt className="size-3.5 text-gold-300" aria-hidden="true" />
+              </Link>
+              <Link
+                href="/vendor/services"
+                className="mt-1.5 flex items-center justify-between rounded-md border border-cream/10 bg-leaf-900/50 px-3 py-2.5 text-cream-75 transition-colors hover:text-cream"
+              >
+                <span>My services</span>
+                <Wrench className="size-3.5 text-gold-300" aria-hidden="true" />
+              </Link>
+              <Link
+                href="/vendor/availability"
+                className="mt-2 flex items-center justify-between rounded-md border border-cream/10 bg-leaf-900/50 px-3 py-2.5 text-cream-75 transition-colors hover:text-cream"
+              >
+                <span>Manage availability</span>
+                <CalendarDays className="size-3.5 text-gold-300" aria-hidden="true" />
+              </Link>
+              <Link
+                href="/vendor/profile"
+                className="mt-1.5 flex items-center justify-between rounded-md border border-cream/10 bg-leaf-900/50 px-3 py-2.5 text-cream-75 transition-colors hover:text-cream"
+              >
+                <span>Edit profile</span>
+                <ImagePlus className="size-3.5 text-gold-300" aria-hidden="true" />
+              </Link>
+              <Link
+                href="/vendor/connect"
+                className="mt-1.5 flex items-center justify-between rounded-md border border-cream/10 bg-leaf-900/50 px-3 py-2.5 text-cream-75 transition-colors hover:text-cream"
+              >
+                <span>Payment setup</span>
+                <Receipt className="size-3.5 text-gold-300" aria-hidden="true" />
+              </Link>
+              <Link
+                href="/vendor/earnings"
+                className="mt-1.5 flex items-center justify-between rounded-md border border-cream/10 bg-leaf-900/50 px-3 py-2.5 text-cream-75 transition-colors hover:text-cream"
+              >
+                <span>Earnings &amp; payouts</span>
+                <BarChart3 className="size-3.5 text-gold-300" aria-hidden="true" />
+              </Link>
+              <Link
+                href="/vendor/disputes"
+                className="mt-1.5 flex items-center justify-between rounded-md border border-cream/10 bg-leaf-900/50 px-3 py-2.5 text-cream-75 transition-colors hover:text-cream"
+              >
+                <span>Disputes</span>
+                <AlertTriangle className="size-3.5 text-gold-300" aria-hidden="true" />
+              </Link>
+            </div>
           </nav>
         </div>
 
@@ -378,7 +507,10 @@ export function VendorDashboardClient({
                   Primary Category
                 </p>
                 <div className="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                  {VENDOR_CATEGORIES.map((cat) => {
+                  {(dbCategories.length > 0
+                    ? dbCategories.map((c) => ({ label: c.name, tint: c.tint }))
+                    : VENDOR_CATEGORIES_FALLBACK
+                  ).map((cat) => {
                     const selected = category === cat.label;
                     return (
                       <button
@@ -405,7 +537,7 @@ export function VendorDashboardClient({
                   Service Area (Greater Manchester)
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  {MANCHESTER_AREAS.map((item) => {
+                  {(dbAreas.length > 0 ? dbAreas : [...MANCHESTER_AREAS_FALLBACK]).map((item) => {
                     const selected = area === item;
                     return (
                       <button
@@ -648,9 +780,8 @@ export function VendorDashboardClient({
                     const dayNum = i + 1;
                     const dateStr = `${calYear}-${String(calMonth + 1).padStart(2, "0")}-${String(dayNum).padStart(2, "0")}`;
                     const weekdayName =
-                      DAYS_ORDER[
-                        (new Date(calYear, calMonth, dayNum).getDay() + 6) % 7
-                      ] ?? "Monday";
+                      DAYS_ORDER[(new Date(calYear, calMonth, dayNum).getDay() + 6) % 7] ??
+                      "Monday";
                     const isOpen = vendorAvailability.workingDays[weekdayName]?.open ?? true;
                     const isBlocked = vendorAvailability.blockedDates.includes(dateStr);
                     const dayBookings = serviceInvoices.filter((inv) => {
@@ -663,7 +794,11 @@ export function VendorDashboardClient({
                         return false;
                       }
                       const parsed = extractBookingDayMonth(inv.agreedDate);
-                      return parsed !== null && parsed.dayNum === dayNum && parsed.monthIndex === calMonth;
+                      return (
+                        parsed !== null &&
+                        parsed.dayNum === dayNum &&
+                        parsed.monthIndex === calMonth
+                      );
                     });
                     const hasBookings = dayBookings.length > 0;
 
@@ -691,7 +826,9 @@ export function VendorDashboardClient({
                       >
                         {dayNum}
                         {hasBookings ? (
-                          <span className="ml-0.5 text-[9px] font-bold">({dayBookings.length})</span>
+                          <span className="ml-0.5 text-[9px] font-bold">
+                            ({dayBookings.length})
+                          </span>
                         ) : null}
                       </button>
                     );
@@ -872,9 +1009,7 @@ export function VendorDashboardClient({
                 <p className="text-[11px] font-bold uppercase tracking-wider text-mut">
                   Completion Rate
                 </p>
-                <p className="mt-1 font-serif text-2xl font-semibold tabular-nums text-ink">
-                  98%
-                </p>
+                <p className="mt-1 font-serif text-2xl font-semibold tabular-nums text-ink">98%</p>
                 <p className="mt-1 text-xs text-mut">Zero missed appointments</p>
               </div>
               <div className="rounded-lg border border-line bg-surface-2 p-4">
@@ -890,9 +1025,7 @@ export function VendorDashboardClient({
 
             <div className="rounded-lg border border-line bg-surface-2 p-5">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="font-serif text-lg font-semibold text-ink">
-                  6-Month Revenue Trend
-                </h2>
+                <h2 className="font-serif text-lg font-semibold text-ink">6-Month Revenue Trend</h2>
                 <span className="text-xs text-mut">GBP · Manchester launch</span>
               </div>
               <div className="mt-6 flex h-40 items-end gap-3">
@@ -912,9 +1045,7 @@ export function VendorDashboardClient({
                       className={cn(
                         "w-full max-w-[44px] rounded-t-md transition-colors",
                         bar.pct,
-                        idx === 5
-                          ? "bg-gold-500"
-                          : "bg-leaf-700 hover:bg-leaf-900",
+                        idx === 5 ? "bg-gold-500" : "bg-leaf-700 hover:bg-leaf-900",
                       )}
                     />
                     <span className="text-[11px] font-semibold text-mut">{bar.month}</span>

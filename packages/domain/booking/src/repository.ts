@@ -1,5 +1,5 @@
 import "server-only";
-import { desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import type { DbExecutor } from "@servyn/db";
 import {
   bookings,
@@ -19,6 +19,8 @@ import {
   type NewPolicyVersionRow,
   type FavouriteRow,
   type NewFavouriteRow,
+  type AvailabilityRuleRow,
+  type AvailabilityExceptionRow,
 } from "@servyn/db";
 import {
   asBookingId,
@@ -30,6 +32,8 @@ import {
   asPaymentId,
   asUserId,
   asVendorId,
+  asAvailabilityRuleId,
+  asAvailabilityExceptionId,
   newUlid,
   money,
   type BookingId,
@@ -42,6 +46,8 @@ import {
   type UserId,
   type VendorId,
   type Money,
+  type AvailabilityRuleId,
+  type AvailabilityExceptionId,
 } from "@servyn/core";
 import {
   EventDetailsSchema,
@@ -57,7 +63,9 @@ import {
   type RefundRule,
   type BookingEventMetadata,
   type BookingStatus,
-} from "./schema.js";
+  type RefundReasonCode,
+} from "./schema";
+import { transition, type BookingFsmEvent } from "./booking-fsm";
 
 // ── Domain types ──────────────────────────────────────────────────────────────
 
@@ -117,6 +125,45 @@ export interface Favourite {
   customerId: UserId;
   vendorId: VendorId;
   createdAt: Date;
+}
+
+// ── Availability domain types (U12) ──────────────────────────────────────────
+
+export interface AvailabilityRule {
+  id: AvailabilityRuleId;
+  vendorId: VendorId;
+  /** 0 = Sunday … 6 = Saturday */
+  weekday: number;
+  /** "HH:MM" */
+  start: string;
+  /** "HH:MM" */
+  end: string;
+  effectiveFrom: Date | null;
+  effectiveTo: Date | null;
+  createdAt: Date;
+}
+
+export interface AvailabilityException {
+  id: AvailabilityExceptionId;
+  vendorId: VendorId;
+  date: Date;
+  kind: "unavailable" | "available_override";
+  /** "HH:MM" or null */
+  start: string | null;
+  /** "HH:MM" or null */
+  end: string | null;
+  createdAt: Date;
+}
+
+export interface ConflictResult {
+  count: number;
+  earliestDate: string | null;
+}
+
+export interface WeekdayRuleInput {
+  weekday: number;
+  start: string;
+  end: string;
 }
 
 // ── Mappers ───────────────────────────────────────────────────────────────────
@@ -196,6 +243,37 @@ export function mapFavourite(row: FavouriteRow): Favourite {
     id: asFavouriteId(row.id),
     customerId: asUserId(row.customerId),
     vendorId: asVendorId(row.vendorId),
+    createdAt: row.createdAt,
+  };
+}
+
+// ── Availability mappers (U12) ────────────────────────────────────────────────
+
+export function mapAvailabilityRule(row: AvailabilityRuleRow): AvailabilityRule {
+  // Normalize "HH:MM:SS" → "HH:MM"
+  const normalizeTime = (t: string) => t.slice(0, 5);
+  return {
+    id: asAvailabilityRuleId(row.id),
+    vendorId: asVendorId(row.vendorId),
+    weekday: row.weekday,
+    start: normalizeTime(row.start),
+    end: normalizeTime(row.end),
+    effectiveFrom: row.effectiveFrom ?? null,
+    effectiveTo: row.effectiveTo ?? null,
+    createdAt: row.createdAt,
+  };
+}
+
+export function mapAvailabilityException(row: AvailabilityExceptionRow): AvailabilityException {
+  const normalizeTime = (t: string | null | undefined) =>
+    t != null ? t.slice(0, 5) : null;
+  return {
+    id: asAvailabilityExceptionId(row.id),
+    vendorId: asVendorId(row.vendorId),
+    date: row.date,
+    kind: row.kind,
+    start: normalizeTime(row.start),
+    end: normalizeTime(row.end),
     createdAt: row.createdAt,
   };
 }
@@ -337,6 +415,15 @@ export function createBookingRepository(executor: DbExecutor) {
       return rows[0] ? mapPolicyVersion(rows[0]) : null;
     },
 
+    async findPolicyVersionById(id: PolicyVersionId): Promise<PolicyVersion | null> {
+      const [row] = await executor
+        .select()
+        .from(policyVersions)
+        .where(eq(policyVersions.id, id))
+        .limit(1);
+      return row ? mapPolicyVersion(row) : null;
+    },
+
     // ── Favourites ──────────────────────────────────────────────────────────
 
     async insertFavourite(data: Omit<NewFavouriteRow, "id">): Promise<Favourite> {
@@ -360,12 +447,451 @@ export function createBookingRepository(executor: DbExecutor) {
     async deleteFavourite(id: FavouriteId): Promise<void> {
       await executor.delete(favourites).where(eq(favourites.id, id));
     },
+
+    // ── Availability queries & CRUD (U11 / U12) ─────────────────────────────
+
+    async findAvailabilityRulesByVendorId(vendorId: VendorId): Promise<AvailabilityRule[]> {
+      const rows = await executor
+        .select()
+        .from(availabilityRules)
+        .where(eq(availabilityRules.vendorId, vendorId))
+        .orderBy(asc(availabilityRules.weekday), asc(availabilityRules.start));
+      return rows.map(mapAvailabilityRule);
+    },
+
+    async findAvailabilityExceptionsByVendorAndRange(
+      vendorId: VendorId,
+      fromDate: Date,
+      toDate: Date,
+    ): Promise<AvailabilityException[]> {
+      const rows = await executor
+        .select()
+        .from(availabilityExceptions)
+        .where(
+          and(
+            eq(availabilityExceptions.vendorId, vendorId),
+            gte(availabilityExceptions.date, fromDate),
+            lte(availabilityExceptions.date, toDate),
+          ),
+        )
+        .orderBy(asc(availabilityExceptions.date));
+      return rows.map(mapAvailabilityException);
+    },
+
+    async findActiveBookingsByVendorAndRange(
+      vendorId: VendorId,
+      fromDate: Date,
+      toDate: Date,
+      excludeBookingId?: BookingId,
+    ): Promise<
+      Array<{ id: BookingId; scheduledAt: Date; durationMinutes: number; status: BookingStatus }>
+    > {
+      const occupyingStatuses: BookingStatus[] = [
+        "requested",
+        "accepted",
+        "confirmed",
+        "in_progress",
+        "vendor_complete",
+      ];
+      const rows = await executor
+        .select({
+          id: bookings.id,
+          scheduledAt: bookings.scheduledAt,
+          durationMinutes: bookings.durationMinutes,
+          status: bookings.status,
+        })
+        .from(bookings)
+        .where(
+          and(
+            eq(bookings.vendorId, vendorId),
+            gte(bookings.scheduledAt, fromDate),
+            lte(bookings.scheduledAt, toDate),
+            inArray(bookings.status, occupyingStatuses),
+            ...(excludeBookingId !== undefined
+              ? [sql`${bookings.id} <> ${excludeBookingId}`]
+              : []),
+          ),
+        );
+      return rows.map((r) => ({
+        id: asBookingId(r.id),
+        scheduledAt: r.scheduledAt,
+        durationMinutes: r.durationMinutes,
+        status: r.status,
+      }));
+    },
+
+    /** Insert a single availability rule. */
+    async insertAvailabilityRule(data: {
+      vendorId: VendorId;
+      weekday: number;
+      start: string;
+      end: string;
+      effectiveFrom?: Date | null;
+      effectiveTo?: Date | null;
+    }): Promise<AvailabilityRule> {
+      const id = newUlid();
+      const [row] = await executor
+        .insert(availabilityRules)
+        .values({
+          id,
+          vendorId: data.vendorId,
+          weekday: data.weekday,
+          start: data.start,
+          end: data.end,
+          effectiveFrom: data.effectiveFrom ?? null,
+          effectiveTo: data.effectiveTo ?? null,
+        })
+        .returning();
+      if (!row) throw new Error("Insert availability rule returned no row");
+      return mapAvailabilityRule(row);
+    },
+
+    /**
+     * Delete all existing rules for a weekday then optionally insert a new one.
+     * Pass `window: null` to delete without replacing (toggles day off).
+     */
+    async upsertWeekdayRule(
+      vendorId: VendorId,
+      weekday: number,
+      window: { start: string; end: string } | null,
+      effective: { effectiveFrom?: Date | null; effectiveTo?: Date | null } = {},
+    ): Promise<void> {
+      await executor
+        .delete(availabilityRules)
+        .where(
+          and(
+            eq(availabilityRules.vendorId, vendorId),
+            eq(availabilityRules.weekday, weekday),
+          ),
+        );
+      if (window !== null) {
+        await executor.insert(availabilityRules).values({
+          id: newUlid(),
+          vendorId,
+          weekday,
+          start: window.start,
+          end: window.end,
+          effectiveFrom: effective.effectiveFrom ?? null,
+          effectiveTo: effective.effectiveTo ?? null,
+        });
+      }
+    },
+
+    /** Delete a single rule by ID. */
+    async deleteAvailabilityRule(id: AvailabilityRuleId): Promise<void> {
+      await executor.delete(availabilityRules).where(eq(availabilityRules.id, id));
+    },
+
+    /** Delete all rules for a given weekday. */
+    async deleteAvailabilityRulesByVendorAndWeekday(
+      vendorId: VendorId,
+      weekday: number,
+    ): Promise<void> {
+      await executor
+        .delete(availabilityRules)
+        .where(
+          and(
+            eq(availabilityRules.vendorId, vendorId),
+            eq(availabilityRules.weekday, weekday),
+          ),
+        );
+    },
+
+    /**
+     * Delete all existing weekday rules for the vendor then insert new ones.
+     * Used by the RecurringRulesDialog "Replace all" action.
+     */
+    async replaceAllWeekdayRules(vendorId: VendorId, rules: WeekdayRuleInput[]): Promise<void> {
+      await executor.delete(availabilityRules).where(eq(availabilityRules.vendorId, vendorId));
+      if (rules.length > 0) {
+        await executor.insert(availabilityRules).values(
+          rules.map((r) => ({
+            id: newUlid(),
+            vendorId,
+            weekday: r.weekday,
+            start: r.start,
+            end: r.end,
+            effectiveFrom: null as Date | null,
+            effectiveTo: null as Date | null,
+          })),
+        );
+      }
+    },
+
+    /** Insert availability exceptions (unavailable / available_override). */
+    async insertAvailabilityExceptions(
+      data: Array<{
+        vendorId: VendorId;
+        date: Date;
+        kind: "unavailable" | "available_override";
+        start?: string | null;
+        end?: string | null;
+      }>,
+    ): Promise<AvailabilityException[]> {
+      if (data.length === 0) return [];
+      const rows = await executor
+        .insert(availabilityExceptions)
+        .values(
+          data.map((d) => ({
+            id: newUlid(),
+            vendorId: d.vendorId,
+            date: d.date,
+            kind: d.kind,
+            start: d.start ?? null,
+            end: d.end ?? null,
+          })),
+        )
+        .returning();
+      return rows.map(mapAvailabilityException);
+    },
+
+    /**
+     * Delete a single exception by ID, scoped to the owning vendor.
+     * Returns the ISO date of the deleted exception, or null when nothing matched
+     * (unknown ID or owned by another vendor).
+     */
+    async deleteAvailabilityException(
+      id: AvailabilityExceptionId,
+      vendorId: VendorId,
+    ): Promise<string | null> {
+      const rows = await executor
+        .delete(availabilityExceptions)
+        .where(
+          and(eq(availabilityExceptions.id, id), eq(availabilityExceptions.vendorId, vendorId)),
+        )
+        .returning({ date: availabilityExceptions.date });
+      const row = rows[0];
+      return row ? row.date.toISOString().slice(0, 10) : null;
+    },
+
+    /**
+     * Delete all exceptions for a vendor on specific dates
+     * (prevents duplicate exceptions on the same date).
+     */
+    async deleteAvailabilityExceptionsByVendorAndDates(
+      vendorId: VendorId,
+      dates: Date[],
+    ): Promise<void> {
+      if (dates.length === 0) return;
+      for (const date of dates) {
+        const dateStr = date.toISOString().slice(0, 10);
+        await executor
+          .delete(availabilityExceptions)
+          .where(
+            and(
+              eq(availabilityExceptions.vendorId, vendorId),
+              sql`DATE(${availabilityExceptions.date}) = ${dateStr}`,
+            ),
+          );
+      }
+    },
+
+    /**
+     * Returns how many active bookings fall on any of the given ISO-date strings,
+     * and the ISO string of the earliest affected date.
+     */
+    async findConflictingBookings(
+      vendorId: VendorId,
+      affectedDates: string[],
+    ): Promise<ConflictResult> {
+      if (affectedDates.length === 0) return { count: 0, earliestDate: null };
+
+      const occupyingStatuses: BookingStatus[] = [
+        "requested",
+        "accepted",
+        "confirmed",
+        "in_progress",
+        "vendor_complete",
+      ];
+
+      const sorted = [...affectedDates].sort();
+      const fromDate = new Date(`${sorted[0]}T00:00:00.000Z`);
+      const toDate = new Date(`${sorted[sorted.length - 1]}T23:59:59.999Z`);
+
+      const rows = await executor
+        .select({ scheduledAt: bookings.scheduledAt })
+        .from(bookings)
+        .where(
+          and(
+            eq(bookings.vendorId, vendorId),
+            gte(bookings.scheduledAt, fromDate),
+            lte(bookings.scheduledAt, toDate),
+            inArray(bookings.status, occupyingStatuses),
+          ),
+        )
+        .orderBy(asc(bookings.scheduledAt));
+
+      const dateSet = new Set(affectedDates);
+      const matching = rows.filter((r) =>
+        dateSet.has(r.scheduledAt.toISOString().slice(0, 10)),
+      );
+
+      if (matching.length === 0) return { count: 0, earliestDate: null };
+      return {
+        count: matching.length,
+        earliestDate: matching[0]!.scheduledAt.toISOString().slice(0, 10),
+      };
+    },
+
+    // ── Booking FSM (U13) ───────────────────────────────────────────────────
+
+    /**
+     * Lock the booking row, load its pinned policy, run booking-fsm.transition(),
+     * update bookings.status (+ scheduled_at for reschedule_confirmed), and append
+     * the booking_event — all on this repository's executor. The caller wraps the
+     * executor in withTransaction and supplies `onRefund` (a closure over the
+     * payments repository on the same transaction) so a cancellation's Refund row
+     * is written in the same transaction.
+     */
+    async applyTransition(data: {
+      bookingId: BookingId;
+      event: BookingFsmEvent;
+      actorId: UserId;
+      metadata?: BookingEventMetadata;
+      onRefund?: (refund: { amount: Money; reason: RefundReasonCode }) => Promise<void>;
+    }): Promise<{ booking: Booking; refund: Money | null }> {
+      const [row] = await executor
+        .select()
+        .from(bookings)
+        .where(eq(bookings.id, data.bookingId))
+        .limit(1)
+        .for("update");
+      if (!row) throw new Error(`Booking ${data.bookingId} not found`);
+      const booking = mapBooking(row);
+
+      const policyRow = await executor
+        .select()
+        .from(policyVersions)
+        .where(eq(policyVersions.id, booking.policyVersionId))
+        .limit(1);
+      if (!policyRow[0]) throw new Error(`Policy version ${booking.policyVersionId} not found`);
+      const policy = mapPolicyVersion(policyRow[0]);
+
+      const result = transition(booking, data.event, policy);
+      if (!result.ok) throw result.error;
+      const { status, scheduledAt, refund } = result.value;
+
+      const [updated] = await executor
+        .update(bookings)
+        .set({
+          status,
+          ...(scheduledAt !== undefined ? { scheduledAt } : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(bookings.id, booking.id))
+        .returning();
+      if (!updated) throw new Error(`Booking ${booking.id} update returned no row`);
+
+      await executor.insert(bookingEvents).values({
+        id: newUlid(),
+        bookingId: booking.id,
+        status,
+        actorId: data.actorId,
+        at: Date.now(),
+        metadata: data.metadata ?? null,
+      });
+
+      let refundAmount: Money | null = null;
+      if (refund !== undefined && refund.amountMinor > 0) {
+        refundAmount = refund;
+        if (data.onRefund) {
+          const reason: RefundReasonCode =
+            data.event.type === "vendor_cancel"
+              ? "vendor_cancel"
+              : data.event.type === "no_show"
+                ? "admin"
+                : "customer_cancel";
+          await data.onRefund({ amount: refund, reason });
+        }
+      }
+
+      return { booking: mapBooking(updated), refund: refundAmount };
+    },
+
+    /** Set the linked payment + metadata on a booking (used by the pay step). */
+    async attachPaymentToBooking(
+      bookingId: BookingId,
+      paymentId: PaymentId,
+    ): Promise<Booking> {
+      const [updated] = await executor
+        .update(bookings)
+        .set({ paymentId, updatedAt: new Date() })
+        .where(eq(bookings.id, bookingId))
+        .returning();
+      if (!updated) throw new Error(`Booking ${bookingId} payment attach returned no row`);
+      return mapBooking(updated);
+    },
+
+    async findBookingsByVendorIdAndStatuses(
+      vendorId: VendorId,
+      statuses: BookingStatus[],
+    ): Promise<Booking[]> {
+      if (statuses.length === 0) return [];
+      const rows = await executor
+        .select()
+        .from(bookings)
+        .where(and(eq(bookings.vendorId, vendorId), inArray(bookings.status, statuses)))
+        .orderBy(asc(bookings.scheduledAt));
+      return rows.map(mapBooking);
+    },
+
+    async findBookingsByCustomerIdAndStatuses(
+      customerId: UserId,
+      statuses: BookingStatus[],
+    ): Promise<Booking[]> {
+      if (statuses.length === 0) return [];
+      const rows = await executor
+        .select()
+        .from(bookings)
+        .where(and(eq(bookings.customerId, customerId), inArray(bookings.status, statuses)))
+        .orderBy(asc(bookings.scheduledAt));
+      return rows.map(mapBooking);
+    },
+
+    // ── Quotes (U13) ─────────────────────────────────────────────────────────
+
+    async updateQuote(
+      id: QuoteId,
+      patch: {
+        state?: "requested" | "quoted" | "accepted" | "declined";
+        quoteLines?: QuoteLines;
+        totalMinor?: number;
+        bookingId?: BookingId;
+      },
+    ): Promise<Quote | null> {
+      const [row] = await executor
+        .update(quotes)
+        .set({
+          ...(patch.state !== undefined ? { state: patch.state } : {}),
+          ...(patch.quoteLines !== undefined ? { quoteLines: patch.quoteLines } : {}),
+          ...(patch.totalMinor !== undefined ? { totalMinor: patch.totalMinor } : {}),
+          ...(patch.bookingId !== undefined ? { bookingId: patch.bookingId } : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(quotes.id, id))
+        .returning();
+      return row ? mapQuote(row) : null;
+    },
+
+    async findQuotesByVendorId(vendorId: VendorId): Promise<Quote[]> {
+      const rows = await executor
+        .select()
+        .from(quotes)
+        .where(eq(quotes.vendorId, vendorId))
+        .orderBy(desc(quotes.updatedAt));
+      return rows.map(mapQuote);
+    },
+
+    async findQuotesByCustomerId(customerId: UserId): Promise<Quote[]> {
+      const rows = await executor
+        .select()
+        .from(quotes)
+        .where(eq(quotes.customerId, customerId))
+        .orderBy(desc(quotes.updatedAt));
+      return rows.map(mapQuote);
+    },
   };
 }
 
 export type BookingRepository = ReturnType<typeof createBookingRepository>;
 
-// ── Availability rule/exception tables are owned by this domain ──────────────
-// Their slot-computation queries are deferred to U11 (Availability Engine).
-// The tables are exported from @servyn/db for direct use in U11.
-export { availabilityRules, availabilityExceptions };

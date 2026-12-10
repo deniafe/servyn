@@ -50,6 +50,9 @@ function makeVendor(overrides: Partial<VendorProfile> = {}): VendorProfile {
     description: null,
     serviceArea: null,
     stripeAccountId: null,
+    connectChargesEnabled: false,
+    connectPayoutsEnabled: false,
+    connectDetailsSubmitted: false,
     isSeller: false,
     verificationStatus: "unverified",
     ratingAvg: 0,
@@ -354,9 +357,39 @@ describe("updateConsentPreferences", () => {
 
     expect(prefs.essential).toBe(true);
     expect(prefs.analytics).toBe(true);
+    expect(prefs.maps).toBe(false);
     expect(prefs.marketing).toBe(false);
     expect(prefs.version).toBe(1);
     expect(Number.isNaN(Date.parse(prefs.updatedAt))).toBe(false);
     expect(saved).toEqual(prefs);
+
+    const withMaps = await updateConsentPreferences(
+      {
+        updateUserConsentPreferences: (_id, consent) => {
+          saved = consent;
+          return Promise.resolve(makeUser({ consentPreferences: consent }));
+        },
+      },
+      userId,
+      { analytics: false, maps: true },
+    );
+    expect(withMaps.maps).toBe(true);
+    expect(withMaps.marketing).toBe(false);
+    expect(withMaps.ai_match).toBe(false);
+
+    const mergedAiMatch = await updateConsentPreferences(
+      {
+        updateUserConsentPreferences: (_id, consent) => {
+          saved = consent;
+          return Promise.resolve(makeUser({ consentPreferences: consent }));
+        },
+      },
+      userId,
+      { ai_match: true },
+      withMaps,
+    );
+    expect(mergedAiMatch.maps).toBe(true);
+    expect(mergedAiMatch.analytics).toBe(false);
+    expect(mergedAiMatch.ai_match).toBe(true);
   });
 });

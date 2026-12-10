@@ -36,8 +36,8 @@ export function CookieNotice() {
   const storedConsent = parseConsent(storedConsentRaw);
 
   const [prefsOpen, setPrefsOpen] = React.useState(false);
-  const [analytics, setAnalytics] = React.useState(true);
-  const [marketing, setMarketing] = React.useState(false);
+  const [analytics, setAnalytics] = React.useState(false);
+  const [maps, setMaps] = React.useState(false);
 
   // Sync from DB when signed in if local storage has no decision yet.
   React.useEffect(() => {
@@ -50,13 +50,19 @@ export function CookieNotice() {
         (
           data: {
             ok?: boolean;
-            consent?: { analytics: boolean; marketing: boolean; updatedAt?: string } | null;
+            consent?: {
+              analytics: boolean;
+              maps?: boolean;
+              marketing?: boolean;
+              updatedAt?: string;
+            } | null;
           } | null,
         ) => {
           if (!active || !data?.ok || !data.consent) return;
           writeStoredConsent({
             analytics: data.consent.analytics,
-            marketing: data.consent.marketing,
+            maps: data.consent.maps ?? false,
+            marketing: data.consent.marketing ?? false,
             updatedAt: data.consent.updatedAt,
           });
         },
@@ -76,7 +82,10 @@ export function CookieNotice() {
       const current = parseConsent(readStoredConsentRaw());
       if (current) {
         setAnalytics(current.analytics);
-        setMarketing(current.marketing);
+        setMaps(current.maps);
+      } else {
+        setAnalytics(false);
+        setMaps(false);
       }
       setPrefsOpen(true);
     };
@@ -84,13 +93,14 @@ export function CookieNotice() {
     return () => window.removeEventListener(OPEN_CONSENT_EVENT, handleOpen);
   }, []);
 
-  function persistConsent(next: { analytics: boolean; marketing: boolean }) {
-    writeStoredConsent(next);
+  function persistConsent(next: { analytics: boolean; maps: boolean }) {
+    const payload = { analytics: next.analytics, maps: next.maps, marketing: false };
+    writeStoredConsent(payload);
     if (isSignedIn) {
       void fetch("/api/v1/me/consent", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(next),
+        body: JSON.stringify(payload),
       }).catch(() => {
         // Local consent is already saved; DB sync is best-effort.
       });
@@ -106,21 +116,11 @@ export function CookieNotice() {
           <motion.aside
             role="region"
             aria-label="Cookie notice"
-            initial={
-              shouldReduceMotion
-                ? { opacity: 0 }
-                : { opacity: 0, y: 12, scale: 0.98 }
-            }
+            initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={
-              shouldReduceMotion
-                ? { opacity: 0 }
-                : { opacity: 0, y: 10, scale: 0.98 }
-            }
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.98 }}
             transition={
-              shouldReduceMotion
-                ? { duration: 0.2 }
-                : { type: "spring", bounce: 0, duration: 0.34 }
+              shouldReduceMotion ? { duration: 0.2 } : { type: "spring", bounce: 0, duration: 0.34 }
             }
             className="apple-glass-dock fixed right-4 bottom-4 left-4 z-[120] rounded-[12px] border border-cream/10 px-4 py-3 text-cream shadow-[0_12px_32px_rgba(7,30,22,0.4)] min-[721px]:right-auto min-[721px]:bottom-4 min-[721px]:left-6 min-[721px]:w-auto"
           >
@@ -129,14 +129,12 @@ export function CookieNotice() {
                 Essential cookies keep Servyn working; analytics are optional.
               </p>
 
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.96 }}
-                  onClick={() =>
-                    persistConsent({ analytics: true, marketing: true })
-                  }
-                  className="h-8 cursor-pointer rounded-[8px] bg-gold-500 px-3 text-[12px] font-medium text-gold-ink transition-colors duration-150 ease-standard hover:bg-gold-400"
+                  onClick={() => persistConsent({ analytics: true, maps: true })}
+                  className="h-8 cursor-pointer rounded-[8px] border border-cream/25 bg-leaf-900 px-3 text-[12px] font-medium text-cream transition-colors duration-150 ease-standard hover:bg-leaf-800"
                 >
                   Accept
                 </motion.button>
@@ -144,27 +142,29 @@ export function CookieNotice() {
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.96 }}
-                  onClick={() =>
-                    persistConsent({ analytics: false, marketing: false })
-                  }
-                  className="h-8 cursor-pointer rounded-[8px] border border-cream/12 bg-leaf-900 px-3 text-[12px] font-medium text-cream transition-colors duration-150 ease-standard hover:bg-leaf-800"
+                  onClick={() => persistConsent({ analytics: false, maps: false })}
+                  className="h-8 cursor-pointer rounded-[8px] border border-cream/25 bg-leaf-900 px-3 text-[12px] font-medium text-cream transition-colors duration-150 ease-standard hover:bg-leaf-800"
                 >
-                  Essential
+                  Essential only
                 </motion.button>
 
-                <button
+                <motion.button
                   type="button"
+                  whileTap={{ scale: 0.96 }}
                   onClick={() => {
                     if (storedConsent) {
                       setAnalytics(storedConsent.analytics);
-                      setMarketing(storedConsent.marketing);
+                      setMaps(storedConsent.maps);
+                    } else {
+                      setAnalytics(false);
+                      setMaps(false);
                     }
                     setPrefsOpen(true);
                   }}
-                  className="cursor-pointer px-1 text-[12px] font-normal text-cream-60 underline decoration-cream/30 underline-offset-4 transition-colors duration-150 ease-standard hover:text-cream"
+                  className="h-8 cursor-pointer rounded-[8px] border border-cream/25 bg-leaf-900 px-3 text-[12px] font-medium text-cream transition-colors duration-150 ease-standard hover:bg-leaf-800"
                 >
                   Preferences
-                </button>
+                </motion.button>
               </div>
             </div>
           </motion.aside>
@@ -176,17 +176,15 @@ export function CookieNotice() {
           <DialogHeader>
             <DialogTitle>Cookie preferences</DialogTitle>
             <DialogDescription>
-              Essential cookies keep your session and basket working. Optional
-              analytics and service updates only run with your consent.
+              Essential cookies keep your session and basket working. Optional analytics and
+              interactive map tiles only load with your consent.
             </DialogDescription>
           </DialogHeader>
 
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between rounded-md border border-line bg-surface-2 px-4 py-3">
               <div>
-                <p className="text-sm font-semibold text-ink">
-                  Essential cookies
-                </p>
+                <p className="text-sm font-semibold text-ink">Essential cookies</p>
                 <p className="text-xs text-mut">
                   Always on for security, sign-in, and booking state.
                 </p>
@@ -198,9 +196,7 @@ export function CookieNotice() {
 
             <label className="flex cursor-pointer items-center justify-between rounded-md border border-line bg-surface px-4 py-3">
               <div>
-                <p className="text-sm font-semibold text-ink">
-                  Analytics (PostHog EU)
-                </p>
+                <p className="text-sm font-semibold text-ink">Analytics (PostHog EU)</p>
                 <p className="text-xs text-mut">
                   Helps us improve search accuracy and Manchester coverage.
                 </p>
@@ -215,34 +211,28 @@ export function CookieNotice() {
 
             <label className="flex cursor-pointer items-center justify-between rounded-md border border-line bg-surface px-4 py-3">
               <div>
-                <p className="text-sm font-semibold text-ink">
-                  City &amp; marketplace updates
-                </p>
+                <p className="text-sm font-semibold text-ink">Maps (service area map tiles)</p>
                 <p className="text-xs text-mut">
-                  Optional updates on new local providers and market drops.
+                  Loads interactive OpenStreetMap tiles on provider pages.
                 </p>
               </div>
               <input
                 type="checkbox"
-                checked={marketing}
-                onChange={(e) => setMarketing(e.target.checked)}
+                checked={maps}
+                onChange={(e) => setMaps(e.target.checked)}
                 className="size-4 accent-leaf-600"
               />
             </label>
           </div>
 
           <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setPrefsOpen(false)}
-            >
+            <Button type="button" variant="outline" onClick={() => setPrefsOpen(false)}>
               Cancel
             </Button>
             <Button
               type="button"
               onClick={() => {
-                persistConsent({ analytics, marketing });
+                persistConsent({ analytics, maps });
                 setPrefsOpen(false);
               }}
             >

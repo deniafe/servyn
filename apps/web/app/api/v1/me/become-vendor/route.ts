@@ -1,7 +1,9 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { asUserId } from "@servyn/core";
 import { getDb } from "@servyn/db";
+import { createCatalogRepository, createVendorRepository } from "@servyn/domain-catalog";
 import {
   BecomeVendorInputSchema,
   becomeVendor,
@@ -10,6 +12,12 @@ import {
 } from "@servyn/domain-identity";
 import { ACTIVE_ROLE_COOKIE, getCurrentIdentity } from "@/lib/auth";
 import { createApiLogger, enforceRateLimit } from "@/lib/api-guard";
+
+const BecomeVendorTaxonomySchema = z.object({
+  categoryId: z.string().trim().min(1).optional(),
+  bookingModel: z.enum(["request", "instant", "quote"]).optional(),
+  locationSlug: z.string().trim().min(1).optional(),
+});
 
 const logger = createApiLogger("api.me.become-vendor");
 
@@ -41,8 +49,41 @@ export async function POST(request: Request): Promise<NextResponse> {
   }
 
   try {
-    const repo = createIdentityRepository(getDb());
+    const db = getDb();
+    const repo = createIdentityRepository(db);
     const vendorProfile = await becomeVendor(repo, asUserId(current.identity.user.id), parsed.data);
+
+    const extra = BecomeVendorTaxonomySchema.safeParse(body);
+    if (
+      extra.success &&
+      (extra.data.categoryId || extra.data.bookingModel || extra.data.locationSlug)
+    ) {
+      const catalogRepo = createCatalogRepository(db);
+      const vendorRepo = createVendorRepository(db);
+
+      let validCategoryId: string | undefined;
+      if (extra.data.categoryId) {
+        const cat = await catalogRepo.findCategoryById(extra.data.categoryId);
+        if (cat && cat.kind === "service") {
+          validCategoryId = cat.id as string;
+        }
+      }
+
+      let serviceAreaCenter: { lat: number; lng: number } | undefined;
+      if (extra.data.locationSlug) {
+        const loc = await catalogRepo.findLocationBySlug(extra.data.locationSlug);
+        if (loc) {
+          serviceAreaCenter = loc.center;
+        }
+      }
+
+      await vendorRepo.updateVendorProfile(vendorProfile.id as string, {
+        ...(validCategoryId !== undefined ? { categoryId: validCategoryId } : {}),
+        ...(extra.data.bookingModel !== undefined ? { bookingModel: extra.data.bookingModel } : {}),
+        ...(serviceAreaCenter !== undefined ? { serviceAreaCenter } : {}),
+      });
+    }
+
     const roles = resolveRoles(
       current.identity.user,
       current.identity.customerProfile,

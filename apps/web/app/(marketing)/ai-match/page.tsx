@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { SiteFooter } from "@/components/home/SiteFooter";
 import { SiteHeader } from "@/components/home/SiteHeader";
-import { AiMatchClient } from "@/components/demo/AiMatchClient";
+import { AiMatchClient } from "@/components/ai-match/AiMatchClient";
 
 export const metadata: Metadata = {
   title: "AI Service Matching — Servyn",

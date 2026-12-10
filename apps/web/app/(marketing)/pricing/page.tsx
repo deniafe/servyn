@@ -1,7 +1,17 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { CheckCircle2, ShieldCheck } from "lucide-react";
 import { SiteFooter } from "@/components/home/SiteFooter";
 import { SiteHeader } from "@/components/home/SiteHeader";
+import { buildMetadata, SITE_URL } from "@/lib/seo/metadata";
+
+export const metadata: Metadata = buildMetadata({
+  title: "Pricing — Servyn",
+  description:
+    "Transparent Servyn pricing for Manchester service providers and African Market sellers. Free to list, 10% protected-payment fee added at checkout.",
+  canonical: `${SITE_URL}/pricing`,
+  ogType: "website",
+});
 
 const PLANS = [
   {
@@ -98,11 +108,7 @@ export default function PricingPage() {
                   </p>
                   <div className="mt-3 flex items-baseline gap-2">
                     <span className="font-serif text-4xl font-semibold">{plan.price}</span>
-                    <span
-                      className={
-                        plan.highlight ? "text-xs text-cream-60" : "text-xs text-mut"
-                      }
-                    >
+                    <span className={plan.highlight ? "text-xs text-cream-60" : "text-xs text-mut"}>
                       {plan.cadence}
                     </span>
                   </div>
@@ -149,9 +155,9 @@ export default function PricingPage() {
           <div className="mt-10 flex items-start gap-3 rounded-lg border border-line bg-surface p-5 text-xs text-ink-2">
             <ShieldCheck className="mt-0.5 size-5 shrink-0 text-leaf-700" aria-hidden="true" />
             <p className="leading-relaxed">
-              <strong>Protected payment (not escrow):</strong> Card payments are processed by Stripe.
-              Funds stay held until the customer confirms delivery or completion. Downloadable CSV
-              &amp; PDF records are provided so you can share them with your accountant.
+              <strong>Protected payment:</strong> Card payments are processed by Stripe. Funds stay
+              held until the customer confirms delivery or completion. Downloadable CSV &amp; PDF
+              records are provided so you can share them with your accountant.
             </p>
           </div>
         </section>

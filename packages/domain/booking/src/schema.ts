@@ -5,11 +5,26 @@ export const EventDetailsSchema = z.object({
   venue: z.string().optional(),
   notes: z.string().optional(),
   addOns: z.array(z.string()).optional(),
+  // U13 additions (additive — existing fields stay valid)
+  address: z
+    .object({
+      line1: z.string().min(1).max(200),
+      city: z.string().min(1).max(100),
+      postcode: z.string().min(2).max(10),
+    })
+    .optional(),
+  selectedAddOns: z
+    .array(z.object({ id: z.string().min(1), quantity: z.number().int().min(1).max(99) }))
+    .optional(),
+  rentalQuantities: z.record(z.string(), z.number().int().min(1).max(99)).optional(),
+  deliveryOption: z.enum(["delivery", "collection"]).optional(),
+  setUpPackDown: z.string().max(200).optional(),
 });
 export type EventDetails = z.infer<typeof EventDetailsSchema>;
 
 export const QuoteRequestSchema = z.object({
   description: z.string(),
+  serviceId: z.string().optional(),
   preferredDates: z.array(z.string()).optional(),
   guestCount: z.number().int().optional(),
   budget: z.number().int().optional(), // pence
@@ -51,8 +66,24 @@ export const BookingStatusSchema = z.enum([
 ]);
 export type BookingStatus = z.infer<typeof BookingStatusSchema>;
 
-export const BookingEventMetadataSchema = z.object({
-  reason: z.string().optional(),
+/** Refund reason codes, mirroring the payments module's refunds table CHECK. */
+export type RefundReasonCode = "vendor_cancel" | "customer_cancel" | "dispute_resolved" | "admin";
+
+export const BookingEventMetadataSchema = z.object({  reason: z.string().optional(),
   actorNote: z.string().optional(),
+  /** ISO datetime proposed for a reschedule (reschedule_proposed events). */
+  proposedAt: z.string().optional(),
+  /** ISO datetime confirmed for a reschedule (reschedule_confirmed events). */
+  confirmedAt: z.string().optional(),
+  /** Identifier of the booking this event was created from (rebook). */
+  rebookedFrom: z.string().optional(),
+  /** Capture channel for payment_captured events (test_mode until U14). */
+  capturedVia: z.string().optional(),
+  /** Dispute reason for open_dispute events (U15). */
+  disputeReason: z.string().optional(),
+  /** Release basis recorded when the booking completed (U15). */
+  releaseBasis: z.string().optional(),
+  /** Auto-release deadline scheduled at mark_complete (U15). */
+  autoReleaseAt: z.string().optional(),
 });
 export type BookingEventMetadata = z.infer<typeof BookingEventMetadataSchema>;

@@ -2,6 +2,10 @@ import "server-only";
 import { eq, getDb, liveConversations, liveInvoices, liveMessages, users } from "@servyn/db";
 import { canAutoReleaseAt48h } from "@/lib/payout-rules";
 import { build24hReminderEmail, sendPayoutNotificationEmail } from "@/lib/payout-emails";
+import { aiEmbedListing } from "./ai-embed-listing";
+import { invalidateSlots } from "./availability-invalidate";
+import { bookingAutoRelease } from "./auto-release";
+import { disputeSlaTimer } from "./dispute-sla-timer";
 import { inngest } from "./client";
 
 export const healthPing = inngest.createFunction(
@@ -136,4 +140,4 @@ export const invoiceAutoRelease = inngest.createFunction(
   },
 );
 
-export const inngestFunctions = [healthPing, invoiceAutoRelease];
+export const inngestFunctions = [healthPing, invoiceAutoRelease, bookingAutoRelease, aiEmbedListing, invalidateSlots, disputeSlaTimer];

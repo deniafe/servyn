@@ -59,12 +59,15 @@ export async function PATCH(request: Request): Promise<NextResponse> {
       repo,
       asUserId(current.identity.user.id),
       parsed.data,
+      current.identity.user.consentPreferences,
     );
 
     logger.info("consent_updated", {
       userId: current.identity.user.id,
       analytics: consent.analytics,
+      maps: consent.maps,
       marketing: consent.marketing,
+      ai_match: consent.ai_match,
     });
 
     return NextResponse.json({ ok: true, consent });
@@ -74,7 +77,10 @@ export async function PATCH(request: Request): Promise<NextResponse> {
       error: err instanceof Error ? err.message : String(err),
     });
     return NextResponse.json(
-      { ok: false, error: { code: "INTERNAL_ERROR", message: "Could not save consent preferences" } },
+      {
+        ok: false,
+        error: { code: "INTERNAL_ERROR", message: "Could not save consent preferences" },
+      },
       { status: 500 },
     );
   }

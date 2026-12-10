@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs/config";
+import createMDX from "@next/mdx";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
@@ -10,7 +11,14 @@ for (const envFile of [".env", ".env.local"]) {
   }
 }
 
+const withMDX = createMDX({
+  options: {
+    remarkPlugins: ["remark-frontmatter", ["remark-mdx-frontmatter", { name: "frontmatter" }]],
+  },
+});
+
 const nextConfig: NextConfig = {
+  pageExtensions: ["ts", "tsx", "mdx"],
   cacheComponents: true,
   partialPrefetching: true,
   transpilePackages: [
@@ -44,7 +52,7 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default withSentryConfig(nextConfig, {
+export default withSentryConfig(withMDX(nextConfig), {
   silent: !process.env.CI,
   telemetry: false,
   sourcemaps: {

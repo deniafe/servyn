@@ -1,7 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { LocateFixed } from "lucide-react";
+import { LocateFixed, MapPin } from "lucide-react";
+import {
+  CONSENT_CHANGE_EVENT,
+  openCookiePreferences,
+  parseConsent,
+  readStoredConsentRaw,
+  subscribeConsent,
+} from "@/lib/consent";
 
 const AREA_COORDS: Record<string, [number, number]> = {
   Hulme: [53.4631, -2.2499],
@@ -32,6 +39,25 @@ export function LeafletServiceMap({
   lat,
   lng,
 }: LeafletServiceMapProps) {
+  const rawConsent = React.useSyncExternalStore(
+    subscribeConsent,
+    readStoredConsentRaw,
+    () => "ssr-hidden",
+  );
+  const mapsConsented = parseConsent(rawConsent)?.maps === true;
+  const [loadedForView, setLoadedForView] = React.useState(false);
+  const canLoadMap = mapsConsented || loadedForView;
+
+  React.useEffect(() => {
+    const handleConsentChange = () => {
+      if (parseConsent(readStoredConsentRaw())?.maps === false) {
+        setLoadedForView(false);
+      }
+    };
+    window.addEventListener(CONSENT_CHANGE_EVENT, handleConsentChange);
+    return () => window.removeEventListener(CONSENT_CHANGE_EVENT, handleConsentChange);
+  }, []);
+
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const mapRef = React.useRef<{
     flyTo: (latlng: [number, number], zoom?: number) => void;
@@ -44,15 +70,13 @@ export function LeafletServiceMap({
   const defaultZoom = address ? 15 : 13;
 
   React.useEffect(() => {
+    if (!canLoadMap) return;
     const el = containerRef.current;
     if (!el) return;
 
     let destroyed = false;
 
-    void Promise.all([
-      import("leaflet"),
-      import("leaflet/dist/leaflet.css"),
-    ]).then(([L]) => {
+    void Promise.all([import("leaflet"), import("leaflet/dist/leaflet.css")]).then(([L]) => {
       if (destroyed || !containerRef.current) return;
 
       const map = L.map(containerRef.current, {
@@ -104,7 +128,44 @@ export function LeafletServiceMap({
         mapRef.current = null;
       }
     };
-  }, [providerName, area, address, centerLat, centerLng, defaultZoom]);
+  }, [canLoadMap, providerName, area, address, centerLat, centerLng, defaultZoom]);
+
+  if (!canLoadMap) {
+    return (
+      <div className="rounded-[16px] border border-line bg-surface-2 p-6 text-sm text-ink-2">
+        <div className="flex items-start gap-3">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-leaf-900 text-gold-300">
+            <MapPin className="size-5" aria-hidden="true" />
+          </div>
+          <div>
+            <p className="font-serif text-base font-semibold text-ink">
+              Service area: {address ?? `${area}, Manchester`}
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-mut">
+              Interactive map tiles are loaded from OpenStreetMap only with your consent, as loading
+              tiles shares your IP address with the map provider.
+            </p>
+            <div className="mt-4 flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setLoadedForView(true)}
+                className="cursor-pointer rounded-full bg-leaf-800 px-4 py-2 text-xs font-semibold text-cream transition-colors hover:bg-leaf-700"
+              >
+                Load interactive map
+              </button>
+              <button
+                type="button"
+                onClick={() => openCookiePreferences()}
+                className="cursor-pointer rounded-full border border-line-2 bg-surface px-4 py-2 text-xs font-semibold text-ink transition-colors hover:border-leaf-700"
+              >
+                Cookie preferences
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="servyn-leaflet-map relative z-0 overflow-hidden rounded-[16px] border border-line bg-cream-2">

@@ -8,6 +8,8 @@ export type AppErrorCode =
   | "INVALID_MONEY"
   | "RATE_LIMITED"
   | "EXTERNAL_SERVICE_ERROR"
+  | "LLM_UNAVAILABLE"
+  | "AI_MATCH_FAILED"
   | "INTERNAL_ERROR";
 
 export interface SerializedAppError {

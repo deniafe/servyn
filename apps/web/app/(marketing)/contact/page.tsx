@@ -2,11 +2,15 @@ import type { Metadata } from "next";
 import { ContactFormClient } from "@/components/demo/ContactFormClient";
 import { SiteFooter } from "@/components/home/SiteFooter";
 import { SiteHeader } from "@/components/home/SiteHeader";
+import { buildMetadata, SITE_URL } from "@/lib/seo/metadata";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildMetadata({
   title: "Contact Us — Servyn",
-  description: "Get in touch with the Servyn Manchester team for bookings, vendors, or investor enquiries.",
-};
+  description:
+    "Get in touch with the Servyn Manchester team for bookings, vendors, or investor enquiries.",
+  canonical: `${SITE_URL}/contact`,
+  ogType: "website",
+});
 
 export default function ContactPage() {
   return (

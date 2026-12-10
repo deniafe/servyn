@@ -2,75 +2,31 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import {
-  ChevronDown,
-  MapPin,
-  Menu,
-  Search,
-  ShoppingCart,
-  X,
-} from "lucide-react";
+import { usePathname } from "next/navigation";
+import { ChevronDown, Menu, ShoppingCart, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { cn } from "@/lib/utils";
-import {
-  BROWSE_MARKET_PLACES,
-  BROWSE_SERVICES,
-  BrowseMenu,
-} from "@/components/home/BrowseMenu";
-import { useCart } from "@/components/home/CartProvider";
 import { HeaderAuthSlot } from "@/components/auth/HeaderAuthSlot";
 import { BrandLogo } from "@/components/brand/BrandLogo";
-import { NotificationsMenu } from "@/components/home/NotificationsMenu";
-import {
-  Popover,
-  PopoverContent,
-  PopoverHeader,
-  PopoverTitle,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-
-const MANCHESTER_AREAS = [
-  "Hulme",
-  "Salford",
-  "Cheetham Hill",
-  "Levenshulme",
-  "Moss Side",
-  "Ardwick",
-  "Gorton",
-  "Chorlton",
-  "Trafford",
-  "Oldham",
-] as const;
+import { BROWSE_MARKET_PLACES, BROWSE_SERVICES, BrowseMenu } from "@/components/home/BrowseMenu";
+import { useCart } from "@/components/home/CartProvider";
+import { cn } from "@/lib/utils";
 
 const NAV_ITEMS: ReadonlyArray<{
   label: string;
   href: string;
-  badge: number | null;
 }> = [
-  { label: "Services", href: "/services", badge: null },
-  { label: "Market", href: "/market", badge: null },
-  { label: "Community", href: "/community", badge: null },
-  { label: "Bookings", href: "/dashboard", badge: null },
-  { label: "Messages", href: "/messages", badge: null },
+  { label: "Services", href: "/services" },
+  { label: "Market", href: "/market" },
+  { label: "Community", href: "/community" },
 ];
 
 export function SiteHeader() {
   const pathname = usePathname();
-  const router = useRouter();
   const shouldReduceMotion = useReducedMotion();
   const { cartCount, openCart } = useCart();
-  const [area, setArea] = React.useState<string>("Hulme");
-  const [areaOpen, setAreaOpen] = React.useState(false);
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [mobileBrowseOpen, setMobileBrowseOpen] = React.useState(false);
   const [isScrolled, setIsScrolled] = React.useState(false);
-  const [searchActive, setSearchActive] = React.useState(false);
-  const searchTimerRef = React.useRef<number | undefined>(undefined);
-
-  React.useEffect(() => {
-    return () => window.clearTimeout(searchTimerRef.current);
-  }, []);
 
   React.useEffect(() => {
     const onScroll = () => {
@@ -81,33 +37,6 @@ export function SiteHeader() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  function handleSearchClick() {
-    setMobileOpen(false);
-    if (pathname === "/services") {
-      focusHeroSearch();
-      return;
-    }
-    setSearchActive(true);
-    window.clearTimeout(searchTimerRef.current);
-    // Let the icon pulse play for a beat, then glide to the services page.
-    searchTimerRef.current = window.setTimeout(
-      () => router.push("/services"),
-      shouldReduceMotion ? 0 : 200,
-    );
-  }
-
-  function focusHeroSearch() {
-    setMobileOpen(false);
-    const el =
-      document.getElementById("services-search") ??
-      document.getElementById("market-search") ??
-      document.getElementById("hero-q");
-    if (el instanceof HTMLInputElement) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-      el.focus();
-    }
-  }
-
   return (
     <>
       <header
@@ -115,7 +44,7 @@ export function SiteHeader() {
           "fixed inset-x-0 top-0 z-[100] text-cream transition-[background-color,box-shadow,border-color] duration-300 ease-standard",
           isScrolled
             ? "apple-glass-header border-b border-cream/10 shadow-[0_8px_30px_rgba(7,30,22,0.45)]"
-            : "bg-leaf-900"
+            : "bg-leaf-900",
         )}
       >
         <div
@@ -124,143 +53,55 @@ export function SiteHeader() {
           style={{ background: "var(--sv-kente)" }}
         />
 
-        <div className="mx-auto flex h-[calc(var(--sv-hdr-h)-6px)] max-w-[1240px] items-center gap-[18px] px-6 max-[720px]:gap-2.5 max-[720px]:px-4">
+        <div className="mx-auto flex h-[calc(var(--sv-hdr-h)-6px)] max-w-[1240px] items-center justify-between gap-4 px-6 max-[720px]:px-4 min-[921px]:grid min-[921px]:grid-cols-[1fr_auto_1fr]">
           <Link
             href="/"
             aria-label="Servyn home"
-            className="flex shrink-0 items-center"
+            className="flex shrink-0 items-center justify-self-start"
           >
             <BrandLogo priority className="h-8 max-[720px]:h-7" />
           </Link>
 
-          <Popover open={areaOpen} onOpenChange={setAreaOpen}>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                aria-label="Change location"
-                className="hidden cursor-pointer items-center gap-[7px] rounded-full border border-gold-45 px-[13px] py-[7px] text-[11px] font-bold tracking-[0.12em] uppercase text-gold-300 transition-colors hover:bg-gold-15 min-[921px]:inline-flex"
-              >
-                <MapPin className="size-[13px] shrink-0" aria-hidden="true" />
-                <span>{area.toUpperCase()}</span>
-              </button>
-            </PopoverTrigger>
-            <PopoverContent align="start" className="z-[110] w-64 p-3">
-              <PopoverHeader className="mb-2">
-                <PopoverTitle className="font-serif text-sm font-semibold text-ink">
-                  Manchester areas
-                </PopoverTitle>
-              </PopoverHeader>
-              <div className="flex flex-wrap gap-1.5">
-                {MANCHESTER_AREAS.map((candidate) => (
-                  <button
-                    key={candidate}
-                    type="button"
-                    onClick={() => {
-                      setArea(candidate);
-                      setAreaOpen(false);
-                    }}
-                    className={cn(
-                      "cursor-pointer rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors",
-                      area === candidate
-                        ? "border-leaf-800 bg-leaf-800 text-cream"
-                        : "border-line-2 bg-surface-2 text-ink-2 hover:border-gold-500"
-                    )}
-                  >
-                    {candidate}
-                  </button>
-                ))}
-              </div>
-            </PopoverContent>
-          </Popover>
-
           <nav
             aria-label="Primary"
-            className="ml-2 hidden items-center gap-1 min-[921px]:flex"
+            className="hidden items-center gap-1 justify-self-center min-[921px]:flex"
           >
-            <BrowseMenu
-              isActive={pathname === "/"}
-              onSelectAiMatch={focusHeroSearch}
-            />
+            <BrowseMenu />
             {NAV_ITEMS.map((item) => {
-              const isActive =
-                item.href !== "/#how-it-works" &&
-                item.href !== "/#for-providers" &&
-                pathname.startsWith(item.href);
+              const isActive = pathname.startsWith(item.href);
 
               return (
                 <Link
                   key={item.label}
                   href={item.href}
+                  aria-current={isActive ? "page" : undefined}
                   className={cn(
-                    "relative inline-flex items-center gap-1.5 rounded-[8px] px-[13px] py-2 text-[14.5px] font-semibold transition-colors",
+                    "relative inline-flex items-center rounded-full px-3 py-1.5 text-[14px] font-medium transition-colors",
                     isActive
-                      ? "text-gold-400 after:absolute after:inset-x-[13px] after:bottom-[2px] after:h-[2px] after:rounded-[2px] after:bg-gold-400"
-                      : "text-cream-75 hover:text-cream"
+                      ? "bg-cream/10 text-gold-300"
+                      : "text-cream-75 hover:bg-cream/8 hover:text-cream",
                   )}
                 >
                   <span>{item.label}</span>
-                  {item.badge !== null && (
-                    <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-[8px] bg-red px-1 text-[10px] font-extrabold text-white">
-                      {item.badge}
-                    </span>
-                  )}
                 </Link>
               );
             })}
           </nav>
 
-          <div className="ml-auto flex items-center gap-1 sm:gap-2.5">
-            <Link
-              href="/list"
-              className="hidden shrink-0 whitespace-nowrap rounded-full bg-linear-to-b from-grad-gold-1 to-grad-gold-2 px-3.5 py-1.5 text-xs font-bold text-gold-ink shadow-gold transition-all hover:brightness-105 sm:inline-flex"
-            >
-              + List
-            </Link>
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.88 }}
-              onClick={handleSearchClick}
-              aria-label="Search services"
-              className="relative inline-flex size-10 cursor-pointer items-center justify-center rounded-[12px] text-cream-85 transition-colors hover:bg-cream/10 hover:text-gold-300"
-            >
-              <AnimatePresence>
-                {searchActive && !shouldReduceMotion && (
-                  <motion.span
-                    aria-hidden="true"
-                    initial={{ opacity: 0.55, scale: 0.6 }}
-                    animate={{ opacity: 0, scale: 1.7 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                    className="pointer-events-none absolute inset-0 rounded-full bg-gold-400/40"
-                  />
-                )}
-              </AnimatePresence>
-              <motion.span
-                animate={
-                  searchActive && !shouldReduceMotion
-                    ? { scale: [1, 1.28, 1.12], rotate: [0, -14, 0], color: "#f2b84b" }
-                    : { scale: 1, rotate: 0 }
-                }
-                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                className="inline-flex"
-              >
-                <Search className="size-5" aria-hidden="true" />
-              </motion.span>
-            </motion.button>
-
-            <NotificationsMenu />
-
+          <div className="flex items-center gap-1.5 justify-self-end sm:gap-2">
             <motion.button
               type="button"
               whileTap={{ scale: 0.94 }}
               onClick={openCart}
               aria-label={`Open basket (${cartCount} items)`}
-              className="relative inline-flex size-10 cursor-pointer items-center justify-center rounded-[12px] text-cream-85 transition-colors hover:bg-cream/10 hover:text-gold-300"
+              className="relative inline-flex size-9 cursor-pointer items-center justify-center rounded-full text-cream-75 transition-colors hover:bg-cream/10 hover:text-cream"
             >
-              <ShoppingCart className="size-5" aria-hidden="true" />
-              <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-[8px] border-2 border-leaf-900 bg-red px-1 text-[10px] font-extrabold text-cream tabular-nums">
-                {cartCount}
-              </span>
+              <ShoppingCart className="size-[18px]" aria-hidden="true" />
+              {cartCount > 0 ? (
+                <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full border-2 border-leaf-900 bg-red px-1 text-[10px] font-extrabold text-cream tabular-nums">
+                  {cartCount}
+                </span>
+              ) : null}
             </motion.button>
 
             <div className="max-[480px]:hidden">
@@ -275,7 +116,7 @@ export function SiteHeader() {
               aria-label={mobileOpen ? "Close menu" : "Menu"}
               aria-expanded={mobileOpen}
               onClick={() => setMobileOpen((prev) => !prev)}
-              className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-[12px] text-cream-85 transition-colors hover:bg-cream/10 hover:text-gold-300 min-[921px]:hidden"
+              className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-cream-75 transition-colors hover:bg-cream/10 hover:text-cream min-[921px]:hidden"
             >
               {mobileOpen ? (
                 <X className="size-5" aria-hidden="true" />
@@ -301,13 +142,6 @@ export function SiteHeader() {
             }
             className="apple-glass-header fixed inset-x-0 top-[var(--sv-hdr-h)] z-[99] flex flex-col gap-1 border-t border-cream-line px-5 pt-3.5 pb-5 text-cream shadow-[0_24px_40px_rgba(7,30,22,0.5)] min-[921px]:hidden"
           >
-            <Link
-              href="/list"
-              onClick={() => setMobileOpen(false)}
-              className="mb-1.5 inline-flex items-center justify-center rounded-full bg-linear-to-b from-grad-gold-1 to-grad-gold-2 px-4 py-2.5 text-sm font-bold text-gold-ink shadow-gold"
-            >
-              + List a service or product
-            </Link>
             <button
               type="button"
               aria-expanded={mobileBrowseOpen}
@@ -383,10 +217,7 @@ export function SiteHeader() {
               </div>
             )}
             {NAV_ITEMS.map((item) => {
-              const isActive =
-                item.href !== "/#how-it-works" &&
-                item.href !== "/#for-providers" &&
-                pathname.startsWith(item.href);
+              const isActive = pathname.startsWith(item.href);
 
               return (
                 <Link
@@ -395,17 +226,10 @@ export function SiteHeader() {
                   onClick={() => setMobileOpen(false)}
                   className={cn(
                     "flex items-center gap-2.5 rounded-[10px] px-2.5 py-3 text-base font-semibold",
-                    isActive
-                      ? "bg-gold-15 text-gold-400"
-                      : "text-cream-85 hover:bg-white/[0.06]"
+                    isActive ? "bg-gold-15 text-gold-400" : "text-cream-85 hover:bg-cream/10",
                   )}
                 >
                   <span>{item.label}</span>
-                  {item.badge !== null && (
-                    <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-[8px] bg-red px-1 text-[10px] font-extrabold text-white">
-                      {item.badge}
-                    </span>
-                  )}
                 </Link>
               );
             })}
