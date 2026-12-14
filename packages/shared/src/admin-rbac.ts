@@ -14,7 +14,7 @@ export type AdminRole = z.infer<typeof AdminRoleSchema>;
 export const DEFAULT_SUPER_ADMIN_EMAIL = "deniafe@gmail.com";
 export const DEFAULT_SUPER_ADMIN_EMAILS = [
   "deniafe@gmail.com",
-  "servyn2026@gmail.com",
+  "servynltd@gmail.com",
 ] as const;
 
 export const ADMIN_ROLE_META: Record<
