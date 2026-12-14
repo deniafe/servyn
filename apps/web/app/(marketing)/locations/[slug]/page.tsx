@@ -22,9 +22,10 @@ export async function generateStaticParams() {
     const db = getDb();
     const repo = createCatalogRepository(db);
     const locationsList = await repo.listLocations(true);
-    return locationsList.filter((l) => l.active).map((l) => ({ slug: l.slug }));
+    const params = locationsList.filter((l) => l.active).map((l) => ({ slug: l.slug }));
+    return params.length > 0 ? params : [{ slug: "manchester" }];
   } catch {
-    return [];
+    return [{ slug: "manchester" }];
   }
 }
 

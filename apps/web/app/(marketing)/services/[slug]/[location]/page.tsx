@@ -38,9 +38,9 @@ export async function generateStaticParams() {
       }
       if (pairs.length >= 200) break;
     }
-    return pairs;
+    return pairs.length > 0 ? pairs : [{ slug: "hair-beauty", location: "manchester" }];
   } catch {
-    return [];
+    return [{ slug: "hair-beauty", location: "manchester" }];
   }
 }
 

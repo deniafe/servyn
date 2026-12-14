@@ -51,9 +51,10 @@ const TINT_TEXT_MAP: Record<string, string> = {
 export async function generateStaticParams() {
   try {
     const cats = await createCatalogRepository(getDb()).listCategories("product");
-    return cats.filter((c) => c.active).map((c) => ({ slug: c.slug }));
+    const params = cats.filter((c) => c.active).map((c) => ({ slug: c.slug }));
+    return params.length > 0 ? params : [{ slug: "food-pantry" }];
   } catch {
-    return [];
+    return [{ slug: "food-pantry" }];
   }
 }
 

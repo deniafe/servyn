@@ -3,7 +3,24 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": [".next/**", "!.next/cache/**", "dist/**"]
+      "outputs": [".next/**", "!.next/cache/**", "dist/**"],
+      "passThroughEnv": [
+        "DATABASE_URL",
+        "DATABASE_URL_UNPOOLED",
+        "NEON_BRANCH",
+        "NEON_BRANCH_ID",
+        "NEON_FUNCTION_HOST_SUFFIX",
+        "CLERK_PUBLISHABLE_KEY",
+        "CLERK_SECRET_KEY",
+        "NEXT_PUBLIC_*",
+        "SENTRY_AUTH_TOKEN",
+        "SENTRY_ORG",
+        "SENTRY_PROJECT",
+        "SITE_URL",
+        "VERCEL",
+        "VERCEL_URL",
+        "VERCEL_ENV"
+      ]
     },
     "typecheck": {
       "dependsOn": ["^typecheck"]
