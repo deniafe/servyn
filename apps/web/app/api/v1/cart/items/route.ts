@@ -64,6 +64,18 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       { status: 401 },
     );
   }
+  if (session.impersonatedBy) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: {
+          code: "IMPERSONATION_READ_ONLY",
+          message: "This action is disabled during read-only impersonation.",
+        },
+      },
+      { status: 403 },
+    );
+  }
 
   const rl = await enforceRateLimit("bulkEnquiry", session.identity.user.id);
   if (rl) return rl;

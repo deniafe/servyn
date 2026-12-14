@@ -1,6 +1,49 @@
 import type { Metadata } from "next";
 
-const SITE_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://servyn.net";
+function isLocalhostUrl(rawUrl: string): boolean {
+  try {
+    const { hostname } = new URL(rawUrl);
+    return hostname === "localhost" || hostname === "127.0.0.1";
+  } catch {
+    return false;
+  }
+}
+
+function normalizeOrigin(rawUrl: string | undefined): string | null {
+  const trimmed = rawUrl?.trim();
+  if (!trimmed) return null;
+  const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  return withProtocol.replace(/\/+$/, "");
+}
+
+export function resolveSiteUrl(requestOrigin?: string): string {
+  const isProdRuntime =
+    process.env.VERCEL === "1" || process.env.NODE_ENV === "production";
+
+  const envUrl = normalizeOrigin(process.env.NEXT_PUBLIC_APP_URL);
+  if (envUrl && (!isProdRuntime || !isLocalhostUrl(envUrl))) {
+    return envUrl;
+  }
+
+  const reqOrigin = normalizeOrigin(requestOrigin);
+  if (reqOrigin && (!isProdRuntime || !isLocalhostUrl(reqOrigin))) {
+    return reqOrigin;
+  }
+
+  const vercelProd = normalizeOrigin(process.env.VERCEL_PROJECT_PRODUCTION_URL);
+  if (vercelProd && !isLocalhostUrl(vercelProd)) {
+    return vercelProd;
+  }
+
+  const vercelUrl = normalizeOrigin(process.env.VERCEL_URL);
+  if (vercelUrl && !isLocalhostUrl(vercelUrl)) {
+    return vercelUrl;
+  }
+
+  return "https://servyn.net";
+}
+
+const SITE_URL = resolveSiteUrl();
 const DEFAULT_OG_IMAGE = `${SITE_URL}/og-default.png`;
 
 export interface BuildMetadataOptions {

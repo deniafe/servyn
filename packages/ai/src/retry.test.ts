@@ -90,4 +90,36 @@ describe("withGeminiRetry", () => {
     expect(calls).toBe(3);
     expect(sleep).toHaveBeenCalledTimes(2);
   });
+
+  it("switches to fallback model on attempt 2 with interactive defaults and enforces maxTotalMs", async () => {
+    const sleep = vi.fn().mockResolvedValue(undefined);
+    const seenFallbackFlags: boolean[] = [];
+
+    const result = await withGeminiRetry(
+      (_attempt, useFallback) => {
+        seenFallbackFlags.push(useFallback);
+        if (seenFallbackFlags.length === 1) {
+          return Promise.reject(Object.assign(new Error("Busy"), { status: 503 }));
+        }
+        return Promise.resolve("fallback-ok");
+      },
+      { sleep },
+    );
+
+    expect(result).toBe("fallback-ok");
+    expect(seenFallbackFlags).toEqual([false, true]);
+
+    let budgetCalls = 0;
+    await expect(
+      withGeminiRetry(
+        () => {
+          budgetCalls += 1;
+          return Promise.reject(Object.assign(new Error("Timed out"), { status: 504 }));
+        },
+        { maxAttempts: 5, baseDelayMs: 50, maxTotalMs: 10, sleep },
+      ),
+    ).rejects.toMatchObject({ status: 504 });
+
+    expect(budgetCalls).toBe(1);
+  });
 });

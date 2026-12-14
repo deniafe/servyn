@@ -1301,20 +1301,41 @@ export function createAdminRepository(executor: DbExecutor) {
           isAdmin: users.isAdmin,
           adminRoles: users.adminRoles,
           joinedAt: users.createdAt,
-          promotedBy: sql<string | null>`(
-            SELECT u2.email
-            FROM audit_log al
-            INNER JOIN users u2 ON u2.id = al.actor_id
-            WHERE al.resource_type = 'user'
-              AND al.resource_id = ${users.id}
-              AND al.action IN ('admin.promote', 'admin.bootstrap', 'admin.invite_accepted')
-            ORDER BY al.at DESC
-            LIMIT 1
-          )`,
         })
         .from(users)
         .where(eq(users.isAdmin, true))
         .orderBy(asc(users.createdAt));
+
+      const adminIds = rows.map((r) => r.id);
+      const promotedByMap = new Map<string, string>();
+
+      if (adminIds.length > 0) {
+        try {
+          const auditRows = await executor
+            .select({
+              resourceId: auditLog.resourceId,
+              actorEmail: users.email,
+            })
+            .from(auditLog)
+            .innerJoin(users, eq(users.id, auditLog.actorId))
+            .where(
+              and(
+                eq(auditLog.resourceType, "user"),
+                inArray(auditLog.resourceId, adminIds),
+                inArray(auditLog.action, ["admin.promote", "admin.bootstrap", "admin.invite_accepted"]),
+              ),
+            )
+            .orderBy(desc(auditLog.at));
+
+          for (const entry of auditRows) {
+            if (!promotedByMap.has(entry.resourceId)) {
+              promotedByMap.set(entry.resourceId, entry.actorEmail);
+            }
+          }
+        } catch {
+          // Non-fatal: fall back to null promotedBy if audit_log lookup fails
+        }
+      }
 
       return rows.map((r) => ({
         id: r.id,
@@ -1323,7 +1344,7 @@ export function createAdminRepository(executor: DbExecutor) {
         roles: ["admin"],
         isAdmin: r.isAdmin,
         adminRoles: parseAdminRoleArray(r.adminRoles),
-        promotedBy: r.promotedBy ?? null,
+        promotedBy: promotedByMap.get(r.id) ?? null,
         joinedAt: r.joinedAt,
       }));
     },

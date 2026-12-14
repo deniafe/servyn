@@ -217,6 +217,7 @@ interface RawListingDto {
 }
 
 let syncInFlight = false;
+let userSyncUnauthenticated = false;
 
 export async function syncPublicListings(): Promise<void> {
   if (typeof window === "undefined") return;
@@ -286,20 +287,31 @@ export async function syncPublicListings(): Promise<void> {
   }
 }
 
-export async function syncUserMarketplaceState(): Promise<void> {
+export async function syncUserMarketplaceState(force = false): Promise<void> {
   if (typeof window === "undefined" || syncInFlight) return;
+  if (userSyncUnauthenticated && !force) return;
   syncInFlight = true;
   try {
     const res = await fetch("/api/v1/marketplace/state", { cache: "no-store" });
+    if (res.status === 401) {
+      userSyncUnauthenticated = true;
+      return;
+    }
     if (!res.ok) return;
     const data = (await res.json()) as {
       ok?: boolean;
+      authenticated?: boolean;
       currentUserId?: string;
       conversations?: DemoConversation[];
       invoices?: DemoInvoice[];
       reviews?: DemoReview[];
     };
+    if (data.authenticated === false) {
+      userSyncUnauthenticated = true;
+      return;
+    }
     if (!data.ok) return;
+    userSyncUnauthenticated = false;
 
     updateState((prev) => {
       const dbConvs = Array.isArray(data.conversations) ? data.conversations : [];
@@ -547,6 +559,54 @@ export function startOrGetConversation(input: {
   }
 
   return target!;
+}
+
+export async function startOrGetConversationAsync(input: {
+  kind: "service" | "product";
+  listingId?: string;
+  providerUserId?: string;
+  providerName: string;
+  providerSlug: string;
+  listingTitle: string;
+  area: string;
+  customerName?: string;
+  initialMessage?: string;
+}): Promise<{ ok: true; conversation: DemoConversation } | { ok: false; error: string }> {
+  try {
+    const res = await fetch("/api/v1/marketplace/conversations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind: input.kind,
+        listingId: input.listingId,
+        providerName: input.providerName,
+        providerSlug: input.providerSlug,
+        providerUserId: input.providerUserId,
+        listingTitle: input.listingTitle,
+        area: input.area,
+        customerName: input.customerName,
+        initialMessage: input.initialMessage,
+      }),
+    });
+
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      conversation?: DemoConversation;
+      error?: { message?: string };
+    } | null;
+
+    if (!res.ok || !data?.ok || !data.conversation) {
+      return {
+        ok: false,
+        error: data?.error?.message ?? "Could not start conversation. Please try again.",
+      };
+    }
+
+    await syncUserMarketplaceState(true);
+    return { ok: true, conversation: data.conversation };
+  } catch {
+    return { ok: false, error: "Network error while sending message. Please try again." };
+  }
 }
 
 export function sendMessage(

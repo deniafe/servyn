@@ -69,15 +69,18 @@ export function generateR2PresignedUrl(
   const now = new Date();
   const amzDate = now
     .toISOString()
-    .replace(/[:-]|\.\d{3}/g, "")
-    .slice(0, -1); // YYYYMMDDTHHmmssZ
+    .replace(/[:-]|\.\d{3}/g, ""); // YYYYMMDDTHHmmssZ
   const dateStamp = amzDate.slice(0, 8); // YYYYMMDD
 
   const algorithm = "AWS4-HMAC-SHA256";
   const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
 
   // Canonical request components
-  const canonicalUri = `/${bucket}/${objectKey}`;
+  const encodedKey = objectKey
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+  const canonicalUri = `/${encodeURIComponent(bucket)}/${encodedKey}`;
   const queryParams = new URLSearchParams({
     "X-Amz-Algorithm": algorithm,
     "X-Amz-Credential": `${accessKeyId}/${credentialScope}`,
@@ -85,6 +88,7 @@ export function generateR2PresignedUrl(
     "X-Amz-Expires": expiresIn.toString(),
     "X-Amz-SignedHeaders": "host",
   });
+  queryParams.sort();
 
   if (contentType && method === "PUT") {
     // For PUT, we include content-type in the signature but NOT in the URL query params.

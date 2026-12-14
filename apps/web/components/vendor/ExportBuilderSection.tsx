@@ -21,18 +21,15 @@ const FORMAT_OPTIONS: { key: ExportFormat; label: string }[] = [
 
 interface Props {
   onExportCreated: () => void;
+  defaultFrom: string;
+  defaultTo: string;
 }
 
-export function ExportBuilderSection({ onExportCreated }: Props) {
-  const [today] = React.useState(() => new Date().toISOString().slice(0, 10));
-  const [threeMonthsAgo] = React.useState(() =>
-    new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
-  );
-
+export function ExportBuilderSection({ onExportCreated, defaultFrom, defaultTo }: Props) {
   const [kind, setKind] = React.useState<ExportKind>("transactions");
   const [format, setFormat] = React.useState<ExportFormat>("csv");
-  const [rangeFrom, setRangeFrom] = React.useState(threeMonthsAgo);
-  const [rangeTo, setRangeTo] = React.useState(today);
+  const [rangeFrom, setRangeFrom] = React.useState(defaultFrom);
+  const [rangeTo, setRangeTo] = React.useState(defaultTo);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [pendingJobId, setPendingJobId] = React.useState<string | null>(null);
@@ -162,7 +159,7 @@ export function ExportBuilderSection({ onExportCreated }: Props) {
                   type="date"
                   value={rangeTo}
                   min={rangeFrom}
-                  max={today}
+                  max={defaultTo}
                   onChange={(e) => setRangeTo(e.target.value)}
                   required
                   className="w-full rounded-sm border border-line-2 bg-surface-2 px-3 py-2.5 text-[14px] text-ink focus:border-gold-500 focus:outline-none"

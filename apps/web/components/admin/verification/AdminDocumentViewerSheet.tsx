@@ -32,7 +32,8 @@ export function AdminDocumentViewerSheet({ verificationId, kind, objectKey }: Pr
       if (!res.ok) {
         throw new Error(extractApiError(data, "Could not load document"));
       }
-      const signedUrl = (data as { data?: { url?: string } }).data?.url;
+      const payload = (data as { data?: { url?: string; streamUrl?: string } }).data;
+      const signedUrl = payload?.streamUrl ?? payload?.url;
       if (!signedUrl) throw new Error("No document URL returned");
       setUrl(signedUrl);
     } catch (err) {

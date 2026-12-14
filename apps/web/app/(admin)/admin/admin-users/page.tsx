@@ -5,8 +5,11 @@ import { requireAdminPermission } from "@/lib/auth";
 import { getDb } from "@servyn/db";
 import { createAdminRepository } from "@servyn/domain-admin";
 import { SITE_URL } from "@/lib/seo/metadata";
+import { createLogger } from "@servyn/observability";
 import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 import { AdminUsersListClient } from "@/components/admin/admin-users/AdminUsersListClient";
+
+const logger = createLogger({ service: "web", module: "admin.admin-users" });
 
 export const metadata: Metadata = {
   title: "Admin users — Admin",
@@ -20,16 +23,36 @@ async function AdminAdminUsersContent() {
   }
 
   const repo = createAdminRepository(getDb());
-  const [adminUsers, invitationsRaw] = await Promise.all([
-    repo.findAdminUsers(),
-    repo.listAdminInvitations(50).catch(() => []),
-  ]);
+  let adminUsers: Awaited<ReturnType<typeof repo.findAdminUsers>> = [];
+  let invitationsRaw: Awaited<ReturnType<typeof repo.listAdminInvitations>> = [];
+  let loadError = false;
 
-  const siteUrl = process.env["NEXT_PUBLIC_APP_URL"]?.trim() || SITE_URL;
+  try {
+    [adminUsers, invitationsRaw] = await Promise.all([
+      repo.findAdminUsers(),
+      repo.listAdminInvitations(50).catch(() => []),
+    ]);
+  } catch (err) {
+    loadError = true;
+    logger.error("Failed to load admin users page", {
+      err: err instanceof Error ? err.message : String(err),
+    });
+  }
+
+  const siteUrl = SITE_URL;
+
+  const toSafeIso = (val: unknown): string => {
+    if (val instanceof Date && !Number.isNaN(val.getTime())) return val.toISOString();
+    if (typeof val === "string") {
+      const parsed = new Date(val);
+      if (!Number.isNaN(parsed.getTime())) return parsed.toISOString();
+    }
+    return new Date(0).toISOString();
+  };
 
   const serializedUsers = adminUsers.map((u) => ({
     ...u,
-    joinedAt: u.joinedAt instanceof Date ? u.joinedAt.toISOString() : String(u.joinedAt),
+    joinedAt: toSafeIso(u.joinedAt),
   }));
 
   const serializedInvitations = invitationsRaw.map((inv) => ({
@@ -39,7 +62,7 @@ async function AdminAdminUsersContent() {
     invitedByEmail: inv.invitedByEmail,
     status: inv.status,
     url: `${siteUrl}/admin-invite/${encodeURIComponent(inv.token)}`,
-    expiresAt: inv.expiresAt instanceof Date ? inv.expiresAt.toISOString() : String(inv.expiresAt),
+    expiresAt: toSafeIso(inv.expiresAt),
   }));
 
   return (
@@ -55,11 +78,17 @@ async function AdminAdminUsersContent() {
           Super Admins can invite new admins by Gmail (Google sign-in required), promote existing users, and assign granular roles.
         </p>
       </div>
-      <AdminUsersListClient
-        users={serializedUsers}
-        invitations={serializedInvitations}
-        currentUserId={gate.session.identity.user.id}
-      />
+      {loadError ? (
+        <div className="rounded-lg border border-line bg-blush px-4 py-3 text-[13px] text-blush-d">
+          Could not load admin users right now. Please refresh or check server logs.
+        </div>
+      ) : (
+        <AdminUsersListClient
+          users={serializedUsers}
+          invitations={serializedInvitations}
+          currentUserId={gate.session.identity.user.id}
+        />
+      )}
     </div>
   );
 }

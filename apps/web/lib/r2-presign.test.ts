@@ -120,7 +120,9 @@ describe("r2-presign (Cloudflare R2 + Neon Object Storage fallback)", () => {
     expect(parsed.origin).toBe("https://storage.neon.example");
     expect(parsed.pathname).toBe("/servyn-private/verifications/vp_1/id.pdf");
     expect(parsed.searchParams.get("X-Amz-Algorithm")).toBe("AWS4-HMAC-SHA256");
-    expect(parsed.searchParams.get("X-Amz-Credential")).toContain("AKIA_NEON/");
+    const amzDate = parsed.searchParams.get("X-Amz-Date");
+    expect(amzDate).toMatch(/^\d{8}T\d{6}Z$/);
+    expect(parsed.searchParams.get("X-Amz-Credential")).toContain(`AKIA_NEON/${amzDate?.slice(0, 8)}/`);
     expect(parsed.searchParams.get("X-Amz-Credential")).toContain("/eu-central-1/s3/aws4_request");
     expect(parsed.searchParams.get("X-Amz-Signature")).toMatch(/^[a-f0-9]{64}$/);
   });

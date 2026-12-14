@@ -10,7 +10,7 @@ import { newUlid } from "@servyn/core";
 const logger = createLogger({ service: "web", module: "api.admin.verifications.document-url" });
 
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
   const gate = await requireAdminApi("admin.verifications.review");
@@ -64,7 +64,45 @@ export async function GET(
       at: Date.now(),
     });
 
-    return NextResponse.json({ ok: true, data: { url, objectKey } });
+    const stream = new URL(req.url).searchParams.get("stream") === "1";
+    const streamUrl = `/api/v1/admin/verifications/${encodeURIComponent(id)}/document-url?stream=1`;
+
+    if (stream) {
+      const upstream = await fetch(url, { cache: "no-store" });
+      if (!upstream.ok) {
+        logger.warn("Upstream document fetch failed", {
+          verificationId: id,
+          status: upstream.status,
+        });
+        return NextResponse.json(
+          {
+            ok: false,
+            error: {
+              code: "EXTERNAL_SERVICE_ERROR",
+              message: "Could not retrieve document from storage.",
+            },
+          },
+          { status: 502 },
+        );
+      }
+
+      const fallbackType = objectKey.toLowerCase().endsWith(".pdf")
+        ? "application/pdf"
+        : "application/octet-stream";
+      const contentType = upstream.headers.get("content-type") || fallbackType;
+      const body = await upstream.arrayBuffer();
+
+      return new NextResponse(body, {
+        status: 200,
+        headers: {
+          "Content-Type": contentType,
+          "Content-Disposition": "inline",
+          "Cache-Control": "private, no-store",
+        },
+      });
+    }
+
+    return NextResponse.json({ ok: true, data: { url, streamUrl, objectKey } });
   } catch (err) {
     logger.error("GET /api/v1/admin/verifications/[id]/document-url failed", {
       err: err instanceof Error ? err.message : String(err),

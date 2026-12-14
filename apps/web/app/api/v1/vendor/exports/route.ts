@@ -3,11 +3,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@servyn/db";
 import { createAdminRepository } from "@servyn/domain-admin";
-import { asUserId } from "@servyn/core";
+import { asExportJobId, asUserId } from "@servyn/core";
 import { createLogger } from "@servyn/observability";
 import { ExportJobDtoSchema, type ExportJobDto } from "@servyn/shared";
 import { requireRole } from "@/lib/auth";
 import { enforceRateLimit, appErrorResponse } from "@/lib/api-guard";
+import { generateR2PresignedUrl, getR2Config } from "@/lib/r2-presign";
+import { generateVendorExportContent } from "@/lib/vendor-export-generator";
 import { inngest } from "@/inngest/client";
 
 const logger = createLogger({ service: "web", module: "api.vendor.exports" });
@@ -137,13 +139,67 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       rangeTo,
     });
 
-    // Fire Inngest export job
-    await inngest.send({
-      name: "vendor/export.requested",
-      data: { exportJobId: job.id, vendorId: session.identity.user.id as string },
-    });
+    let queuedViaInngest = false;
+    if (process.env["INNGEST_EVENT_KEY"]?.trim()) {
+      try {
+        await inngest.send({
+          name: "vendor/export.requested",
+          data: { exportJobId: job.id, vendorId: session.identity.user.id as string },
+        });
+        queuedViaInngest = true;
+      } catch (inngestErr) {
+        logger.warn("inngest_send_failed_falling_back_to_sync_export", {
+          exportJobId: job.id,
+          error: inngestErr instanceof Error ? inngestErr.message : String(inngestErr),
+        });
+      }
+    }
 
-    logger.info("export_job_created", { vendorId: vendor.id, exportJobId: job.id, kind, format });
+    if (!queuedViaInngest) {
+      let objectKey = `inline:${job.id}.${format}`;
+      const r2Config = getR2Config();
+      if (r2Config) {
+        try {
+          const generated = await generateVendorExportContent({
+            kind,
+            format,
+            rangeFrom,
+            rangeTo,
+            vendorProfileId: vendor.id as string,
+            businessName: vendor.businessName ?? "Servyn Vendor",
+          });
+          const key = `exports/${session.identity.user.id as string}/${job.id}.${format}`;
+          const putUrl = generateR2PresignedUrl(r2Config, {
+            method: "PUT",
+            objectKey: key,
+            expiresIn: 300,
+            contentType: generated.contentType,
+          });
+          const putRes = await fetch(putUrl, {
+            method: "PUT",
+            headers: { "Content-Type": generated.contentType },
+            body: new Uint8Array(generated.buffer),
+          });
+          if (putRes.ok) {
+            objectKey = key;
+          }
+        } catch (uploadErr) {
+          logger.warn("sync_export_r2_upload_failed_using_inline", {
+            exportJobId: job.id,
+            error: uploadErr instanceof Error ? uploadErr.message : String(uploadErr),
+          });
+        }
+      }
+      await adminRepo.updateExportJobState(asExportJobId(job.id), "completed", objectKey);
+    }
+
+    logger.info("export_job_created", {
+      vendorId: vendor.id,
+      exportJobId: job.id,
+      kind,
+      format,
+      queuedViaInngest,
+    });
 
     return NextResponse.json({ ok: true, data: { exportJobId: job.id } }, { status: 201 });
   } catch (err) {

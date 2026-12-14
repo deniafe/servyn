@@ -28,13 +28,21 @@ async function BookServiceContent({
 
   const db = getDb();
   const vendorRepo = createVendorRepository(db);
-  const service = await vendorRepo.findServiceById(serviceId);
-  if (!service || service.listingStatus !== "active") {
-    notFound();
+  let service = await vendorRepo.findServiceById(serviceId);
+  let vendor = service ? await vendorRepo.findVendorProfileById(service.vendorId) : null;
+
+  if (!service) {
+    const vendorBySlug = await vendorRepo.findVendorProfileBySlug(serviceId);
+    if (vendorBySlug) {
+      const activeServices = await vendorRepo.findActiveServicesByVendorId(
+        vendorBySlug.id as string,
+      );
+      service = activeServices[0] ?? null;
+      vendor = vendorBySlug;
+    }
   }
 
-  const vendor = await vendorRepo.findVendorProfileById(service.vendorId);
-  if (!vendor) {
+  if (!service || service.listingStatus !== "active" || !vendor) {
     notFound();
   }
 

@@ -648,14 +648,17 @@ export function AdminUsersListClient({ users, invitations, currentUserId }: Prop
                         {u.adminRoles.length === 0 ? (
                           <span className="text-[12px] italic text-mut">None</span>
                         ) : (
-                          u.adminRoles.map((r) => (
-                            <span
-                              key={r}
-                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${ADMIN_ROLE_META[r].pillClass}`}
-                            >
-                              {ADMIN_ROLE_META[r].label}
-                            </span>
-                          ))
+                          u.adminRoles.map((r) => {
+                            const meta = ADMIN_ROLE_META[r];
+                            return (
+                              <span
+                                key={r}
+                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${meta?.pillClass ?? "bg-surface-2 text-ink-2"}`}
+                              >
+                                {meta?.label ?? r}
+                              </span>
+                            );
+                          })
                         )}
                       </div>
                     </td>
@@ -743,14 +746,17 @@ export function AdminUsersListClient({ users, invitations, currentUserId }: Prop
                     <td className="px-4 py-2.5 font-medium text-ink">{inv.email}</td>
                     <td className="px-4 py-2.5">
                       <div className="flex flex-wrap gap-1.5">
-                        {inv.adminRoles.map((r) => (
-                          <span
-                            key={r}
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${ADMIN_ROLE_META[r].pillClass}`}
-                          >
-                            {ADMIN_ROLE_META[r].label}
-                          </span>
-                        ))}
+                        {inv.adminRoles.map((r) => {
+                          const meta = ADMIN_ROLE_META[r];
+                          return (
+                            <span
+                              key={r}
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${meta?.pillClass ?? "bg-surface-2 text-ink-2"}`}
+                            >
+                              {meta?.label ?? r}
+                            </span>
+                          );
+                        })}
                       </div>
                     </td>
                     <td className="px-4 py-2.5">

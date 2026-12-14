@@ -25,6 +25,7 @@ export default clerkMiddleware(async (auth, req) => {
   if (
     req.method === "GET" &&
     (req.nextUrl.pathname === "/api/v1/marketplace/listings" ||
+      req.nextUrl.pathname === "/api/v1/marketplace/state" ||
       req.nextUrl.pathname === "/api/v1/categories" ||
       req.nextUrl.pathname === "/api/v1/locations" ||
       req.nextUrl.pathname === "/api/v1/services/search" ||

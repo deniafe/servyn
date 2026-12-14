@@ -25,6 +25,18 @@ export async function PATCH(
       { status: 401 },
     );
   }
+  if (session.impersonatedBy) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: {
+          code: "IMPERSONATION_READ_ONLY",
+          message: "This action is disabled during read-only impersonation.",
+        },
+      },
+      { status: 403 },
+    );
+  }
 
   const rl = await enforceRateLimit("bulkEnquiry", session.identity.user.id);
   if (rl) return rl;
@@ -85,6 +97,18 @@ export async function DELETE(
     return NextResponse.json(
       { ok: false, error: { code: "UNAUTHORIZED", message: "Sign in to update your basket." } },
       { status: 401 },
+    );
+  }
+  if (session.impersonatedBy) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: {
+          code: "IMPERSONATION_READ_ONLY",
+          message: "This action is disabled during read-only impersonation.",
+        },
+      },
+      { status: 403 },
     );
   }
 

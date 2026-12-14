@@ -51,10 +51,24 @@ async function VendorExportsContent() {
     // Graceful fallback to empty lists
   }
 
+  const now = new Date();
+  const londonFormatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/London",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  const defaultTo = londonFormatter.format(now);
+  const defaultFrom = londonFormatter.format(
+    new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000),
+  );
+
   return (
     <VendorExportsClient
       initialExports={initialExports}
       initialStatements={initialStatements}
+      defaultFrom={defaultFrom}
+      defaultTo={defaultTo}
     />
   );
 }

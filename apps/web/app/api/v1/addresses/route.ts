@@ -31,6 +31,18 @@ export async function GET(_req: NextRequest): Promise<NextResponse> {
 /** POST /api/v1/addresses — save a new address */
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const session = await requireAuth();
+  if (session.impersonatedBy) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: {
+          code: "IMPERSONATION_READ_ONLY",
+          message: "This action is disabled during read-only impersonation.",
+        },
+      },
+      { status: 403 },
+    );
+  }
   const rl = await enforceRateLimit("bulkEnquiry", session.identity.user.id);
   if (rl) return rl;
 

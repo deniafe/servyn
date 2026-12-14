@@ -6,6 +6,8 @@ import { asUserId } from "@servyn/core";
 import { createLogger } from "@servyn/observability";
 import { requireRole } from "@/lib/auth";
 import { appErrorResponse } from "@/lib/api-guard";
+import { generateR2PresignedUrl, getR2Config } from "@/lib/r2-presign";
+import { generateVendorExportContent } from "@/lib/vendor-export-generator";
 
 const logger = createLogger({ service: "web", module: "api.vendor.exports.download" });
 
@@ -42,29 +44,45 @@ export async function GET(
       );
     }
 
-    // In dev without R2 configured, return a stub response
-    const r2AccountId = process.env["R2_ACCOUNT_ID"];
-    const r2AccessKey = process.env["R2_ACCESS_KEY_ID"];
-    const r2SecretKey = process.env["R2_SECRET_ACCESS_KEY"];
-    const r2Bucket = process.env["R2_PRIVATE_BUCKET"];
+    const r2Config = getR2Config();
+    const isInline = job.objectKey.startsWith("inline:");
 
-    if (!r2AccountId || !r2AccessKey || !r2SecretKey || !r2Bucket) {
-      logger.warn("r2_not_configured_dev_stub", { exportJobId: id });
-      return NextResponse.json({ ok: true, data: { url: null, dev: true } });
+    if (isInline || !r2Config) {
+      const vendor = session.identity.vendorProfile;
+      if (
+        !vendor ||
+        (job.kind !== "transactions" && job.kind !== "bookings" && job.kind !== "tax_summary")
+      ) {
+        return NextResponse.json(
+          { ok: false, error: { code: "NOT_FOUND", message: "Export content unavailable." } },
+          { status: 404 },
+        );
+      }
+
+      const generated = await generateVendorExportContent({
+        kind: job.kind,
+        format: job.format,
+        rangeFrom: job.rangeFrom,
+        rangeTo: job.rangeTo,
+        vendorProfileId: vendor.id as string,
+        businessName: vendor.businessName ?? "Servyn Vendor",
+      });
+
+      return new NextResponse(new Uint8Array(generated.buffer), {
+        status: 200,
+        headers: {
+          "Content-Type": generated.contentType,
+          "Content-Disposition": `attachment; filename="${generated.filename}"`,
+          "Cache-Control": "private, no-store",
+        },
+      });
     }
 
-    // Generate time-limited signed URL (15 minutes)
-    const { S3Client, GetObjectCommand } = await import("@aws-sdk/client-s3");
-    const { getSignedUrl } = await import("@aws-sdk/s3-request-presigner");
-
-    const s3 = new S3Client({
-      region: "auto",
-      endpoint: `https://${r2AccountId}.r2.cloudflarestorage.com`,
-      credentials: { accessKeyId: r2AccessKey, secretAccessKey: r2SecretKey },
+    const url = generateR2PresignedUrl(r2Config, {
+      method: "GET",
+      objectKey: job.objectKey,
+      expiresIn: 900,
     });
-
-    const command = new GetObjectCommand({ Bucket: r2Bucket, Key: job.objectKey });
-    const url = await getSignedUrl(s3, command, { expiresIn: 900 });
 
     logger.info("export_download_signed", { exportJobId: id, vendorId: session.identity.user.id });
 

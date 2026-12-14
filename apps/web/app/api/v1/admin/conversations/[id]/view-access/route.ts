@@ -1,6 +1,6 @@
 import "server-only";
 import { NextRequest, NextResponse } from "next/server";
-import { getDb } from "@servyn/db";
+import { asc, eq, getDb, liveConversations, liveMessages } from "@servyn/db";
 import { createMessagingRepository } from "@servyn/domain-messaging";
 import { createAdminRepository } from "@servyn/domain-admin";
 import { asConversationId } from "@servyn/core";
@@ -30,10 +30,51 @@ export async function POST(
 
     const conversation = await messagingRepo.findConversationById(asConversationId(conversationId));
     if (!conversation) {
-      return NextResponse.json(
-        { ok: false, error: { code: "NOT_FOUND", message: "Conversation not found." } },
-        { status: 404 },
-      );
+      const [liveConv] = await db
+        .select()
+        .from(liveConversations)
+        .where(eq(liveConversations.id, conversationId))
+        .limit(1);
+
+      if (!liveConv) {
+        return NextResponse.json(
+          { ok: false, error: { code: "NOT_FOUND", message: "Conversation not found." } },
+          { status: 404 },
+        );
+      }
+
+      const liveMsgRows = await db
+        .select()
+        .from(liveMessages)
+        .where(eq(liveMessages.conversationId, conversationId))
+        .orderBy(asc(liveMessages.createdAt))
+        .limit(50);
+
+      await createAdminRepository(db).insertAuditLogEntry({
+        actorId: gate.session.identity.user.id,
+        action: "admin.conversation.viewed",
+        resourceType: "conversation",
+        resourceId: conversationId,
+        metadata: { messageCount: liveMsgRows.length, source: "live_conversations" },
+        at: Date.now(),
+      });
+
+      return NextResponse.json({
+        ok: true,
+        data: {
+          conversationId,
+          bookingId: null,
+          orderId: null,
+          retentionHeld: false,
+          messages: liveMsgRows.map((m) => ({
+            id: m.id,
+            senderId: m.senderUserId ?? m.senderRole,
+            body: m.body,
+            redacted: m.body === "[Message redacted by Servyn moderation]",
+            createdAt: m.createdAt.toISOString(),
+          })),
+        },
+      });
     }
 
     const messages = await messagingRepo.findMessagesByConversationIdLimit(

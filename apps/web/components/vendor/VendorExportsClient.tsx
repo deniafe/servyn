@@ -11,9 +11,16 @@ import { StatementsSection } from "@/components/vendor/StatementsSection";
 interface Props {
   initialExports: ExportJobDto[];
   initialStatements: VendorStatementDto[];
+  defaultFrom: string;
+  defaultTo: string;
 }
 
-export function VendorExportsClient({ initialExports, initialStatements }: Props) {
+export function VendorExportsClient({
+  initialExports,
+  initialStatements,
+  defaultFrom,
+  defaultTo,
+}: Props) {
   const [exports, setExports] = React.useState<ExportJobDto[]>(initialExports);
 
   const refresh = React.useCallback(async () => {
@@ -54,7 +61,11 @@ export function VendorExportsClient({ initialExports, initialStatements }: Props
       </div>
 
       {/* Export builder */}
-      <ExportBuilderSection onExportCreated={() => void refresh()} />
+      <ExportBuilderSection
+        onExportCreated={() => void refresh()}
+        defaultFrom={defaultFrom}
+        defaultTo={defaultTo}
+      />
 
       {/* Past exports */}
       <section>

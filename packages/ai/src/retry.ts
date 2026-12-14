@@ -4,16 +4,18 @@ import { createLogger } from "@servyn/observability";
 const logger = createLogger({ service: "web", module: "ai.retry" });
 
 export interface GeminiRetryOptions {
-  /** Maximum attempts including initial call. Default: 6 (interactive). */
+  /** Maximum attempts including initial call. Default: 3 (interactive). */
   maxAttempts?: number;
-  /** Initial backoff delay in ms. Default: 500ms. */
+  /** Initial backoff delay in ms. Default: 250ms. */
   baseDelayMs?: number;
-  /** Maximum delay cap per wait in ms. Default: 4000ms. */
+  /** Maximum delay cap per wait in ms. Default: 1000ms. */
   maxDelayMs?: number;
-  /** Random jitter added per wait (0..jitterMs). Default: 250ms. */
+  /** Random jitter added per wait (0..jitterMs). Default: 100ms. */
   jitterMs?: number;
-  /** Attempt number (1-indexed) after which `useFallbackModel` becomes true. Default: 4 (attempts 5+ use fallback). */
+  /** Attempt number (1-indexed) after which `useFallbackModel` becomes true. Default: 1 (attempts 2+ use fallback). */
   fallbackAfterAttempt?: number;
+  /** Total wall-clock budget in ms for interactive calls. Default: 6500ms. */
+  maxTotalMs?: number;
   /** Optional sleep override for deterministic unit testing. */
   sleep?: (ms: number) => Promise<void>;
 }
@@ -21,7 +23,7 @@ export interface GeminiRetryOptions {
 /**
  * Longer retry profile for background Inngest jobs where HTTP timeouts do not apply.
  */
-export const BACKGROUND_RETRY_OPTS: Required<Omit<GeminiRetryOptions, "sleep">> = {
+export const BACKGROUND_RETRY_OPTS: Required<Omit<GeminiRetryOptions, "sleep" | "maxTotalMs">> = {
   maxAttempts: 12,
   baseDelayMs: 1000,
   maxDelayMs: 16000,
@@ -30,11 +32,12 @@ export const BACKGROUND_RETRY_OPTS: Required<Omit<GeminiRetryOptions, "sleep">> 
 };
 
 const DEFAULT_INTERACTIVE_OPTS: Required<Omit<GeminiRetryOptions, "sleep">> = {
-  maxAttempts: 6,
-  baseDelayMs: 500,
-  maxDelayMs: 4000,
-  jitterMs: 250,
-  fallbackAfterAttempt: 4,
+  maxAttempts: 3,
+  baseDelayMs: 250,
+  maxDelayMs: 1000,
+  jitterMs: 100,
+  fallbackAfterAttempt: 1,
+  maxTotalMs: 6500,
 };
 
 function defaultSleep(ms: number): Promise<void> {
@@ -65,16 +68,19 @@ function getErrorMessage(err: unknown): string {
  */
 export function isTransientGeminiError(err: unknown): boolean {
   const status = getErrorStatus(err);
-  if (status === 503 || status === 429) return true;
+  if (status === 503 || status === 429 || status === 504) return true;
 
   const msg = getErrorMessage(err).toUpperCase();
   return (
     msg.includes("503") ||
     msg.includes("429") ||
+    msg.includes("504") ||
     msg.includes("UNAVAILABLE") ||
     msg.includes("RESOURCE_EXHAUSTED") ||
     msg.includes("OVERLOADED") ||
-    msg.includes("RATE LIMIT")
+    msg.includes("RATE LIMIT") ||
+    msg.includes("TIMED OUT") ||
+    msg.includes("TIMEOUT")
   );
 }
 
@@ -93,11 +99,16 @@ export async function withGeminiRetry<T>(
   const jitterMs = opts?.jitterMs ?? DEFAULT_INTERACTIVE_OPTS.jitterMs;
   const fallbackAfterAttempt =
     opts?.fallbackAfterAttempt ?? DEFAULT_INTERACTIVE_OPTS.fallbackAfterAttempt;
+  const maxTotalMs = opts?.maxTotalMs ?? DEFAULT_INTERACTIVE_OPTS.maxTotalMs;
   const sleep = opts?.sleep ?? defaultSleep;
+  const startedAt = Date.now();
 
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    if (attempt > 1 && Date.now() - startedAt >= maxTotalMs) {
+      break;
+    }
     const useFallbackModel = attempt > fallbackAfterAttempt;
     try {
       return await fn(attempt, useFallbackModel);
@@ -111,6 +122,10 @@ export async function withGeminiRetry<T>(
       const expDelay = Math.min(maxDelayMs, baseDelayMs * 2 ** (attempt - 1));
       const jitter = jitterMs > 0 ? Math.floor(Math.random() * jitterMs) : 0;
       const waitMs = expDelay + jitter;
+
+      if (Date.now() - startedAt + waitMs >= maxTotalMs) {
+        throw err;
+      }
 
       logger.warn("Gemini transient error — retrying", {
         attempt,

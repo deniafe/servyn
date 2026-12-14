@@ -5,7 +5,7 @@ import { getDb, vendorInvitations, auditLog } from "@servyn/db";
 import { createLogger } from "@servyn/observability";
 import { requireAdminApi } from "@/lib/admin-auth";
 import { generateInviteToken } from "@/lib/invite-token";
-import { SITE_URL } from "@/lib/seo/metadata";
+import { resolveSiteUrl } from "@/lib/seo/metadata";
 import { newUlid } from "@servyn/core";
 
 const logger = createLogger({ service: "web", module: "api.admin.invitations" });
@@ -58,7 +58,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
   try {
     const token = await generateInviteToken(payload, secret);
-    const siteUrl = process.env["NEXT_PUBLIC_APP_URL"]?.trim() || SITE_URL;
+    const requestOrigin = req.nextUrl?.origin ?? new URL(req.url).origin;
+    const siteUrl = resolveSiteUrl(requestOrigin);
     const url = `${siteUrl}/sign-up?intent=vendor&invite=${encodeURIComponent(token)}`;
 
     const db = getDb();

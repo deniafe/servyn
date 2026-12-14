@@ -1,7 +1,7 @@
 import "server-only";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getDb } from "@servyn/db";
+import { and, eq, getDb, liveMessages } from "@servyn/db";
 import { createMessagingRepository } from "@servyn/domain-messaging";
 import { createAdminRepository } from "@servyn/domain-admin";
 import { asMessageId } from "@servyn/core";
@@ -56,10 +56,39 @@ export async function POST(
 
     const existingMessage = await messagingRepo.findMessageById(asMessageId(parsed.data.messageId));
     if (!existingMessage || String(existingMessage.conversationId) !== conversationId) {
-      return NextResponse.json(
-        { ok: false, error: { code: "NOT_FOUND", message: "Message not found in this conversation." } },
-        { status: 404 },
-      );
+      const [liveMsg] = await db
+        .select()
+        .from(liveMessages)
+        .where(
+          and(
+            eq(liveMessages.id, parsed.data.messageId),
+            eq(liveMessages.conversationId, conversationId),
+          ),
+        )
+        .limit(1);
+
+      if (!liveMsg) {
+        return NextResponse.json(
+          { ok: false, error: { code: "NOT_FOUND", message: "Message not found in this conversation." } },
+          { status: 404 },
+        );
+      }
+
+      await db
+        .update(liveMessages)
+        .set({ body: "[Message redacted by Servyn moderation]" })
+        .where(eq(liveMessages.id, liveMsg.id));
+
+      await createAdminRepository(db).insertAuditLogEntry({
+        actorId: gate.session.identity.user.id,
+        action: "admin.message.redact",
+        resourceType: "message",
+        resourceId: parsed.data.messageId,
+        metadata: { conversationId, reason: parsed.data.reason, source: "live_messages" },
+        at: Date.now(),
+      });
+
+      return NextResponse.json({ ok: true, data: { messageId: parsed.data.messageId } });
     }
 
     await messagingRepo.redactMessage(asMessageId(parsed.data.messageId));

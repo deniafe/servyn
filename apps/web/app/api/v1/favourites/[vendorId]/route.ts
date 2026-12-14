@@ -12,6 +12,18 @@ export async function DELETE(
   ctx: { params: Promise<{ vendorId: string }> },
 ): Promise<NextResponse> {
   const session = await requireAuth();
+  if (session.impersonatedBy) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: {
+          code: "IMPERSONATION_READ_ONLY",
+          message: "This action is disabled during read-only impersonation.",
+        },
+      },
+      { status: 403 },
+    );
+  }
   const rateLimited = await enforceRateLimit("api", session.identity.user.id as string);
   if (rateLimited) return rateLimited;
 

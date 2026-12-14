@@ -41,6 +41,26 @@ export interface LlmProviderConfig {
   anthropicApiKey?: string | undefined;
 }
 
+const GEMINI_ATTEMPT_TIMEOUT_MS = 4500;
+
+async function withAttemptTimeout<T>(promise: Promise<T>, timeoutMs = GEMINI_ATTEMPT_TIMEOUT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(Object.assign(new Error(`Gemini request timed out after ${timeoutMs}ms`), { status: 504 }));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+}
+
 function stripJsonCodeFences(raw: string): string {
   const trimmed = raw.trim();
   if (trimmed.startsWith("```")) {
@@ -111,24 +131,26 @@ class GeminiLlmProvider implements LlmProvider {
     try {
       const interaction = await withGeminiRetry(async (_attempt, useFallbackModel) => {
         const activeModel = useFallbackModel ? this.fallbackModel : this.model;
-        return this.client.interactions.create({
-          model: activeModel,
-          input: opts.prompt,
-          system_instruction: `${opts.system}\n\nRespond with valid JSON only.`,
-          store: false,
-          generation_config: {
-            max_output_tokens: opts.maxTokens ?? 1000,
-          },
-          ...(opts.jsonSchema
-            ? {
-                response_format: {
-                  type: "text" as const,
-                  mime_type: "application/json",
-                  schema: opts.jsonSchema,
-                },
-              }
-            : {}),
-        });
+        return withAttemptTimeout(
+          this.client.interactions.create({
+            model: activeModel,
+            input: opts.prompt,
+            system_instruction: `${opts.system}\n\nRespond with valid JSON only.`,
+            store: false,
+            generation_config: {
+              max_output_tokens: opts.maxTokens ?? 1000,
+            },
+            ...(opts.jsonSchema
+              ? {
+                  response_format: {
+                    type: "text" as const,
+                    mime_type: "application/json",
+                    schema: opts.jsonSchema,
+                  },
+                }
+              : {}),
+          }),
+        );
       });
 
       const rawText = interaction.output_text;
@@ -159,15 +181,17 @@ class GeminiLlmProvider implements LlmProvider {
     try {
       const interaction = await withGeminiRetry(async (_attempt, useFallbackModel) => {
         const activeModel = useFallbackModel ? this.fallbackModel : this.model;
-        return this.client.interactions.create({
-          model: activeModel,
-          input: opts.prompt,
-          system_instruction: opts.system,
-          store: false,
-          generation_config: {
-            max_output_tokens: opts.maxTokens ?? 800,
-          },
-        });
+        return withAttemptTimeout(
+          this.client.interactions.create({
+            model: activeModel,
+            input: opts.prompt,
+            system_instruction: opts.system,
+            store: false,
+            generation_config: {
+              max_output_tokens: opts.maxTokens ?? 800,
+            },
+          }),
+        );
       });
 
       const text = interaction.output_text?.trim();

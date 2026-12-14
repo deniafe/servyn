@@ -21,6 +21,18 @@ export async function PATCH(
       { status: 401 },
     );
   }
+  if (session.impersonatedBy) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: {
+          code: "IMPERSONATION_READ_ONLY",
+          message: "This action is disabled during read-only impersonation.",
+        },
+      },
+      { status: 403 },
+    );
+  }
 
   const { id } = await context.params;
 

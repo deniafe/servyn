@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { and, eq, getDb, liveConversations, liveMessages } from "@servyn/db";
+import { and, eq, getDb, liveConversations, liveMessages, vendorProfiles } from "@servyn/db";
 import { getCurrentIdentity } from "@/lib/auth";
 
 const CreateConversationSchema = z.object({
@@ -24,6 +24,18 @@ export async function POST(request: Request): Promise<NextResponse> {
       { status: 401 },
     );
   }
+  if (current.impersonatedBy) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: {
+          code: "IMPERSONATION_READ_ONLY",
+          message: "This action is disabled during read-only impersonation.",
+        },
+      },
+      { status: 403 },
+    );
+  }
 
   const body: unknown = await request.json().catch(() => null);
   const parsed = CreateConversationSchema.safeParse(body);
@@ -37,12 +49,6 @@ export async function POST(request: Request): Promise<NextResponse> {
   const v = parsed.data;
   const user = current.identity.user;
 
-  if (v.providerUserId && v.providerUserId === user.id) {
-    return NextResponse.json(
-      { ok: false, error: { code: "SELF_MESSAGE_FORBIDDEN", message: "You cannot message your own listing." } },
-      { status: 400 },
-    );
-  }
   const resolvedCustomerName =
     v.customerName ||
     current.identity.customerProfile?.displayName ||
@@ -51,6 +57,24 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   try {
     const db = getDb();
+
+    let resolvedProviderUserId = v.providerUserId ?? null;
+    if (!resolvedProviderUserId) {
+      const [foundVendor] = await db
+        .select({ userId: vendorProfiles.userId })
+        .from(vendorProfiles)
+        .where(eq(vendorProfiles.slug, v.providerSlug))
+        .limit(1);
+      resolvedProviderUserId = foundVendor?.userId ?? null;
+    }
+
+    if (resolvedProviderUserId && resolvedProviderUserId === user.id) {
+      return NextResponse.json(
+        { ok: false, error: { code: "SELF_MESSAGE_FORBIDDEN", message: "You cannot message your own listing." } },
+        { status: 400 },
+      );
+    }
+
     const existingRows = await db
       .select()
       .from(liveConversations)
@@ -78,7 +102,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           area: v.area,
           customerUserId: user.id,
           customerName: resolvedCustomerName,
-          providerUserId: v.providerUserId ?? null,
+          providerUserId: resolvedProviderUserId,
           providerName: v.providerName,
           providerSlug: v.providerSlug,
           updatedAt: now,
@@ -86,10 +110,18 @@ export async function POST(request: Request): Promise<NextResponse> {
         .returning();
       conv = inserted!;
     } else {
+      const nextProviderUserId = conv.providerUserId ?? resolvedProviderUserId;
       await db
         .update(liveConversations)
-        .set({ updatedAt: now, customerName: resolvedCustomerName })
+        .set({
+          updatedAt: now,
+          customerName: resolvedCustomerName,
+          ...(nextProviderUserId && !conv.providerUserId ? { providerUserId: nextProviderUserId } : {}),
+        })
         .where(eq(liveConversations.id, conv.id));
+      if (nextProviderUserId && !conv.providerUserId) {
+        conv = { ...conv, providerUserId: nextProviderUserId };
+      }
     }
 
     if (v.initialMessage) {

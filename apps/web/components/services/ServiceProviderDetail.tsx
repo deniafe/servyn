@@ -34,6 +34,7 @@ import { useFavourite } from "@/hooks/use-favourite";
 import {
   createInvoiceAndSend,
   startOrGetConversation,
+  startOrGetConversationAsync,
   updateServiceOfferBookingDetails,
   useDemoFlow,
   type DemoInvoice,
@@ -252,12 +253,22 @@ export function ServiceProviderDetail({
 
   const [messageOpen, setMessageOpen] = React.useState(false);
   const [messageText, setMessageText] = React.useState("");
+  const [messageSending, setMessageSending] = React.useState(false);
+  const [messageError, setMessageError] = React.useState<string | null>(null);
   const [messageSent, setMessageSent] = React.useState(false);
   const [checkoutInvoice, setCheckoutInvoice] = React.useState<DemoInvoice | null>(null);
   const [checkoutOpen, setCheckoutOpen] = React.useState(false);
 
+  const [childFirstName, setChildFirstName] = React.useState("");
+  const [childAgeYears, setChildAgeYears] = React.useState("");
+  const [guardianName, setGuardianName] = React.useState("");
+  const [emergencyPhone, setEmergencyPhone] = React.useState("");
+  const [parentalConsent, setParentalConsent] = React.useState(false);
+
   const selectedOffering =
     provider.offerings.find((item) => item.id === selectedOfferingId) ?? null;
+  const isDemoChildcare =
+    provider.categorySlug === "childcare-babysitting" && !selectedOffering?.isRealService;
   const activeDay =
     effectiveAvailability.find((day) => day.id === selectedDayId) ??
     effectiveAvailability[0];
@@ -316,6 +327,20 @@ export function ServiceProviderDetail({
       scrollToSection("availability");
       return;
     }
+    if (isDemoChildcare) {
+      if (
+        !childFirstName.trim() ||
+        !childAgeYears.trim() ||
+        !guardianName.trim() ||
+        !emergencyPhone.trim() ||
+        !parentalConsent
+      ) {
+        setBookingHint(
+          "Please complete all Childcare Details fields and confirm parental consent before continuing to payment.",
+        );
+        return;
+      }
+    }
     setBookingHint(null);
     const dateLabel = activeDay
       ? `${activeDay.weekday} ${activeDay.dayNum} ${activeDay.monthLabel} · ${selectedTime}`
@@ -367,10 +392,16 @@ export function ServiceProviderDetail({
     setCheckoutOpen(true);
   }
 
-  function handleSendMessage(e: React.FormEvent<HTMLFormElement>) {
+  async function handleSendMessage(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!messageText.trim()) return;
-    const conv = startOrGetConversation({
+    if (!messageText.trim() || messageSending) return;
+    if (!user) {
+      setSignInPromptOpen(true);
+      return;
+    }
+    setMessageSending(true);
+    setMessageError(null);
+    const result = await startOrGetConversationAsync({
       kind: "service",
       providerName: provider.name,
       providerSlug: provider.id,
@@ -378,11 +409,16 @@ export function ServiceProviderDetail({
       listingTitle: selectedOffering?.name ?? provider.offerings[0]?.name ?? provider.tagline,
       area: provider.area,
       customerName: currentUserName,
-      initialMessage: messageText,
+      initialMessage: messageText.trim(),
     });
+    setMessageSending(false);
+    if (!result.ok) {
+      setMessageError(result.error);
+      return;
+    }
     setMessageSent(true);
     setMessageText("");
-    router.push(`/messages?thread=${encodeURIComponent(conv.id)}`);
+    router.push(`/messages?thread=${encodeURIComponent(result.conversation.id)}`);
   }
 
   return (
@@ -604,8 +640,9 @@ export function ServiceProviderDetail({
                     </button>
                   </div>
                 ) : (
+                  <>
                   <form
-                    onSubmit={handleSendMessage}
+                    onSubmit={(e) => void handleSendMessage(e)}
                     className="flex flex-col gap-2.5 sm:flex-row sm:items-center"
                   >
                     <input
@@ -618,12 +655,19 @@ export function ServiceProviderDetail({
                     />
                     <motion.button
                       type="submit"
+                      disabled={messageSending}
                       whileTap={{ scale: 0.96 }}
-                      className="shrink-0 cursor-pointer rounded-full bg-leaf-900 px-5 py-2 text-[13px] font-semibold text-cream transition-colors hover:bg-leaf-800"
+                      className="shrink-0 cursor-pointer rounded-full bg-leaf-900 px-5 py-2 text-[13px] font-semibold text-cream transition-colors hover:bg-leaf-800 disabled:opacity-60"
                     >
-                      Send enquiry
+                      {messageSending ? "Sending…" : "Send enquiry"}
                     </motion.button>
                   </form>
+                  {messageError && (
+                    <p className="mt-2 text-[12.5px] font-medium text-blush-d">
+                      {messageError}
+                    </p>
+                  )}
+                  </>
                 )}
               </div>
             </motion.div>
@@ -1295,6 +1339,61 @@ export function ServiceProviderDetail({
                       {formatGBP(totalAmount)}
                     </span>
                   </div>
+                </div>
+              )}
+
+              {isDemoChildcare && (
+                <div className="mt-4 space-y-2.5 rounded-[12px] border border-cream-line bg-leaf-950/45 p-3.5 text-[12.5px]">
+                  <p className="font-semibold text-gold-300">
+                    3 · Childcare Details (required)
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={childFirstName}
+                      onChange={(e) => setChildFirstName(e.target.value)}
+                      placeholder="Child first name"
+                      aria-label="Child first name"
+                      className="w-full rounded-sm border border-cream-line bg-leaf-950/70 px-2.5 py-1.5 text-[12.5px] text-cream placeholder:text-cream-60 focus:border-gold-400 focus:outline-none"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      max={17}
+                      value={childAgeYears}
+                      onChange={(e) => setChildAgeYears(e.target.value)}
+                      placeholder="Age (yrs)"
+                      aria-label="Child age in years"
+                      className="w-full rounded-sm border border-cream-line bg-leaf-950/70 px-2.5 py-1.5 text-[12.5px] text-cream placeholder:text-cream-60 focus:border-gold-400 focus:outline-none"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    value={guardianName}
+                    onChange={(e) => setGuardianName(e.target.value)}
+                    placeholder="Parent / guardian full name"
+                    aria-label="Parent or guardian full name"
+                    className="w-full rounded-sm border border-cream-line bg-leaf-950/70 px-2.5 py-1.5 text-[12.5px] text-cream placeholder:text-cream-60 focus:border-gold-400 focus:outline-none"
+                  />
+                  <input
+                    type="tel"
+                    value={emergencyPhone}
+                    onChange={(e) => setEmergencyPhone(e.target.value)}
+                    placeholder="Emergency contact phone"
+                    aria-label="Emergency contact phone"
+                    className="w-full rounded-sm border border-cream-line bg-leaf-950/70 px-2.5 py-1.5 text-[12.5px] text-cream placeholder:text-cream-60 focus:border-gold-400 focus:outline-none"
+                  />
+                  <label className="flex cursor-pointer items-start gap-2 text-[11.5px] leading-snug text-cream-75">
+                    <input
+                      type="checkbox"
+                      checked={parentalConsent}
+                      onChange={(e) => setParentalConsent(e.target.checked)}
+                      className="mt-0.5 accent-gold-400"
+                    />
+                    <span>
+                      I confirm I am the parent/legal guardian and consent to sharing these childcare details with {provider.name}.
+                    </span>
+                  </label>
                 </div>
               )}
 

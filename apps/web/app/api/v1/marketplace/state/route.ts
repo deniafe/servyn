@@ -17,10 +17,13 @@ import { canAutoReleaseAt48h } from "@/lib/payout-rules";
 export async function GET(): Promise<NextResponse> {
   const current = await getCurrentIdentity();
   if (!current) {
-    return NextResponse.json(
-      { ok: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } },
-      { status: 401 },
-    );
+    return NextResponse.json({
+      ok: true,
+      authenticated: false,
+      conversations: [],
+      invoices: [],
+      reviews: [],
+    });
   }
 
   const userId = current.identity.user.id;
