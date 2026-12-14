@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { requireAdminPermission } from "@/lib/auth";
 import { getDb } from "@servyn/db";
 import { createAdminRepository } from "@servyn/domain-admin";
-import { SITE_URL } from "@/lib/seo/metadata";
+import { resolveSiteUrl } from "@/lib/seo/metadata";
 import { createLogger } from "@servyn/observability";
 import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 import { AdminUsersListClient } from "@/components/admin/admin-users/AdminUsersListClient";
@@ -39,7 +39,7 @@ async function AdminAdminUsersContent() {
     });
   }
 
-  const siteUrl = SITE_URL;
+  const siteUrl = resolveSiteUrl();
 
   const toSafeIso = (val: unknown): string => {
     if (val instanceof Date && !Number.isNaN(val.getTime())) return val.toISOString();

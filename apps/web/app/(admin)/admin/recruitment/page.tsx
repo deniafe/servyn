@@ -4,7 +4,7 @@ import { requireAdminPermission } from "@/lib/auth";
 import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 import { getDb } from "@servyn/db";
 import { createAdminRepository } from "@servyn/domain-admin";
-import { SITE_URL } from "@/lib/seo/metadata";
+import { resolveSiteUrl } from "@/lib/seo/metadata";
 import { AdminRecruitmentClient } from "@/components/admin/recruitment/AdminRecruitmentClient";
 import type {
   CategoryMixItem,
@@ -59,7 +59,7 @@ export default async function AdminRecruitmentPage() {
   if (!gate.allowed) return <AdminForbiddenCard />;
 
   const adminRepo = createAdminRepository(getDb());
-  const siteUrl = process.env["NEXT_PUBLIC_APP_URL"]?.trim() || SITE_URL;
+  const siteUrl = resolveSiteUrl();
 
   const [vendorStats, categoryRows, invitationsResult, feeConfig] = await Promise.all([
     adminRepo.getRecruitmentVendorStats().catch((): VendorTargetStats => ({

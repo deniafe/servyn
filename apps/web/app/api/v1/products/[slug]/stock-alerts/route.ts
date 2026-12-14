@@ -5,13 +5,12 @@ import { getDb } from "@servyn/db";
 import { createProductRepository } from "@servyn/domain-catalog";
 import { createCommerceRepository } from "@servyn/domain-commerce";
 import { StockAlertInputSchema } from "@servyn/shared";
-import { createLogger, getClientIp, verifyTurnstileToken } from "@servyn/observability";
+import { createLogger, getClientIp } from "@servyn/observability";
 import { enforceRateLimit, appErrorResponse } from "@/lib/api-guard";
 import { getCurrentIdentity } from "@/lib/auth";
 import { inngest } from "@/inngest/client";
 
 const StockAlertRequestSchema = StockAlertInputSchema.extend({
-  turnstileToken: z.string().optional(),
 });
 
 const logger = createLogger({ service: "web", module: "api.products.stock-alerts" });
@@ -53,20 +52,6 @@ export async function POST(
 
   const rateLimitedByEmail = await enforceRateLimit("stockAlert", parsed.data.email);
   if (rateLimitedByEmail) return rateLimitedByEmail;
-
-  const turnstile = await verifyTurnstileToken(parsed.data.turnstileToken, getClientIp(req));
-  if (!turnstile.success) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error: {
-          code: "BOT_CHECK_FAILED",
-          message: "Security check failed. Please try again.",
-        },
-      },
-      { status: 400 },
-    );
-  }
 
   try {
     const db = getDb();

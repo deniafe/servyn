@@ -6,14 +6,13 @@ import { createProductRepository, createVendorRepository } from "@servyn/domain-
 import { createCommerceRepository } from "@servyn/domain-commerce";
 import { createIdentityRepository } from "@servyn/domain-identity";
 import { BulkEnquirySubmitSchema } from "@servyn/shared";
-import { createLogger, getClientIp, verifyTurnstileToken } from "@servyn/observability";
+import { createLogger, getClientIp } from "@servyn/observability";
 import { enforceRateLimit, appErrorResponse } from "@/lib/api-guard";
 import { getCurrentIdentity } from "@/lib/auth";
 import { inngest } from "@/inngest/client";
 import { buildBulkEnquirySellerEmail } from "@/lib/market-emails";
 
 const BulkEnquiryRequestSchema = BulkEnquirySubmitSchema.extend({
-  turnstileToken: z.string().optional(),
 });
 
 const logger = createLogger({ service: "web", module: "api.products.bulk-enquiry" });
@@ -51,20 +50,6 @@ export async function POST(
           code: "VALIDATION_ERROR",
           message: "Check the quantity and your message.",
           details: parsed.error.flatten().fieldErrors,
-        },
-      },
-      { status: 400 },
-    );
-  }
-
-  const turnstile = await verifyTurnstileToken(parsed.data.turnstileToken, getClientIp(req));
-  if (!turnstile.success) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error: {
-          code: "BOT_CHECK_FAILED",
-          message: "Security check failed. Please try again.",
         },
       },
       { status: 400 },

@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { TurnstileWidget } from "@/components/observability/TurnstileWidget";
 
 interface SafeguardingReportFormProps {
   bookingId?: string;
@@ -11,7 +10,6 @@ interface SafeguardingReportFormProps {
 export function SafeguardingReportForm({ bookingId, userEmail }: SafeguardingReportFormProps) {
   const [bId, setBId] = React.useState(bookingId ?? "");
   const [description, setDescription] = React.useState("");
-  const [turnstileToken, setTurnstileToken] = React.useState<string | null>(null);
   const [submitted, setSubmitted] = React.useState(false);
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -19,10 +17,6 @@ export function SafeguardingReportForm({ bookingId, userEmail }: SafeguardingRep
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!bId.trim() || description.trim().length < 10) return;
-    if (!turnstileToken) {
-      setError("Please complete the security check.");
-      return;
-    }
     setPending(true);
     setError(null);
 
@@ -33,7 +27,6 @@ export function SafeguardingReportForm({ bookingId, userEmail }: SafeguardingRep
         body: JSON.stringify({
           bookingId: bId.trim(),
           description: description.trim(),
-          turnstileToken,
         }),
       });
 
@@ -108,9 +101,6 @@ export function SafeguardingReportForm({ bookingId, userEmail }: SafeguardingRep
         </p>
       </div>
 
-      {/* Cloudflare Turnstile — required before submission */}
-      <TurnstileWidget onToken={setTurnstileToken} />
-
       {error && (
         <p className="rounded-md border border-danger/30 bg-blush px-3 py-2 text-[13px] text-blush-d">
           {error}
@@ -125,7 +115,7 @@ export function SafeguardingReportForm({ bookingId, userEmail }: SafeguardingRep
 
       <button
         type="submit"
-        disabled={pending || !bId.trim() || description.trim().length < 10 || !turnstileToken}
+        disabled={pending || !bId.trim() || description.trim().length < 10}
         className="w-full rounded-full bg-leaf-800 px-5 py-2.5 text-[13.5px] font-semibold text-cream hover:bg-leaf-700 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
       >
         {pending ? "Submitting…" : "Submit safeguarding report"}

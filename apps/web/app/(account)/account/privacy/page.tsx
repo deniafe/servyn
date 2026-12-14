@@ -2,7 +2,7 @@ import "server-only";
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Shield, Cookie, BellOff, Users } from "lucide-react";
+import { Shield, Cookie, BellOff, Users, Download, Trash2 } from "lucide-react";
 import { requireAuth } from "@/lib/auth";
 import { getDb } from "@servyn/db";
 import { createMessagingRepository } from "@servyn/domain-messaging";
@@ -104,6 +104,37 @@ async function PrivacyContent() {
           </div>
           <div className="mt-4">
             <MarketingConsentToggle initialValue={marketingOptIn} />
+          </div>
+        </section>
+
+        {/* Your data */}
+        <section className="rounded-lg border border-line bg-surface p-6 shadow-soft">
+          <div className="flex items-center gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-md bg-leaf-50">
+              <Download className="size-5 text-leaf-700" aria-hidden="true" />
+            </div>
+            <div>
+              <h2 className="font-serif text-base font-semibold text-ink">Your data</h2>
+              <p className="text-[13px] text-mut">
+                Download a copy of your data or ask us to delete your account.
+              </p>
+            </div>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Link
+              href="/account/data-export"
+              className="inline-flex items-center gap-1.5 rounded-full border border-line-2 px-4 py-2 text-[12.5px] font-semibold text-ink-2 transition-colors hover:border-leaf-500 hover:bg-leaf-50"
+            >
+              <Download className="size-3.5" aria-hidden="true" />
+              Download my data
+            </Link>
+            <Link
+              href="/account/delete"
+              className="inline-flex items-center gap-1.5 rounded-full border border-line-2 px-4 py-2 text-[12.5px] font-semibold text-ink-2 transition-colors hover:border-leaf-500 hover:bg-leaf-50"
+            >
+              <Trash2 className="size-3.5" aria-hidden="true" />
+              Delete my account
+            </Link>
           </div>
         </section>
 

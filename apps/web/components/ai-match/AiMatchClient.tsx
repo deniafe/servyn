@@ -16,7 +16,6 @@ import {
   ServiceSearchResponseSchema,
   type AiMatchResultDto,
 } from "@servyn/shared";
-import { TurnstileWidget } from "@/components/observability/TurnstileWidget";
 import { AiConsentDialog } from "./AiConsentDialog";
 import { ClassicSearchPrompt } from "./ClassicSearchPrompt";
 import { MatchFeedbackDialog } from "./MatchFeedbackDialog";
@@ -40,7 +39,6 @@ export function AiMatchClient() {
 
   const [query, setQuery] = React.useState("");
   const [submittedQuery, setSubmittedQuery] = React.useState("");
-  const [turnstileToken, setTurnstileToken] = React.useState<string | null>(null);
 
   const [consentOpen, setConsentOpen] = React.useState(false);
   const [hasConsent, setHasConsent] = React.useState(false);
@@ -138,11 +136,6 @@ export function AiMatchClient() {
     const trimmed = searchQuery.trim();
     if (!trimmed) return;
 
-    if (!turnstileToken) {
-      setFallbackNotice("Please complete bot verification before searching.");
-      return;
-    }
-
     abortControllerRef.current?.abort();
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -162,7 +155,6 @@ export function AiMatchClient() {
         },
         body: JSON.stringify({
           q: trimmed,
-          turnstileToken,
         }),
       });
 
@@ -298,7 +290,6 @@ export function AiMatchClient() {
           </form>
 
           <div className="mt-3 flex justify-center">
-            <TurnstileWidget action="ai-match" onToken={setTurnstileToken} />
           </div>
 
           <div className="mt-4 flex flex-wrap justify-center gap-2">

@@ -429,12 +429,12 @@ test("GET /ai-match/how-it-works renders SSR page with Article JSON-LD (U10)", a
   expect(html).toContain('"@type":"Article"');
 });
 
-test("POST /api/v1/ai-match validates input and enforces Turnstile / classic fallback (U10)", async ({
+test("POST /api/v1/ai-match validates input and classic fallback (U10)", async ({
   request,
 }) => {
   const invalidRes = await request.post("/api/v1/ai-match", {
     headers: { "x-sv-ai-consent": "0" },
-    data: { q: "", turnstileToken: "dev-bypass-token" },
+    data: { q: "" },
   });
   expect(invalidRes.status()).toBe(400);
 
@@ -442,7 +442,6 @@ test("POST /api/v1/ai-match validates input and enforces Turnstile / classic fal
     headers: { "x-sv-ai-consent": "0" },
     data: {
       q: "braids in Hulme",
-      turnstileToken: "dev-bypass-token",
     },
   });
   expect([200, 403]).toContain(res.status());

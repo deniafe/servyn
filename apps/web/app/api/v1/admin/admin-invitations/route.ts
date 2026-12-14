@@ -15,7 +15,7 @@ import { createNotificationsRepository } from "@servyn/domain-notifications";
 import { createLogger } from "@servyn/observability";
 import { requireAdminApi } from "@/lib/admin-auth";
 import { sendEmail } from "@/lib/email";
-import { SITE_URL } from "@/lib/seo/metadata";
+import { resolveSiteUrl } from "@/lib/seo/metadata";
 
 const logger = createLogger({ service: "web", module: "api.admin.admin-invitations" });
 
@@ -33,7 +33,7 @@ export async function GET(): Promise<NextResponse> {
   try {
     const repo = createAdminRepository(getDb());
     const items = await repo.listAdminInvitations(50);
-    const siteUrl = process.env["NEXT_PUBLIC_APP_URL"]?.trim() || SITE_URL;
+    const siteUrl = resolveSiteUrl();
     return NextResponse.json({
       ok: true,
       data: {
@@ -95,7 +95,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const id = newUlid();
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + INVITE_TTL_MS);
-  const siteUrl = process.env["NEXT_PUBLIC_APP_URL"]?.trim() || SITE_URL;
+  const siteUrl = resolveSiteUrl();
   const invitePath = `/admin-invite/${encodeURIComponent(token)}`;
   const url = `${siteUrl}${invitePath}`;
 

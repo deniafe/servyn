@@ -1420,13 +1420,22 @@ export function ServiceProviderDetail({
                   <ArrowRight className="size-4" strokeWidth={2} aria-hidden="true" />
                 </button>
               ) : selectedOffering?.isRealService ? (
-                <Link
-                  href={`/book/${encodeURIComponent(selectedOffering.id)}`}
-                  className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-linear-to-b from-grad-gold-1 to-grad-gold-2 px-5 py-3.5 text-[14.5px] font-bold text-gold-ink shadow-gold hover:brightness-[1.03]"
-                >
-                  <span>Book now</span>
-                  <ArrowRight className="size-4" strokeWidth={2} aria-hidden="true" />
-                </Link>
+                <>
+                  <Link
+                    href={`/book/${encodeURIComponent(selectedOffering.id)}`}
+                    className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-linear-to-b from-grad-gold-1 to-grad-gold-2 px-5 py-3.5 text-[14.5px] font-bold text-gold-ink shadow-gold hover:brightness-[1.03]"
+                  >
+                    <span>Book now</span>
+                    <ArrowRight className="size-4" strokeWidth={2} aria-hidden="true" />
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setQuoteOpen(true)}
+                    className="mt-2.5 inline-flex w-full cursor-pointer items-center justify-center rounded-full border border-gold-400/40 bg-leaf-950/60 px-5 py-3 text-[13.5px] font-semibold text-gold-300 transition-colors hover:border-gold-400/70"
+                  >
+                    Request a custom quote
+                  </button>
+                </>
               ) : (
                 <motion.button
                   type="button"
@@ -1451,7 +1460,7 @@ export function ServiceProviderDetail({
           )}
           </AnimatePresence>
 
-          {selectedOffering?.isRealService && selectedOffering.bookingModel === "quote" && (
+          {selectedOffering?.isRealService && !isOwner && (
             <QuoteRequestFormDialog
               open={quoteOpen}
               onOpenChange={setQuoteOpen}

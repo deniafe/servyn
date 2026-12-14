@@ -8,7 +8,7 @@ import { createBookingRepository } from "@servyn/domain-booking";
 import { createSafeguardingService } from "@servyn/domain-identity";
 import { createMessagingRepository } from "@servyn/domain-messaging";
 import { SafeguardingReportSchema } from "@servyn/shared";
-import { createLogger, getClientIp, verifyTurnstileToken } from "@servyn/observability";
+import { createLogger, getClientIp } from "@servyn/observability";
 import { requireAuth } from "@/lib/auth";
 import { enforceRateLimit, appErrorResponse } from "@/lib/api-guard";
 import { inngest } from "@/inngest/client";
@@ -16,7 +16,6 @@ import { inngest } from "@/inngest/client";
 const logger = createLogger({ service: "web", module: "api.safeguarding-reports" });
 
 const SafeguardingReportRequestSchema = SafeguardingReportSchema.extend({
-  turnstileToken: z.string().optional(),
 });
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
@@ -49,20 +48,6 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         },
       },
       { status: 422 },
-    );
-  }
-
-  const turnstile = await verifyTurnstileToken(parsed.data.turnstileToken, getClientIp(req));
-  if (!turnstile.success) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error: {
-          code: "BOT_CHECK_FAILED",
-          message: "Security check failed. Please try again.",
-        },
-      },
-      { status: 400 },
     );
   }
 

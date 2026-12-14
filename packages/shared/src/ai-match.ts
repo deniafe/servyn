@@ -20,7 +20,6 @@ export const AiMatchRequestSchema = z.object({
   q: z.string().min(1).max(400),
   location: z.string().max(100).optional(),
   categorySlug: z.string().max(100).optional(),
-  turnstileToken: z.string().min(1),
 });
 
 export type AiMatchRequest = z.infer<typeof AiMatchRequestSchema>;

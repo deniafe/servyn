@@ -76,7 +76,7 @@ export const SUBPROCESSORS: ReadonlyArray<SubprocessorEntry> = [
   },
   {
     name: "Cloudflare, Inc.",
-    purpose: "Object storage (R2), bot protection (Turnstile), DNS, and WAF",
+    purpose: "Object storage (R2), DNS, and WAF",
     location: "UK / EU & global edge",
     safeguard: "UK Extension to EU-US DPF / UK Addendum",
     status: "active",

@@ -179,7 +179,6 @@ export const BecomeVendorInputSchema = z.object({
     .optional(),
   description: z.string().trim().max(500).nullable().optional(),
   isSeller: z.boolean().optional(),
-  turnstileToken: z.string().optional(),
 });
 export type BecomeVendorInput = z.infer<typeof BecomeVendorInputSchema>;
 
@@ -191,6 +190,5 @@ export const BecomeSellerInputSchema = z.object({
     .max(100)
     .optional(),
   description: z.string().trim().max(500).nullable().optional(),
-  turnstileToken: z.string().optional(),
 });
 export type BecomeSellerInput = z.infer<typeof BecomeSellerInputSchema>;

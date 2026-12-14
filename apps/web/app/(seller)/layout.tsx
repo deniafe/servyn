@@ -38,6 +38,7 @@ async function SellerGate({ children }: { children: ReactNode }) {
                   { href: "/seller/orders", label: "Orders", icon: "orders" as const, soon: false },
                   { href: "/seller/products", label: "My products", icon: null, soon: false },
                   { href: "/seller/enquiries", label: "Enquiries", icon: "enquiries" as const, soon: false },
+                  { href: "/seller/messages", label: "Messages", icon: null, soon: false },
                   { href: "/seller/storefront", label: "Storefront", icon: null, soon: false },
                   { href: "/seller/products/new", label: "+ New product", icon: null, soon: false },
                   { href: "/seller/products#payouts", label: "Payouts", icon: null, soon: true },

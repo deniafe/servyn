@@ -145,11 +145,25 @@ async function AccountContent() {
             </div>
             <div className="mt-2">
               <Link
-                href="/account/privacy"
+                href="/account/data-export"
                 className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-line-2 px-3.5 py-1.5 text-xs font-semibold text-ink-2 transition-colors hover:border-leaf-500 hover:bg-leaf-50"
               >
                 <FileText className="size-3.5" aria-hidden="true" />
-                Privacy &amp; blocked users
+                Download or delete my data
+              </Link>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Link
+                href="/account/addresses"
+                className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-line-2 px-3.5 py-1.5 text-xs font-semibold text-ink-2 transition-colors hover:border-leaf-500 hover:bg-leaf-50"
+              >
+                Saved addresses
+              </Link>
+              <Link
+                href="/account/payments"
+                className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-line-2 px-3.5 py-1.5 text-xs font-semibold text-ink-2 transition-colors hover:border-leaf-500 hover:bg-leaf-50"
+              >
+                Payments
               </Link>
             </div>
           </div>

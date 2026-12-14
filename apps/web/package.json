@@ -25,6 +25,7 @@
     "@servyn/domain-commerce": "workspace:*",
     "@servyn/domain-discovery": "workspace:*",
     "@servyn/domain-disputes": "workspace:*",
+    "@servyn/domain-gdpr": "workspace:*",
     "@servyn/domain-identity": "workspace:*",
     "@servyn/domain-messaging": "workspace:*",
     "@servyn/domain-notifications": "workspace:*",

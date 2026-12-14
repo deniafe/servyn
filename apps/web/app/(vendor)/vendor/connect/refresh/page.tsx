@@ -7,6 +7,7 @@ import { requireRole } from "@/lib/auth";
 import { getDb } from "@servyn/db";
 import { getStripeClient } from "@/lib/stripe";
 import { createConnectService } from "@/lib/connect-service";
+import { resolveSiteUrl } from "@/lib/seo/metadata";
 
 export const metadata: Metadata = {
   title: "Refreshing payment setup — Servyn Vendor",
@@ -30,9 +31,9 @@ async function RefreshContent() {
   }
 
   const headersList = await headers();
-  const host = headersList.get("host") ?? "localhost:3000";
-  const protocol = host.startsWith("localhost") ? "http" : "https";
-  const origin = `${protocol}://${host}`;
+  const host = headersList.get("host");
+  const protocol = host?.startsWith("localhost") ? "http" : "https";
+  const origin = host ? `${protocol}://${host}` : resolveSiteUrl();
 
   let freshUrl: string | null = null;
   try {

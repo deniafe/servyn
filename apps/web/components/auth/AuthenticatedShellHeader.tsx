@@ -8,6 +8,7 @@ import { Menu, Plus, X } from "lucide-react";
 import type { RoleContext } from "@servyn/shared";
 import { RoleSwitcher } from "@/components/auth/RoleSwitcher";
 import { BrandLogo } from "@/components/brand/BrandLogo";
+import { ClientNotificationsBell } from "@/components/home/ClientNotificationsBell";
 import { ImpersonationBanner } from "@/components/auth/ImpersonationBanner";
 import { servynClerkAppearance } from "@/lib/clerk-appearance";
 import { cn } from "@/lib/utils";
@@ -93,6 +94,7 @@ export function AuthenticatedShellHeader({
             List a service
           </Link>
           <RoleSwitcher roles={roles} activeRole={activeRole} />
+          <ClientNotificationsBell />
           <UserButton appearance={servynClerkAppearance} />
           <button
             type="button"

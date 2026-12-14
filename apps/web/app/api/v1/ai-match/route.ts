@@ -3,7 +3,7 @@ import { getLlmProvider } from "@servyn/ai";
 import { getDb } from "@servyn/db";
 import { searchServices } from "@servyn/domain-catalog";
 import { aiMatch } from "@servyn/domain-discovery";
-import { getClientIp, verifyTurnstileToken } from "@servyn/observability";
+import { getClientIp } from "@servyn/observability";
 import { AiMatchRequestSchema, AiMatchResponseSchema } from "@servyn/shared";
 import { createApiLogger, enforceRateLimit } from "@/lib/api-guard";
 import { getCurrentIdentity } from "@/lib/auth";
@@ -36,21 +36,6 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         },
       },
       { status: 400 },
-    );
-  }
-
-  const turnstile = await verifyTurnstileToken(parsed.data.turnstileToken, ip);
-  if (!turnstile.success) {
-    logger.warn("turnstile verification failed", { errorCodes: turnstile.errorCodes });
-    return NextResponse.json(
-      {
-        ok: false,
-        error: {
-          code: "FORBIDDEN",
-          message: "Bot verification failed. Please try again.",
-        },
-      },
-      { status: 403 },
     );
   }
 
