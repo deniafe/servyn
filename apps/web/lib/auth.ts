@@ -14,7 +14,7 @@ import {
   RoleContextSchema,
 } from "@servyn/domain-identity";
 import {
-  DEFAULT_SUPER_ADMIN_EMAIL,
+  DEFAULT_SUPER_ADMIN_EMAILS,
   hasAdminPermission,
   hasAnyAdminPermission,
   type AdminPermission,
@@ -27,7 +27,7 @@ function getSuperAdminEmailSet(): Set<string> {
     .split(",")
     .map((e) => e.trim().toLowerCase())
     .filter((e) => e.length > 0);
-  emails.push(DEFAULT_SUPER_ADMIN_EMAIL);
+  emails.push(...DEFAULT_SUPER_ADMIN_EMAILS);
   return new Set(emails);
 }
 

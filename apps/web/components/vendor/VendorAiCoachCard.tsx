@@ -127,7 +127,7 @@ export function VendorAiCoachCard({ role }: { role: "vendor" | "seller" }) {
               </p>
               {data && (
                 <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-[11px] font-medium text-mut">
-                  {data.source === "gemini" ? "Gemini 3.8 Flash" : "Profile checklist rules"}
+                  {data.source === "gemini" ? "Gemini 3.5 Flash-Lite" : "Profile checklist rules"}
                 </span>
               )}
             </div>

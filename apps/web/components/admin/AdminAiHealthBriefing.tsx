@@ -137,7 +137,7 @@ export function AdminAiHealthBriefing() {
               )}
               {data && (
                 <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-[11px] font-medium text-mut">
-                  {data.source === "gemini" ? "Gemini 3.8 Flash" : "Live queue rules"}
+                  {data.source === "gemini" ? "Gemini 3.5 Flash-Lite" : "Live queue rules"}
                   {data.cached ? " · cached" : ""}
                 </span>
               )}
