@@ -19,7 +19,9 @@
         "SITE_URL",
         "VERCEL",
         "VERCEL_URL",
-        "VERCEL_ENV"
+        "VERCEL_ENV",
+        "SERVYN_AUTO_RELEASE_MS",
+        "SERVYN_ORDER_AUTO_RELEASE_MS"
       ]
     },
     "typecheck": {

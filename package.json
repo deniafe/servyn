@@ -18,7 +18,8 @@
     "db:migrate": "pnpm --filter @servyn/db db:migrate",
     "db:seed:product-categories": "node --experimental-strip-types packages/db/src/seeds/product-categories.ts",
     "db:studio": "pnpm --filter @servyn/db db:studio",
-    "admin:bootstrap": "node --experimental-strip-types packages/db/src/scripts/bootstrap-admin.ts"
+    "admin:bootstrap": "node --experimental-strip-types packages/db/src/scripts/bootstrap-admin.ts",
+    "qa:seed": "tsx --conditions=react-server packages/db/src/scripts/seed-qa-accounts.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",

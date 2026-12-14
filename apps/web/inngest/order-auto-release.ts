@@ -19,7 +19,7 @@ const OrderAutoReleasePayloadSchema = z.object({
 });
 
 function resolveAutoReleaseOverrideMs(): number | null {
-  if (process.env.NODE_ENV === "production") return null;
+  if (process.env["VERCEL_ENV"] === "production") return null;
   const raw = process.env["SERVYN_ORDER_AUTO_RELEASE_MS"];
   if (!raw) return null;
   const parsed = Number(raw);

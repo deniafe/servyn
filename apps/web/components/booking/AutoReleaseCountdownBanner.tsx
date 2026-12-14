@@ -34,15 +34,28 @@ export function AutoReleaseCountdownBanner({
 
   React.useEffect(() => {
     const immediate = window.setTimeout(() => setNowMs(Date.now()), 0);
-    const id = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    const remaining = targetMs - Date.now();
+    const tickMs = remaining > 0 && remaining < 5 * 60 * 1000 ? 1_000 : 30_000;
+    const id = window.setInterval(() => setNowMs(Date.now()), tickMs);
     return () => {
       window.clearTimeout(immediate);
       window.clearInterval(id);
     };
-  }, []);
+  }, [targetMs]);
 
-  const parts = nowMs !== null ? countdownParts(targetMs - nowMs) : null;
+  const remainingMs = nowMs !== null ? targetMs - nowMs : null;
+  const parts = remainingMs !== null ? countdownParts(remainingMs) : null;
   const expired = parts?.expired ?? false;
+  const countdownText = (() => {
+    if (parts === null || remainingMs === null) return null;
+    if (parts.hours === 0 && parts.minutes < 5 && remainingMs > 0) {
+      const totalSeconds = Math.max(0, Math.floor(remainingMs / 1000));
+      const mins = Math.floor(totalSeconds / 60);
+      const secs = totalSeconds % 60;
+      return `${mins}m ${secs}s`;
+    }
+    return `${parts.hours}h ${parts.minutes}m`;
+  })();
 
   return (
     <div className="rounded-lg border border-gold-300 bg-gold-50 px-5 py-4 shadow-soft">
@@ -55,11 +68,11 @@ export function AutoReleaseCountdownBanner({
               : `${vendorName} marked this service complete`}
           </p>
           <p className="mt-1 text-[13px] text-ink-2">
-            {parts === null
+            {countdownText === null
               ? `Your protected payment releases to ${vendorName} automatically after 48 hours — unless you confirm or report a problem.`
-              : parts.expired
+              : parts?.expired
                 ? "Your protected payment is being released to the vendor."
-                : `Your protected payment releases to ${vendorName} automatically in ${parts.hours}h ${parts.minutes}m — unless you confirm or report a problem.`}
+                : `Your protected payment releases to ${vendorName} automatically in ${countdownText} — unless you confirm or report a problem.`}
           </p>
         </div>
         <WhatHappensAfter48hPopover />

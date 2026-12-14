@@ -58,19 +58,34 @@ export function countdownParts(remainingMs: number): {
 // ── Auto-release window (U15) ────────────────────────────────────────────────
 
 const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * The auto-release window in milliseconds.
+ * The auto-release window in milliseconds for service bookings.
  *
  * Production: always 48 hours (env override ignored).
- * Dev / E2E: `SERVYN_AUTO_RELEASE_MS` env override when a positive integer;
- *   falls back to 48 hours when unset or invalid.
+ * Dev / E2E / Preview: `SERVYN_AUTO_RELEASE_MS` env override when a positive
+ *   integer; falls back to 48 hours when unset or invalid.
  */
 export function autoReleaseWindowMs(): number {
   if (process.env["VERCEL_ENV"] === "production") return FORTY_EIGHT_HOURS_MS;
   const override = Number(process.env["SERVYN_AUTO_RELEASE_MS"]);
   if (Number.isFinite(override) && override > 0) return override;
   return FORTY_EIGHT_HOURS_MS;
+}
+
+/**
+ * The auto-release window in milliseconds for delivered product orders.
+ *
+ * Production: always 7 days (env override ignored).
+ * Dev / E2E / Preview: `SERVYN_ORDER_AUTO_RELEASE_MS` env override when a
+ *   positive integer; falls back to 7 days when unset or invalid.
+ */
+export function orderAutoReleaseWindowMs(): number {
+  if (process.env["VERCEL_ENV"] === "production") return SEVEN_DAYS_MS;
+  const override = Number(process.env["SERVYN_ORDER_AUTO_RELEASE_MS"]);
+  if (Number.isFinite(override) && override > 0) return override;
+  return SEVEN_DAYS_MS;
 }
 
 /**

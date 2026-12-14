@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useAuth } from "@clerk/nextjs";
 import { useSignIn } from "@clerk/nextjs/legacy";
-import { ArrowRight, Lock } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Lock } from "lucide-react";
 
 export interface CustomSignInFormProps {
   redirectUrl?: string;
@@ -51,6 +51,9 @@ export function CustomSignInForm({ redirectUrl = "/dashboard", hideSignUpLink = 
   const { isLoaded: isAuthLoaded, isSignedIn } = useAuth();
   const { isLoaded, signIn, setActive } = useSignIn();
 
+  const [email, setEmail] = React.useState("");
+  const [password, setPassword] = React.useState("");
+  const [showPassword, setShowPassword] = React.useState(false);
   const [mfaStrategy, setMfaStrategy] = React.useState<SecondFactorStrategy>("totp");
   const [mfaCode, setMfaCode] = React.useState("");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
@@ -77,6 +80,43 @@ export function CustomSignInForm({ redirectUrl = "/dashboard", hideSignUpLink = 
   const activeMfaStrategy: SecondFactorStrategy = availableSecondFactors.includes(mfaStrategy)
     ? mfaStrategy
     : (availableSecondFactors[0] ?? "totp");
+
+  async function handlePasswordSignIn(e: React.FormEvent) {
+    e.preventDefault();
+    if (!isLoaded || !signIn || isSubmitting) return;
+    setError(null);
+    setIsSubmitting(true);
+    try {
+      let attempt = await signIn.create({
+        identifier: email.trim(),
+        password,
+      });
+
+      if (attempt.status === "needs_first_factor") {
+        attempt = await signIn.attemptFirstFactor({
+          strategy: "password",
+          password,
+        });
+      }
+
+      if (attempt.status === "complete") {
+        await setActive({ session: attempt.createdSessionId });
+        window.location.assign(redirectUrl);
+        return;
+      }
+
+      if (attempt.status === "needs_second_factor") {
+        // Rendered automatically by isOAuthSecondFactor branch
+        return;
+      }
+
+      setError("Sign-in could not be completed. Please check your details and try again.");
+    } catch (err) {
+      setError(getClerkErrorMessage(err));
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
 
   async function handleGoogleSignIn() {
     if (!isLoaded || !signIn) return;
@@ -235,10 +275,75 @@ export function CustomSignInForm({ redirectUrl = "/dashboard", hideSignUpLink = 
 
   return (
     <div className="space-y-4">
+      <form onSubmit={handlePasswordSignIn} className="space-y-3.5">
+        <div className="space-y-1.5">
+          <label htmlFor="signin-email" className="block text-xs font-semibold text-ink-2">
+            Email address
+          </label>
+          <input
+            id="signin-email"
+            type="email"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@example.com"
+            className="w-full rounded-md border-[1.5px] border-line-2 bg-surface-2 px-3.5 py-2.5 text-sm text-ink placeholder:text-mut focus:border-gold-500 focus:bg-surface focus:outline-none"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label htmlFor="signin-password" className="block text-xs font-semibold text-ink-2">
+            Password
+          </label>
+          <div className="relative">
+            <input
+              id="signin-password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter your password"
+              className="w-full rounded-md border-[1.5px] border-line-2 bg-surface-2 px-3.5 py-2.5 pr-10 text-sm text-ink placeholder:text-mut focus:border-gold-500 focus:bg-surface focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute inset-y-0 right-2.5 inline-flex cursor-pointer items-center text-mut hover:text-ink"
+            >
+              {showPassword ? (
+                <EyeOff className="size-4" aria-hidden="true" />
+              ) : (
+                <Eye className="size-4" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          disabled={isSubmitting || !isLoaded}
+          className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-linear-to-b from-grad-gold-1 to-grad-gold-2 px-5 py-3 text-sm font-semibold text-gold-ink shadow-gold transition-all hover:brightness-105 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <span>{isSubmitting ? "Signing in..." : "Sign in"}</span>
+          <ArrowRight className="size-4" aria-hidden="true" />
+        </button>
+      </form>
+
+      <div className="relative flex items-center py-0.5">
+        <div className="h-px flex-1 bg-line" />
+        <span className="px-3 text-[11px] font-semibold uppercase tracking-wider text-mut">
+          or
+        </span>
+        <div className="h-px flex-1 bg-line" />
+      </div>
+
       <button
         type="button"
         onClick={() => void handleGoogleSignIn()}
-        disabled={!isLoaded}
+        disabled={!isLoaded || isSubmitting}
         className="inline-flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border border-line-2 bg-surface px-4 py-3 text-sm font-semibold text-ink transition-colors hover:bg-surface-2 disabled:opacity-60"
       >
         <span className="font-serif text-base font-bold text-leaf-800" aria-hidden="true">

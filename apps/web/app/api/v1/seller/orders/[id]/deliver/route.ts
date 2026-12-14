@@ -9,6 +9,7 @@ import { createLogger } from "@servyn/observability";
 import { appErrorResponse } from "@/lib/api-guard";
 import { requireRole } from "@/lib/auth";
 import { appendStatusHistory } from "@/lib/order-status";
+import { orderAutoReleaseWindowMs } from "@/lib/release-rules";
 import { inngest } from "@/inngest/client";
 
 const logger = createLogger({ service: "web", module: "api.seller.orders.deliver" });
@@ -53,7 +54,7 @@ export async function POST(
     const paymentsRepo = createPaymentsRepository(db);
     const payment = await paymentsRepo.findPaymentByOrderId(order.id);
     if (payment && payment.state === "held") {
-      const releaseAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
+      const releaseAt = new Date(Date.now() + orderAutoReleaseWindowMs());
       const nextState = transitionPayment(payment.state, { type: "release_requested" });
       await paymentsRepo.updatePaymentState(payment.id, nextState, {
         releasableAt: releaseAt,
