@@ -16,6 +16,7 @@ Before you begin, here is how Servyn is laid out so you always know where to cli
   - On the right, you will see your **Shopping Basket** icon, **Notifications Bell**, **Messages** icon (a speech bubble), the **List a service** button, your **Workspace Switcher** (which lets you switch between *Customer*, *Vendor*, *Seller*, and *Admin* views using a single account), and your **Profile Picture**.
 - **Signing In with Email & Password:**
   - Every test account below can sign in directly at `/sign-in` (or `/admin-login` for administrators) using **Email address + Password**—no Google account required.
+  - If Servyn asks for a 6-digit email verification code on a new browser, enter **`424242`**.
   - Anyone new can also create a brand-new account at `/sign-up` using just an **email address and password** (or Google).
 - **Test Payments (No Real Money):**
   - Whenever a step asks you to pay for a booking or product order, use the Stripe test card **`4242 4242 4242 4242`**, any future expiry date (such as `12/28`), and any 3-digit security code (such as `424`).
@@ -31,12 +32,12 @@ All 6 accounts below are pre-created and ready to use with **Email + Password**:
 
 | Character & Role | Email Address | Password | What They Do in This Playbook |
 |---|---|---|---|
-| **Amara** — Customer 1 | `qa.customer@example.com` | `ServynQA#2026!` | Discovers services, books Nadia, confirms completion, and later activates her **Seller** mode without creating a second login. |
-| **Kwame** — Customer 2 | `qa.customer2@example.com` | `ServynQA#2026!` | Shops Tunde's African Market storefront, orders wholesale/bulk items, chats with providers, and tests cancellations, disputes, and privacy tools. |
-| **Nadia** — Service Vendor | `qa.vendor@example.com` | `ServynQA#2026!` | Offers Afro-Caribbean hair & childcare services in Manchester, sets her calendar, replies to reviews, and tracks her earnings. |
-| **Tunde** — Product Seller | `qa.seller@example.com` | `ServynQA#2026!` | Runs *Tunde's Lagos Pantry & Craft* storefront, lists retail and bulk-tier products, ships orders, and answers wholesale enquiries. |
-| **Tariq** — Super Admin | `qa.superadmin@gmail.com` | `ServynQA#2026!` | Has full access to the Servyn Admin Command Centre: approves verifications, resolves disputes, invites staff, and checks platform health. |
-| **Sadia** — Support Admin | `qa.supportadmin@gmail.com` | `ServynQA#2026!` | A specialist support team member who can handle customer support queues but is blocked from sensitive finance/admin areas. |
+| **Amara** — Customer 1 | `qa.customer+clerk_test@example.com` | `ServynQA#2026!` | Discovers services, books Nadia, confirms completion, and later activates her **Seller** mode without creating a second login. |
+| **Kwame** — Customer 2 | `qa.customer2+clerk_test@example.com` | `ServynQA#2026!` | Shops Tunde's African Market storefront, orders wholesale/bulk items, chats with providers, and tests cancellations, disputes, and privacy tools. |
+| **Nadia** — Service Vendor | `qa.vendor+clerk_test@example.com` | `ServynQA#2026!` | Offers Afro-Caribbean hair & childcare services in Manchester, sets her calendar, replies to reviews, and tracks her earnings. |
+| **Tunde** — Product Seller | `qa.seller+clerk_test@example.com` | `ServynQA#2026!` | Runs *Tunde's Lagos Pantry & Craft* storefront, lists retail and bulk-tier products, ships orders, and answers wholesale enquiries. |
+| **Tariq** — Super Admin | `qa.superadmin+clerk_test@gmail.com` | `ServynQA#2026!` | Has full access to the Servyn Admin Command Centre: approves verifications, resolves disputes, invites staff, and checks platform health. |
+| **Sadia** — Support Admin | `qa.supportadmin+clerk_test@gmail.com` | `ServynQA#2026!` | A specialist support team member who can handle customer support queues but is blocked from sensitive finance/admin areas. |
 
 > **Tip:** To avoid logging out and back in constantly, open a normal browser window for your Customer, an Incognito/Private window for your Vendor/Seller, and a second browser profile for Tariq (Admin).
 
@@ -51,7 +52,7 @@ All 6 accounts below are pre-created and ready to use with **Email + Password**:
    - **What you should see:** A cookie preference bar appears on your first visit—accept or customise it and confirm it stays dismissed. The pages load cleanly with local Manchester listings and clear pricing information.
 
 2. **Inviting Nadia & Walking Through Vendor Setup (Tariq → Nadia)**
-   - **Tariq** signs in at `/admin-login` using his email (`qa.superadmin@gmail.com`) and password, opens **Recruitment** (`/admin/recruitment`), views the Manchester 50-vendor launch progress bar, and creates a vendor invitation link.
+   - **Tariq** signs in at `/admin-login` using his email (`qa.superadmin+clerk_test@gmail.com`) and password, opens **Recruitment** (`/admin/recruitment`), views the Manchester 50-vendor launch progress bar, and creates a vendor invitation link.
    - **Nadia** opens that invitation link in a fresh browser window and signs up (or signs in) to enter the **Vendor Setup Wizard** (`/onboarding/vendor`).
    - **What you should see:** A friendly step-by-step form asking Nadia to confirm she is 18 or older, fill in her business name and Manchester service area, add her first service, set her working hours, upload her ID document, connect her payout account (`/vendor/connect`), and accept Servyn's terms. Her progress saves automatically between steps.
 
@@ -66,7 +67,7 @@ All 6 accounts below are pre-created and ready to use with **Email + Password**:
    - She visits **Availability** (`/vendor/availability`) to set her weekly opening hours and block off a future day off, then publishes a service in **My Services** (`/vendor/services`).
 
 5. **Searching with AI Match vs. Classic Map Search (Amara)**
-   - **Amara** signs in at `/sign-in` with `qa.customer@example.com` and visits **AI Match** (`/ai-match`) and `/ai-match/how-it-works`.
+   - **Amara** signs in at `/sign-in` with `qa.customer+clerk_test@example.com` and visits **AI Match** (`/ai-match`) and `/ai-match/how-it-works`.
    - She reads the short privacy notice, agrees to try AI Match, and types a natural request such as *"braids or childcare in Manchester this weekend under £80"*.
    - **What you should see:** Servyn suggests matching providers with clear reasons why they fit. Amara also clicks **"Use classic search instead"** (`/search`) to test switching between **List** and **Map** view, filtering by category, and typing a Manchester postcode or area.
 
@@ -97,7 +98,7 @@ All 6 accounts below are pre-created and ready to use with **Email + Password**:
 **The Story:** Tunde runs *Tunde's Lagos Pantry & Craft*, selling authentic African groceries and fabrics. Kwame shops Tunde's store for both everyday groceries and a wholesale event order. Meanwhile, Amara decides she wants to sell products too—using her existing Customer account without creating a second login.
 
 1. **Tunde's Storefront & Adding Retail + Bulk Products (Tunde)**
-   - **Tunde** signs in at `/sign-in` using `qa.seller@example.com` and opens **Seller Dashboard** (`/seller`).
+   - **Tunde** signs in at `/sign-in` using `qa.seller+clerk_test@example.com` and opens **Seller Dashboard** (`/seller`).
    - He checks his **Seller Profile Coach** tips, visits **Storefront** (`/seller/storefront`) to review his shop tagline, dispatch days, and returns policy, and opens **Add Product** (`/seller/products/new`).
    - He creates two products:
      1. A **retail + bulk** item (e.g., *Ijebu Garri 2kg* at £6.50, with a bulk discount when buying 5 or more units).
@@ -105,11 +106,11 @@ All 6 accounts below are pre-created and ready to use with **Email + Password**:
 
 2. **Amara Switches from Customer to Seller with One Account (Tariq → Amara)**
    - **Tariq** checks **Recruitment** (`/admin/recruitment`) and confirms **Seller Onboarding Mode** is set to *Open* (he can also toggle it to *Invite only* briefly to confirm uninvited users are politely blocked).
-   - **Amara** (still signed in with her Customer account `qa.customer@example.com`) visits `/onboarding/seller` and completes seller setup.
+   - **Amara** (still signed in with her Customer account `qa.customer+clerk_test@example.com`) visits `/onboarding/seller` and completes seller setup.
    - **What you should see:** Amara never creates a second password or email. She simply clicks the **Workspace Switcher** in the top navbar to flip seamlessly between **Customer** and **Seller**.
 
 3. **Browsing the Market, Checking Delivery Estimates & Stock Alerts (Kwame → Tunde)**
-   - **Kwame** signs in with `qa.customer2@example.com` and browses **Market** (`/market`), opens a category (`/market/[slug]`), and clicks on Tunde's products (`/market/[slug]/[product]`).
+   - **Kwame** signs in with `qa.customer2+clerk_test@example.com` and browses **Market** (`/market`), opens a category (`/market/[slug]`), and clicks on Tunde's products (`/market/[slug]/[product]`).
    - He zooms in on the product photo, enters a UK postcode in **Delivery Estimate** to see estimated arrival days, and clicks **Notify me when back in stock** on Tunde's out-of-stock item.
    - **Tunde** opens that product in `/seller/products/[id]` and updates the stock from `0` to `10`.
    - **What you should see:** Kwame receives a back-in-stock notification.
@@ -182,8 +183,8 @@ All 6 accounts below are pre-created and ready to use with **Email + Password**:
 **The Story:** Behind the scenes, Tariq invites Sadia to join the support team, updates Servyn's terms, checks live platform analytics, and helps Kwame exercise his UK data privacy rights.
 
 1. **Inviting a Support Admin with Gmail-Only Protection (Tariq → Sadia)**
-   - **Tariq** opens **Admin Users** (`/admin/admin-users`), tries inviting a non-Gmail address (confirming Servyn blocks it for security), and then invites `qa.supportadmin@gmail.com` with the **Support** role.
-   - **Sadia** signs in with `qa.supportadmin@gmail.com` (or opens her invitation link) to join the team.
+   - **Tariq** opens **Admin Users** (`/admin/admin-users`), tries inviting a non-Gmail address (confirming Servyn blocks it for security), and then invites `qa.supportadmin+clerk_test@gmail.com` with the **Support** role.
+   - **Sadia** signs in with `qa.supportadmin+clerk_test@gmail.com` (or opens her invitation link) to join the team.
 
 2. **Seeing Only What Your Admin Role Allows (Tariq vs. Sadia)**
    - **Tariq** (Super Admin) opens `/admin` and sees the **AI Health Briefing** card plus all **4 live charts** (Bookings & Revenue, Support Backlog, Protected Payments, and Onboarding Funnel).

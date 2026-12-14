@@ -510,38 +510,38 @@ const HTML = `<!doctype html>
     <div class="section-eyebrow">Before You Start</div>
     <h2 class="page-title serif">Test Accounts &amp; Quick Orientation</h2>
     <p class="subtitle">
-      Every account below is pre-created and ready for <strong>Email + Password</strong> sign-in at <span class="code-pill">/sign-in</span> (or <span class="code-pill">/admin-login</span> for Tariq and Sadia). Anyone new can also register at <span class="code-pill">/sign-up</span> with just an email address and password.
+      Every account below is pre-created and ready for <strong>Email + Password</strong> sign-in at <span class="code-pill">/sign-in</span> (or <span class="code-pill">/admin-login</span> for Tariq and Sadia). If Servyn asks for a 6-digit email verification code on a new browser, enter <span class="code-pill">424242</span>. Anyone new can also register at <span class="code-pill">/sign-up</span> with just an email address and password.
     </p>
 
     <div class="accounts-grid">
       <div class="card">
         <div class="acct-top"><span class="acct-name">1. Amara Okafor</span><span class="role-pill pill-cust">Customer 1</span></div>
-        <div class="acct-creds">qa.customer@example.com &nbsp;·&nbsp; ServynQA#2026!</div>
+        <div class="acct-creds">qa.customer+clerk_test@example.com &nbsp;·&nbsp; ServynQA#2026!</div>
         <div class="acct-desc">Books Nadia's childcare &amp; hair services in Story 1, and activates Seller mode on the same account in Story 2.</div>
       </div>
       <div class="card">
         <div class="acct-top"><span class="acct-name">2. Kwame Mensah</span><span class="role-pill pill-cust">Customer 2</span></div>
-        <div class="acct-creds">qa.customer2@example.com &nbsp;·&nbsp; ServynQA#2026!</div>
+        <div class="acct-creds">qa.customer2+clerk_test@example.com &nbsp;·&nbsp; ServynQA#2026!</div>
         <div class="acct-desc">Shops Tunde's African Market storefront in Story 2 and tests quotes, chat, disputes, and privacy tools in Stories 3–4.</div>
       </div>
       <div class="card">
         <div class="acct-top"><span class="acct-name">3. Nadia Boateng</span><span class="role-pill pill-vend">Service Vendor</span></div>
-        <div class="acct-creds">qa.vendor@example.com &nbsp;·&nbsp; ServynQA#2026!</div>
+        <div class="acct-creds">qa.vendor+clerk_test@example.com &nbsp;·&nbsp; ServynQA#2026!</div>
         <div class="acct-desc">Offers Manchester hair &amp; childcare services, manages her calendar, replies to reviews, and tracks earnings.</div>
       </div>
       <div class="card">
         <div class="acct-top"><span class="acct-name">4. Tunde Adeyemi</span><span class="role-pill pill-sell">Product Seller</span></div>
-        <div class="acct-creds">qa.seller@example.com &nbsp;·&nbsp; ServynQA#2026!</div>
+        <div class="acct-creds">qa.seller+clerk_test@example.com &nbsp;·&nbsp; ServynQA#2026!</div>
         <div class="acct-desc">Runs <em>Tunde's Lagos Pantry &amp; Craft</em>, lists retail &amp; bulk products, ships orders, and answers wholesale enquiries.</div>
       </div>
       <div class="card">
         <div class="acct-top"><span class="acct-name">5. Tariq Hassan</span><span class="role-pill pill-adm">Super Admin</span></div>
-        <div class="acct-creds">qa.superadmin@gmail.com &nbsp;·&nbsp; ServynQA#2026!</div>
+        <div class="acct-creds">qa.superadmin+clerk_test@gmail.com &nbsp;·&nbsp; ServynQA#2026!</div>
         <div class="acct-desc">Full admin access at <span class="code-pill">/admin-login</span>: approves verifications, resolves disputes, invites staff, and views analytics.</div>
       </div>
       <div class="card">
         <div class="acct-top"><span class="acct-name">6. Sadia Patel</span><span class="role-pill pill-adm">Support Admin</span></div>
-        <div class="acct-creds">qa.supportadmin@gmail.com &nbsp;·&nbsp; ServynQA#2026!</div>
+        <div class="acct-creds">qa.supportadmin+clerk_test@gmail.com &nbsp;·&nbsp; ServynQA#2026!</div>
         <div class="acct-desc">Support-only admin used in Story 4 to verify that specialist staff only see support queues and not finance/payments.</div>
       </div>
     </div>
@@ -693,7 +693,7 @@ const HTML = `<!doctype html>
         <div class="step-right"><span class="role-pill pill-sell">Tunde</span><span class="checkbox"></span></div>
       </div>
       <div class="step-body">
-        <p><strong>Tunde</strong> signs in with <span class="code-pill">qa.seller@example.com</span>, visits <span class="code-pill">/seller</span>, checks his storefront settings at <span class="code-pill">/seller/storefront</span>, and opens <span class="code-pill">/seller/products/new</span>.</p>
+        <p><strong>Tunde</strong> signs in with <span class="code-pill">qa.seller+clerk_test@example.com</span>, visits <span class="code-pill">/seller</span>, checks his storefront settings at <span class="code-pill">/seller/storefront</span>, and opens <span class="code-pill">/seller/products/new</span>.</p>
         <p>He adds two items: (1) a product with retail pricing plus a 5+ unit bulk discount, and (2) an out-of-stock item (<span class="code-pill">stock = 0</span>) to test back-in-stock alerts.</p>
       </div>
     </div>
@@ -715,7 +715,7 @@ const HTML = `<!doctype html>
         <div class="step-right"><span class="role-pill pill-cust">Kwame</span><span class="role-pill pill-sell">Tunde</span><span class="checkbox"></span></div>
       </div>
       <div class="step-body">
-        <p><strong>Kwame</strong> (<span class="code-pill">qa.customer2@example.com</span>) browses <span class="code-pill">/market</span>, opens Tunde's products, zooms in on photos, enters a UK postcode in <strong>Delivery Estimate</strong>, and clicks <strong>Notify me</strong> on the out-of-stock item. <strong>Tunde</strong> restocks it at <span class="code-pill">/seller/products/[id]</span> and Kwame receives an alert.</p>
+        <p><strong>Kwame</strong> (<span class="code-pill">qa.customer2+clerk_test@example.com</span>) browses <span class="code-pill">/market</span>, opens Tunde's products, zooms in on photos, enters a UK postcode in <strong>Delivery Estimate</strong>, and clicks <strong>Notify me</strong> on the out-of-stock item. <strong>Tunde</strong> restocks it at <span class="code-pill">/seller/products/[id]</span> and Kwame receives an alert.</p>
       </div>
     </div>
 
@@ -900,7 +900,7 @@ const HTML = `<!doctype html>
         <div class="step-right"><span class="role-pill pill-adm">Tariq → Sadia</span><span class="checkbox"></span></div>
       </div>
       <div class="step-body">
-        <p><strong>Tariq</strong> opens <span class="code-pill">/admin/admin-users</span>, tries inviting a non-Gmail email (verifying Servyn rejects it), and then invites <span class="code-pill">qa.supportadmin@gmail.com</span> with the <strong>Support</strong> role. <strong>Sadia</strong> signs in at <span class="code-pill">/admin-login</span>.</p>
+        <p><strong>Tariq</strong> opens <span class="code-pill">/admin/admin-users</span>, tries inviting a non-Gmail email (verifying Servyn rejects it), and then invites <span class="code-pill">qa.supportadmin+clerk_test@gmail.com</span> with the <strong>Support</strong> role. <strong>Sadia</strong> signs in at <span class="code-pill">/admin-login</span>.</p>
       </div>
     </div>
 

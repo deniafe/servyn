@@ -12,7 +12,7 @@ export interface CustomSignInFormProps {
   hideSignUpLink?: boolean;
 }
 
-type SecondFactorStrategy = "totp" | "phone_code" | "backup_code";
+type SecondFactorStrategy = "totp" | "phone_code" | "email_code" | "backup_code";
 
 function getClerkErrorMessage(err: unknown): string {
   if (typeof err === "object" && err !== null) {
@@ -39,6 +39,7 @@ function extractSecondFactors(
 ): SecondFactorStrategy[] {
   const list = factors ?? [];
   const available: SecondFactorStrategy[] = [];
+  if (list.some((f) => f.strategy === "email_code")) available.push("email_code");
   if (list.some((f) => f.strategy === "totp")) available.push("totp");
   if (list.some((f) => f.strategy === "phone_code")) available.push("phone_code");
   if (list.some((f) => f.strategy === "backup_code")) available.push("backup_code");
@@ -63,10 +64,13 @@ export function CustomSignInForm({ redirectUrl = "/dashboard", hideSignUpLink = 
   const hasSupportedSecondFactors =
     Array.isArray(signIn?.supportedSecondFactors) &&
     signIn.supportedSecondFactors.length > 0;
-  const isOAuthSecondFactor = Boolean(
-    isLoaded && signIn?.status === "needs_second_factor" && hasSupportedSecondFactors,
+  const isSecondFactorStatus =
+    signIn?.status === "needs_second_factor" ||
+    String(signIn?.status) === "needs_client_trust";
+  const isSecondFactorStep = Boolean(
+    isLoaded && isSecondFactorStatus && hasSupportedSecondFactors,
   );
-  const shouldRedirectSignedIn = Boolean(isAuthLoaded && isSignedIn && !isOAuthSecondFactor);
+  const shouldRedirectSignedIn = Boolean(isAuthLoaded && isSignedIn && !isSecondFactorStep);
 
   React.useEffect(() => {
     if (shouldRedirectSignedIn) {
@@ -74,7 +78,7 @@ export function CustomSignInForm({ redirectUrl = "/dashboard", hideSignUpLink = 
     }
   }, [shouldRedirectSignedIn, redirectUrl]);
 
-  const availableSecondFactors = isOAuthSecondFactor
+  const availableSecondFactors = isSecondFactorStep
     ? extractSecondFactors(signIn?.supportedSecondFactors)
     : DEFAULT_SECOND_FACTORS;
   const activeMfaStrategy: SecondFactorStrategy = availableSecondFactors.includes(mfaStrategy)
@@ -105,8 +109,16 @@ export function CustomSignInForm({ redirectUrl = "/dashboard", hideSignUpLink = 
         return;
       }
 
-      if (attempt.status === "needs_second_factor") {
-        // Rendered automatically by isOAuthSecondFactor branch
+      if (
+        attempt.status === "needs_second_factor" ||
+        String(attempt.status) === "needs_client_trust"
+      ) {
+        const factors = attempt.supportedSecondFactors ?? [];
+        const hasEmailCode = factors.some((f) => f.strategy === "email_code");
+        if (hasEmailCode) {
+          await signIn.prepareSecondFactor({ strategy: "email_code" });
+          setMfaStrategy("email_code");
+        }
         return;
       }
 
@@ -172,7 +184,7 @@ export function CustomSignInForm({ redirectUrl = "/dashboard", hideSignUpLink = 
     );
   }
 
-  if (isOAuthSecondFactor) {
+  if (isSecondFactorStep) {
     return (
       <form onSubmit={handleVerifySecondFactor} className="space-y-4">
         <div className="flex items-start gap-2.5 rounded-md border border-gold-200 bg-gold-50 p-3.5 text-xs text-ink-2">
@@ -180,9 +192,11 @@ export function CustomSignInForm({ redirectUrl = "/dashboard", hideSignUpLink = 
           <p>
             {activeMfaStrategy === "backup_code"
               ? "Enter one of your saved 2FA backup codes."
-              : activeMfaStrategy === "phone_code"
-                ? "Enter the 6-digit SMS code sent to your phone."
-                : "Enter the 6-digit code from your authenticator app."}
+              : activeMfaStrategy === "email_code"
+                ? "Enter the 6-digit verification code sent to your email address."
+                : activeMfaStrategy === "phone_code"
+                  ? "Enter the 6-digit SMS code sent to your phone."
+                  : "Enter the 6-digit code from your authenticator app."}
           </p>
         </div>
 
@@ -227,8 +241,8 @@ export function CustomSignInForm({ redirectUrl = "/dashboard", hideSignUpLink = 
                   lastAutoSubmittedCodeRef.current = null;
                   setMfaStrategy(s);
                   setMfaCode("");
-                  if (s === "phone_code" && signIn) {
-                    void signIn.prepareSecondFactor({ strategy: "phone_code" });
+                  if ((s === "phone_code" || s === "email_code") && signIn) {
+                    void signIn.prepareSecondFactor({ strategy: s });
                   }
                 }}
                 className={`cursor-pointer rounded-full border px-3 py-1 text-[11px] font-semibold ${
@@ -237,7 +251,13 @@ export function CustomSignInForm({ redirectUrl = "/dashboard", hideSignUpLink = 
                     : "border-line-2 text-ink-2"
                 }`}
               >
-                {s === "totp" ? "Authenticator" : s === "phone_code" ? "SMS" : "Backup code"}
+                {s === "email_code"
+                  ? "Email code"
+                  : s === "totp"
+                    ? "Authenticator"
+                    : s === "phone_code"
+                      ? "SMS"
+                      : "Backup code"}
               </button>
             ))}
           </div>
@@ -260,6 +280,21 @@ export function CustomSignInForm({ redirectUrl = "/dashboard", hideSignUpLink = 
           <span>{isSubmitting ? "Verifying..." : "Verify & sign in"}</span>
           <ArrowRight className="size-4" aria-hidden="true" />
         </button>
+
+        {activeMfaStrategy === "email_code" || activeMfaStrategy === "phone_code" ? (
+          <button
+            type="button"
+            onClick={() => {
+              if (!signIn || isSubmitting) return;
+              setError(null);
+              void signIn.prepareSecondFactor({ strategy: activeMfaStrategy });
+            }}
+            disabled={!isLoaded || isSubmitting}
+            className="inline-flex w-full cursor-pointer items-center justify-center rounded-full border border-line-2 bg-surface px-4 py-2.5 text-xs font-semibold text-leaf-700 transition-colors hover:bg-surface-2 disabled:opacity-60"
+          >
+            Resend code
+          </button>
+        ) : null}
 
         <button
           type="button"

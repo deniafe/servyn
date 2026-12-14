@@ -40,7 +40,7 @@ const QA_ACCOUNTS: QaAccountSpec[] = [
   {
     key: "customer1",
     label: "Customer 1 (Amara)",
-    email: "qa.customer@example.com",
+    email: "qa.customer+clerk_test@example.com",
     displayName: "Amara Okafor",
     isAdmin: false,
     adminRoles: [],
@@ -48,7 +48,7 @@ const QA_ACCOUNTS: QaAccountSpec[] = [
   {
     key: "customer2",
     label: "Customer 2 (Kwame)",
-    email: "qa.customer2@example.com",
+    email: "qa.customer2+clerk_test@example.com",
     displayName: "Kwame Mensah",
     isAdmin: false,
     adminRoles: [],
@@ -56,7 +56,7 @@ const QA_ACCOUNTS: QaAccountSpec[] = [
   {
     key: "vendor",
     label: "Service Vendor (Nadia)",
-    email: "qa.vendor@example.com",
+    email: "qa.vendor+clerk_test@example.com",
     displayName: "Nadia Boateng",
     isAdmin: false,
     adminRoles: [],
@@ -71,7 +71,7 @@ const QA_ACCOUNTS: QaAccountSpec[] = [
   {
     key: "seller",
     label: "Product Seller (Tunde)",
-    email: "qa.seller@example.com",
+    email: "qa.seller+clerk_test@example.com",
     displayName: "Tunde Adeyemi",
     isAdmin: false,
     adminRoles: [],
@@ -92,7 +92,7 @@ const QA_ACCOUNTS: QaAccountSpec[] = [
   {
     key: "super_admin",
     label: "Super Admin (Tariq)",
-    email: "qa.superadmin@gmail.com",
+    email: "qa.superadmin+clerk_test@gmail.com",
     displayName: "Tariq Hassan",
     isAdmin: true,
     adminRoles: ["super_admin"],
@@ -100,7 +100,7 @@ const QA_ACCOUNTS: QaAccountSpec[] = [
   {
     key: "support_admin",
     label: "Support Admin (Sadia)",
-    email: "qa.supportadmin@gmail.com",
+    email: "qa.supportadmin+clerk_test@gmail.com",
     displayName: "Sadia Patel",
     isAdmin: true,
     adminRoles: ["support"],
@@ -244,13 +244,14 @@ async function upsertDbAccount(spec: QaAccountSpec, clerkUserId: string) {
     const [existingVendor] = await db
       .select()
       .from(vendorProfiles)
-      .where(sql`${vendorProfiles.userId} = ${userId}`)
+      .where(sql`${vendorProfiles.userId} = ${userId} OR ${vendorProfiles.slug} = ${vp.slug}`)
       .limit(1);
 
     if (existingVendor) {
       await db
         .update(vendorProfiles)
         .set({
+          userId,
           businessName: vp.businessName,
           description: vp.description,
           isSeller: vp.isSeller,
