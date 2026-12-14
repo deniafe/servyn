@@ -22,6 +22,8 @@ const STATUS_PILL: Record<VendorService["listingStatus"], { label: string; class
   draft: { label: "Draft", className: "bg-butter text-butter-d" },
   paused: { label: "Paused", className: "bg-sky text-sky-d" },
   deleted: { label: "Deleted", className: "bg-blush text-blush-d" },
+  flagged: { label: "Flagged", className: "bg-blush text-blush-d" },
+  edit_requested: { label: "Edit requested", className: "bg-butter text-butter-d" },
 };
 
 interface ServiceCardProps {

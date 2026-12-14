@@ -42,7 +42,17 @@ type PaymentReleasedEvent = {
   data: { bookingId: string; paymentId: string };
 };
 
-type BookingEvent = SlotEvent | VendorCompletedEvent | BookingDisputedEvent | DisputeOpenedEvent | DisputeResolvedEvent | PaymentReleasedEvent;
+type BookingCompletedEvent = {
+  name: "booking/completed";
+  data: {
+    bookingId: string;
+    customerId: string;
+    vendorId: string;
+    serviceTitle: string;
+  };
+};
+
+type BookingEvent = SlotEvent | VendorCompletedEvent | BookingDisputedEvent | DisputeOpenedEvent | DisputeResolvedEvent | PaymentReleasedEvent | BookingCompletedEvent;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -73,6 +83,10 @@ export async function emitBookingEvent(
 export async function emitBookingEvent(
   name: "payments/released",
   data: PaymentReleasedEvent["data"],
+): Promise<void>;
+export async function emitBookingEvent(
+  name: "booking/completed",
+  data: BookingCompletedEvent["data"],
 ): Promise<void>;
 export async function emitBookingEvent(
   name: BookingEvent["name"],

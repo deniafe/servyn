@@ -10,10 +10,10 @@ import { enforceRateLimit, appErrorResponse } from "@/lib/api-guard";
 const logger = createLogger({ service: "web", module: "api.vendor.earnings" });
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
-  const gate = await requireRole("vendor", { requireMfa: true, returnTo: "/vendor/earnings" });
+  const gate = await requireRole("vendor", { returnTo: "/vendor/earnings" });
   if (!gate.allowed) {
     return NextResponse.json(
-      { ok: false, error: { code: "FORBIDDEN", message: "Vendor role with MFA required." } },
+      { ok: false, error: { code: "FORBIDDEN", message: "Vendor role required." } },
       { status: 403 },
     );
   }

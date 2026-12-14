@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { requireRole } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
+import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 import { getCategoryTree } from "@/lib/data/taxonomy";
 import { getDb } from "@servyn/db";
 import { createCatalogRepository, createCatalogService } from "@servyn/domain-catalog";
@@ -11,8 +12,8 @@ export const metadata: Metadata = {
 };
 
 async function TaxonomyContent() {
-  const gate = await requireRole("admin", { requireMfa: true, returnTo: "/admin/taxonomy" });
-  if (!gate.allowed) return null;
+  const gate = await requireAdminPermission("admin.taxonomy.manage");
+  if (!gate.allowed) return <AdminForbiddenCard />;
 
   const catalogService = createCatalogService(createCatalogRepository(getDb()));
   const [serviceTree, productTree, locations] = await Promise.all([

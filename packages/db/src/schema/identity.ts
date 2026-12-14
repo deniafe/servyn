@@ -22,7 +22,15 @@ export const users = pgTable(
     phone: text("phone"),
     status: text("status").notNull().default("active").$type<"active" | "suspended" | "deleted">(),
     isAdmin: boolean("is_admin").notNull().default(false),
+    adminRoles: text("admin_roles")
+      .array()
+      .notNull()
+      .default(sql`ARRAY[]::text[]`)
+      .$type<("super_admin" | "support" | "trust_ops" | "social_growth" | "finance")[]>(),
     consentPreferences: jsonb("consent_preferences"), // parsed with ConsentPreferencesSchema at repo
+    notificationPreferences: jsonb("notification_preferences").notNull().default({}), // parsed with NotificationPreferencesSchema at repo
+    // U31: tracks the last policy version the user explicitly accepted; null = never accepted a versioned policy
+    lastAcceptedPolicyVersionId: text("last_accepted_policy_version_id"), // FK to policy_versions.id (at app layer, ON DELETE SET NULL)
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -71,6 +79,8 @@ export const vendorProfiles = pgTable(
     serviceArea: geometry("service_area"),
     stripeAccountId: text("stripe_account_id"),
     isSeller: boolean("is_seller").notNull().default(false),
+    // U24 expand-only: seller storefront content — parsed with SellerStorefrontSchema at repo
+    sellerStorefront: jsonb("seller_storefront"),
     verificationStatus: text("verification_status")
       .notNull()
       .default("unverified")
@@ -90,6 +100,10 @@ export const vendorProfiles = pgTable(
     connectChargesEnabled: boolean("connect_charges_enabled").notNull().default(false),
     connectPayoutsEnabled: boolean("connect_payouts_enabled").notNull().default(false),
     connectDetailsSubmitted: boolean("connect_details_submitted").notNull().default(false),
+    // U21 expand-only: safeguarding policy acceptance timestamp (childcare enhanced tier)
+    safeguardingPolicyAcceptedAt: timestamp("safeguarding_policy_accepted_at", {
+      withTimezone: true,
+    }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -202,3 +216,70 @@ export const safeguardingReports = pgTable(
 
 export type SafeguardingReportRow = typeof safeguardingReports.$inferSelect;
 export type NewSafeguardingReportRow = typeof safeguardingReports.$inferInsert;
+
+// ── vendor_invitations ────────────────────────────────────────────────────────
+// U34: Invitation link tracking for the vendor recruitment pipeline (AD-48).
+export const vendorInvitations = pgTable(
+  "vendor_invitations",
+  {
+    id: text("id").primaryKey(), // ULID
+    token: text("token").notNull(),
+    note: text("note"),
+    adminId: text("admin_id").notNull(),
+    status: text("status")
+      .notNull()
+      .default("pending")
+      .$type<"pending" | "claimed" | "onboarded">(),
+    claimedVendorId: text("claimed_vendor_id").references(() => vendorProfiles.id),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("vendor_invitations_token_idx").on(t.token),
+    index("vendor_invitations_status_idx").on(t.status),
+    check(
+      "vendor_invitations_status_check",
+      sql`${t.status} IN ('pending', 'claimed', 'onboarded')`,
+    ),
+  ],
+);
+
+export type VendorInvitationRow = typeof vendorInvitations.$inferSelect;
+export type NewVendorInvitationRow = typeof vendorInvitations.$inferInsert;
+
+// ── admin_invitations ─────────────────────────────────────────────────────────
+// U35: Gmail-only admin invitation tracking (super_admin sends, invitee accepts via Google OAuth).
+export const adminInvitations = pgTable(
+  "admin_invitations",
+  {
+    id: text("id").primaryKey(), // ULID
+    token: text("token").notNull(),
+    email: text("email").notNull(),
+    adminRoles: text("admin_roles")
+      .array()
+      .notNull()
+      .$type<("super_admin" | "support" | "trust_ops" | "social_growth" | "finance")[]>(),
+    invitedBy: text("invited_by")
+      .notNull()
+      .references(() => users.id),
+    status: text("status")
+      .notNull()
+      .default("pending")
+      .$type<"pending" | "accepted" | "revoked">(),
+    acceptedByUserId: text("accepted_by_user_id").references(() => users.id),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("admin_invitations_token_idx").on(t.token),
+    index("admin_invitations_status_idx").on(t.status),
+    check(
+      "admin_invitations_status_check",
+      sql`${t.status} IN ('pending', 'accepted', 'revoked')`,
+    ),
+  ],
+);
+
+export type AdminInvitationRow = typeof adminInvitations.$inferSelect;
+export type NewAdminInvitationRow = typeof adminInvitations.$inferInsert;

@@ -134,6 +134,14 @@ export const ClerkWebhookEventSchema = z.discriminatedUnion("type", [
     type: z.literal("user.deleted"),
     data: ClerkDeletedPayloadSchema,
   }),
+  z.object({
+    type: z.literal("session.created"),
+    data: z.object({
+      id: z.string(),
+      user_id: z.string(),
+      created_at: z.number().optional(),
+    }),
+  }),
 ]);
 
 export type ClerkWebhookEvent = z.infer<typeof ClerkWebhookEventSchema>;

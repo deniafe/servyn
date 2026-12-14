@@ -1,11 +1,13 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import type { DbExecutor } from "@servyn/db";
 import {
   users,
   customerProfiles,
   vendorProfiles,
   vendorMembers,
+  vendorInvitations,
+  adminInvitations,
   verifications,
   safeguardingReports,
   type UserRow,
@@ -46,6 +48,13 @@ import {
   type DefaultLocation,
   type VerificationMetadata,
 } from "./schema";
+import {
+  AdminRoleSchema,
+  NotificationPreferencesSchema,
+  SellerStorefrontSchema,
+  type AdminRole,
+  type NotificationPreferences,
+} from "@servyn/shared";
 
 // ── Domain types ──────────────────────────────────────────────────────────────
 
@@ -56,7 +65,11 @@ export interface User {
   phone: string | null;
   status: "active" | "suspended" | "deleted";
   isAdmin: boolean;
+  adminRoles: AdminRole[];
   consentPreferences: ConsentPreferences | null;
+  notificationPreferences: NotificationPreferences;
+  // U31: tracks the last policy version the user explicitly accepted
+  lastAcceptedPolicyVersionId: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -87,6 +100,8 @@ export interface VendorProfile {
   verificationStatus: "unverified" | "pending" | "verified" | "rejected";
   ratingAvg: number; // stored * 100 (e.g. 450 = 4.50)
   ratingCount: number;
+  // U21: safeguarding policy acceptance timestamp (childcare enhanced tier)
+  safeguardingPolicyAcceptedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -122,11 +137,26 @@ export interface SafeguardingReport {
 
 // ── Row-to-domain mappers ─────────────────────────────────────────────────────
 
+function parseAdminRoles(raw: unknown): AdminRole[] {
+  if (!Array.isArray(raw)) return [];
+  const parsed: AdminRole[] = [];
+  for (const item of raw) {
+    const res = AdminRoleSchema.safeParse(item);
+    if (res.success && !parsed.includes(res.data)) {
+      parsed.push(res.data);
+    }
+  }
+  return parsed;
+}
+
 export function mapUser(row: UserRow): User {
   const consentPreferences =
     row.consentPreferences !== null && row.consentPreferences !== undefined
       ? ConsentPreferencesSchema.parse(row.consentPreferences)
       : null;
+  const notificationPreferences = NotificationPreferencesSchema.parse(
+    row.notificationPreferences ?? {},
+  );
 
   return {
     id: asUserId(row.id),
@@ -135,7 +165,10 @@ export function mapUser(row: UserRow): User {
     phone: row.phone ?? null,
     status: row.status,
     isAdmin: row.isAdmin,
+    adminRoles: parseAdminRoles(row.adminRoles),
     consentPreferences,
+    notificationPreferences,
+    lastAcceptedPolicyVersionId: row.lastAcceptedPolicyVersionId ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -175,6 +208,7 @@ export function mapVendorProfile(row: VendorProfileRow): VendorProfile {
     verificationStatus: row.verificationStatus,
     ratingAvg: row.ratingAvg,
     ratingCount: row.ratingCount,
+    safeguardingPolicyAcceptedAt: row.safeguardingPolicyAcceptedAt ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -251,7 +285,12 @@ export function createIdentityRepository(executor: DbExecutor) {
     },
 
     async findUserByEmail(email: string): Promise<User | null> {
-      const [row] = await executor.select().from(users).where(eq(users.email, email)).limit(1);
+      const normalized = email.trim().toLowerCase();
+      const [row] = await executor
+        .select()
+        .from(users)
+        .where(sql`LOWER(${users.email}) = ${normalized}`)
+        .limit(1);
       return row ? mapUser(row) : null;
     },
 
@@ -349,6 +388,30 @@ export function createIdentityRepository(executor: DbExecutor) {
         .returning();
       if (!row) throw new Error("Update user consent preferences returned no row");
       return mapUser(row);
+    },
+
+    async updateUserNotificationPreferences(
+      userId: UserId,
+      notificationPreferences: Record<string, unknown>,
+    ): Promise<User> {
+      const [row] = await executor
+        .update(users)
+        .set({ notificationPreferences, updatedAt: new Date() })
+        .where(eq(users.id, userId))
+        .returning();
+      if (!row) throw new Error("Update user notification preferences returned no row");
+      return mapUser(row);
+    },
+
+    // U31: record the most recent policy version the user has explicitly accepted
+    async updateLastAcceptedPolicyVersion(
+      userId: UserId,
+      policyVersionId: string,
+    ): Promise<void> {
+      await executor
+        .update(users)
+        .set({ lastAcceptedPolicyVersionId: policyVersionId, updatedAt: new Date() })
+        .where(eq(users.id, userId));
     },
 
     async ensureCustomerProfile(userId: UserId, displayName: string): Promise<CustomerProfile> {
@@ -496,6 +559,17 @@ export function createIdentityRepository(executor: DbExecutor) {
       return row ? mapCustomerProfile(row) : null;
     },
 
+    async findCustomerProfilesByUserIds(
+      userIds: ReadonlyArray<UserId>,
+    ): Promise<CustomerProfile[]> {
+      if (userIds.length === 0) return [];
+      const rows = await executor
+        .select()
+        .from(customerProfiles)
+        .where(inArray(customerProfiles.userId, [...userIds]));
+      return rows.map(mapCustomerProfile);
+    },
+
     // ── Vendor profiles ─────────────────────────────────────────────────────
 
     async insertVendorProfile(data: Omit<NewVendorProfileRow, "id">): Promise<VendorProfile> {
@@ -574,8 +648,93 @@ export function createIdentityRepository(executor: DbExecutor) {
       return rows.map(mapVerification);
     },
 
+    async findVerificationById(id: VerificationId): Promise<Verification | null> {
+      const [row] = await executor
+        .select()
+        .from(verifications)
+        .where(eq(verifications.id, id))
+        .limit(1);
+      return row ? mapVerification(row) : null;
+    },
+
+    async updateVerificationState(
+      id: VerificationId,
+      state: "unverified" | "pending" | "verified" | "rejected" | "expired",
+      objectKey?: string,
+    ): Promise<Verification> {
+      const updates: Partial<typeof verifications.$inferInsert> & { updatedAt: Date } = {
+        state,
+        updatedAt: new Date(),
+      };
+      if (objectKey !== undefined) {
+        updates.objectKey = objectKey;
+      }
+      const [row] = await executor
+        .update(verifications)
+        .set(updates)
+        .where(eq(verifications.id, id))
+        .returning();
+      if (!row) throw new Error("updateVerificationState returned no row");
+      return mapVerification(row);
+    },
+
+    async updateVendorVerificationStatus(
+      vendorId: VendorId,
+      status: "unverified" | "pending" | "verified" | "rejected",
+    ): Promise<VendorProfile> {
+      const [row] = await executor
+        .update(vendorProfiles)
+        .set({ verificationStatus: status, updatedAt: new Date() })
+        .where(eq(vendorProfiles.id, vendorId))
+        .returning();
+      if (!row) throw new Error("updateVendorVerificationStatus returned no row");
+      return mapVendorProfile(row);
+    },
+
+    async updateVerificationMetadata(
+      id: VerificationId,
+      data: { expiresOn: Date | null; metadata: VerificationMetadata | null },
+    ): Promise<Verification> {
+      const [row] = await executor
+        .update(verifications)
+        .set({ expiresOn: data.expiresOn, metadata: data.metadata, updatedAt: new Date() })
+        .where(eq(verifications.id, id))
+        .returning();
+      if (!row) throw new Error("updateVerificationMetadata returned no row");
+      return mapVerification(row);
+    },
+
     // ── Safeguarding reports (append-only) ──────────────────────────────────
 
+    async findAllVerificationsForAdmin(filter?: {
+      state?: "unverified" | "pending" | "verified" | "rejected" | "expired";
+    }): Promise<Array<Verification & { businessName: string; vendorSlug: string }>> {
+      const rows = await executor
+        .select({
+          id: verifications.id,
+          vendorId: verifications.vendorId,
+          kind: verifications.kind,
+          state: verifications.state,
+          objectKey: verifications.objectKey,
+          expiresOn: verifications.expiresOn,
+          metadata: verifications.metadata,
+          createdAt: verifications.createdAt,
+          updatedAt: verifications.updatedAt,
+          businessName: vendorProfiles.businessName,
+          vendorSlug: vendorProfiles.slug,
+        })
+        .from(verifications)
+        .innerJoin(vendorProfiles, eq(vendorProfiles.id, verifications.vendorId))
+        .where(filter?.state ? eq(verifications.state, filter.state) : undefined)
+        .orderBy(verifications.createdAt)
+        .limit(200);
+
+      return rows.map((r) => ({
+        ...mapVerification(r),
+        businessName: r.businessName,
+        vendorSlug: r.vendorSlug,
+      }));
+    },
     async insertSafeguardingReport(
       data: Omit<NewSafeguardingReportRow, "id">,
     ): Promise<SafeguardingReport> {
@@ -594,6 +753,239 @@ export function createIdentityRepository(executor: DbExecutor) {
         .from(safeguardingReports)
         .where(eq(safeguardingReports.bookingId, bookingId));
       return rows.map(mapSafeguardingReport);
+    },
+
+    // ── U21: Enhanced tier ──────────────────────────────────────────────────
+
+    async updateSafeguardingPolicyAccepted(
+      vendorId: VendorId,
+      acceptedAt: Date,
+    ): Promise<VendorProfile> {
+      const [row] = await executor
+        .update(vendorProfiles)
+        .set({ safeguardingPolicyAcceptedAt: acceptedAt, updatedAt: new Date() })
+        .where(eq(vendorProfiles.id, vendorId))
+        .returning();
+      if (!row) throw new Error("updateSafeguardingPolicyAccepted returned no row");
+      return mapVendorProfile(row);
+    },
+
+    async findAllSafeguardingReports(filter?: {
+      state?: "open" | "under_review" | "resolved" | "closed";
+    }): Promise<SafeguardingReport[]> {
+      const rows = await executor
+        .select()
+        .from(safeguardingReports)
+        .where(filter?.state ? eq(safeguardingReports.state, filter.state) : undefined)
+        .orderBy(safeguardingReports.createdAt)
+        .limit(200);
+      return rows.map(mapSafeguardingReport);
+    },
+
+    async updateSafeguardingReportState(
+      id: SafeguardingReportId,
+      state: "under_review" | "resolved" | "closed",
+    ): Promise<SafeguardingReport> {
+      // Append-only: only the state column may be updated, never the description.
+      const [row] = await executor
+        .update(safeguardingReports)
+        .set({ state })
+        .where(eq(safeguardingReports.id, id))
+        .returning();
+      if (!row) throw new Error("updateSafeguardingReportState returned no row");
+      return mapSafeguardingReport(row);
+    },
+
+    // ── U34: Vendor invitations ──────────────────────────────────────────────
+
+    async findVendorInvitationByToken(token: string): Promise<{
+      id: string;
+      token: string;
+      status: "pending" | "claimed" | "onboarded";
+      expiresAt: Date;
+      claimedVendorId: string | null;
+    } | null> {
+      const [row] = await executor
+        .select({
+          id: vendorInvitations.id,
+          token: vendorInvitations.token,
+          status: vendorInvitations.status,
+          expiresAt: vendorInvitations.expiresAt,
+          claimedVendorId: vendorInvitations.claimedVendorId,
+        })
+        .from(vendorInvitations)
+        .where(eq(vendorInvitations.token, token))
+        .limit(1);
+      if (!row) return null;
+      return {
+        id: row.id,
+        token: row.token,
+        status: row.status,
+        expiresAt: row.expiresAt,
+        claimedVendorId: row.claimedVendorId ?? null,
+      };
+    },
+
+    async claimVendorInvitation(
+      invitationId: string,
+      vendorProfileId: string,
+    ): Promise<boolean> {
+      const rows = await executor
+        .update(vendorInvitations)
+        .set({
+          status: "claimed",
+          claimedVendorId: vendorProfileId,
+        })
+        .where(
+          and(
+            eq(vendorInvitations.id, invitationId),
+            eq(vendorInvitations.status, "pending"),
+            gt(vendorInvitations.expiresAt, new Date()),
+          ),
+        )
+        .returning({ id: vendorInvitations.id });
+      return rows.length > 0;
+    },
+
+    async createSellerApprovalRequest(userId: string, businessName: string): Promise<void> {
+      const id = newUlid();
+      await executor.insert(vendorInvitations).values({
+        id,
+        token: `approval:${id}`,
+        note: `Seller approval request: ${businessName}`,
+        adminId: userId,
+        status: "pending",
+        claimedVendorId: null,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        createdAt: new Date(),
+      });
+    },
+
+    // ── U35: Admin RBAC & Gmail-only admin invitations ───────────────────────
+
+    async grantSuperAdminByEmail(email: string): Promise<User | null> {
+      const existing = await this.findUserByEmail(email);
+      if (!existing || existing.status !== "active") return null;
+      if (existing.adminRoles.includes("super_admin") && existing.isAdmin) {
+        return existing;
+      }
+      const nextRoles: AdminRole[] = existing.adminRoles.includes("super_admin")
+        ? existing.adminRoles
+        : ["super_admin", ...existing.adminRoles];
+      const [updated] = await executor
+        .update(users)
+        .set({
+          isAdmin: true,
+          adminRoles: nextRoles,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, existing.id))
+        .returning();
+      return updated ? mapUser(updated) : null;
+    },
+
+    async findAdminInvitationByToken(token: string): Promise<{
+      id: string;
+      token: string;
+      email: string;
+      adminRoles: AdminRole[];
+      invitedBy: string;
+      status: "pending" | "accepted" | "revoked";
+      expiresAt: Date;
+    } | null> {
+      const [row] = await executor
+        .select({
+          id: adminInvitations.id,
+          token: adminInvitations.token,
+          email: adminInvitations.email,
+          adminRoles: adminInvitations.adminRoles,
+          invitedBy: adminInvitations.invitedBy,
+          status: adminInvitations.status,
+          expiresAt: adminInvitations.expiresAt,
+        })
+        .from(adminInvitations)
+        .where(eq(adminInvitations.token, token))
+        .limit(1);
+      if (!row) return null;
+      return {
+        id: row.id,
+        token: row.token,
+        email: row.email,
+        adminRoles: parseAdminRoles(row.adminRoles),
+        invitedBy: row.invitedBy,
+        status: row.status,
+        expiresAt: row.expiresAt,
+      };
+    },
+
+    async acceptAdminInvitation(input: {
+      invitationId: string;
+      userId: UserId;
+      adminRoles: AdminRole[];
+    }): Promise<AdminRole[] | null> {
+      return executor.transaction(async (tx) => {
+        const claimed = await tx
+          .update(adminInvitations)
+          .set({
+            status: "accepted",
+            acceptedByUserId: input.userId,
+            acceptedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(adminInvitations.id, input.invitationId),
+              eq(adminInvitations.status, "pending"),
+              gt(adminInvitations.expiresAt, new Date()),
+            ),
+          )
+          .returning({ id: adminInvitations.id });
+
+        if (claimed.length === 0) return null;
+
+        const [userRow] = await tx
+          .select({ adminRoles: users.adminRoles })
+          .from(users)
+          .where(eq(users.id, input.userId))
+          .limit(1);
+
+        const existingRoles = parseAdminRoles(userRow?.adminRoles);
+        const merged = Array.from(new Set<AdminRole>([...existingRoles, ...input.adminRoles]));
+
+        await tx
+          .update(users)
+          .set({
+            isAdmin: merged.length > 0,
+            adminRoles: merged,
+            updatedAt: new Date(),
+          })
+          .where(eq(users.id, input.userId));
+
+        return merged;
+      });
+    },
+
+    async hasVendorProfileMedia(
+      vendorId: VendorId,
+      role: "vendor" | "seller",
+    ): Promise<boolean> {
+      const [row] = await executor
+        .select({
+          galleryImages: vendorProfiles.galleryImages,
+          sellerStorefront: vendorProfiles.sellerStorefront,
+        })
+        .from(vendorProfiles)
+        .where(eq(vendorProfiles.id, vendorId))
+        .limit(1);
+
+      if (!row) return false;
+      const hasGallery = Array.isArray(row.galleryImages) && row.galleryImages.length > 0;
+      if (role !== "seller") {
+        return hasGallery;
+      }
+
+      const storefront = SellerStorefrontSchema.safeParse(row.sellerStorefront);
+      const hasBanner = storefront.success && storefront.data.bannerImages.length > 0;
+      return hasBanner || hasGallery;
     },
   };
 }

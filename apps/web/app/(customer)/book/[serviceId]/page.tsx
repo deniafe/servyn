@@ -3,10 +3,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@servyn/db";
-import { createVendorRepository } from "@servyn/domain-catalog";
+import { createVendorRepository, createCatalogRepository } from "@servyn/domain-catalog";
 import { requireAuth } from "@/lib/auth";
 import { getFeeConfig } from "@/lib/fee-config";
 import { isTestPaymentsEnabled, rebookDraft } from "@/lib/booking-service";
+import { isKillSwitchOpen } from "@servyn/observability";
 import { BookingWizard } from "@/components/booking/BookingWizard";
 
 export const metadata: Metadata = {
@@ -83,6 +84,19 @@ async function BookServiceContent({
   }
 
   const feeConfig = getFeeConfig();
+  const childcareEnhancedEnabled = isKillSwitchOpen("childcare.enhanced");
+
+  // Resolve the service category trust tier
+  let isEnhancedTier = false;
+  if (childcareEnhancedEnabled && service.categoryId) {
+    try {
+      const catalogRepo = createCatalogRepository(db);
+      const category = await catalogRepo.findCategoryById(service.categoryId);
+      isEnhancedTier = category?.trustTier === "enhanced";
+    } catch {
+      // Non-critical — degrade gracefully to standard tier
+    }
+  }
 
   return (
     <div>
@@ -113,6 +127,7 @@ async function BookServiceContent({
         testPaymentsEnabled={isTestPaymentsEnabled()}
         rebookAddOns={rebookAddOns}
         rebookNotes={rebookNotes}
+        isEnhancedTier={isEnhancedTier}
       />
     </div>
   );

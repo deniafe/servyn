@@ -1,8 +1,11 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { money } from "@servyn/core";
 import { getDb } from "@servyn/db";
 import { searchServices } from "@servyn/domain-catalog";
+import { computeFee } from "@servyn/domain-payments";
 import { ServiceSearchParamsSchema } from "@servyn/shared";
 import { createApiLogger, enforceRateLimit } from "@/lib/api-guard";
+import { getFeeConfig } from "@/lib/fee-config";
 import { resolvePostcode } from "@/lib/geo/postcodes";
 import { getClientIp } from "@servyn/observability";
 
@@ -41,9 +44,14 @@ export async function GET(req: NextRequest) {
 
   try {
     const db = getDb();
+    const feeConfig = getFeeConfig();
     const { results, total } = await searchServices(db, params, geoPoint);
+    const allInResults = results.map((r) => ({
+      ...r,
+      priceMinor: computeFee(money(r.priceMinor), feeConfig).customerTotal.amountMinor,
+    }));
     return NextResponse.json(
-      { results, total, page: params.page, limit: params.limit },
+      { results: allInResults, total, page: params.page, limit: params.limit },
       {
         headers: {
           // Allow CDN / browser to cache identical search results for a short window

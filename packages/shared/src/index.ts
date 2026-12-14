@@ -99,7 +99,7 @@ export const BOOKING_MODELS = ["request", "instant", "quote"] as const;
 export const BookingModelDtoSchema = z.enum(BOOKING_MODELS);
 export type BookingModelDto = (typeof BOOKING_MODELS)[number];
 
-export const LISTING_STATUSES = ["draft", "active", "paused", "deleted"] as const;
+export const LISTING_STATUSES = ["draft", "active", "paused", "deleted", "flagged", "edit_requested"] as const;
 export const ListingStatusDtoSchema = z.enum(LISTING_STATUSES);
 export type ListingStatusDto = (typeof LISTING_STATUSES)[number];
 
@@ -190,3 +190,28 @@ export * from "./payments";
 
 // --- Dispute DTOs (U16) ----------------------------------------------------------------
 export * from "./dispute";
+
+// --- Review DTOs (U17) ----------------------------------------------------------------
+export * from "./review";
+// --- Favourite DTOs (U18) -------------------------------------------------------------
+export * from "./favourite";
+// --- Notification DTOs (U19) ----------------------------------------------------------
+export * from "./notification";
+// --- Verification DTOs (U20) ----------------------------------------------------------
+export * from "./verification";
+// --- Childcare & Safeguarding DTOs (U21) ----------------------------------------------
+export * from "./childcare";
+// --- Vendor Bookings DTOs (U22) -------------------------------------------------------
+export * from "./vendor-bookings";
+// --- Product DTOs (U23) ---------------------------------------------------------------
+export * from "./product";
+// --- Seller storefront DTOs (U24) -----------------------------------------------------
+export * from "./storefront";
+// --- Order, cart & bulk enquiry DTOs (U25) --------------------------------------------
+export * from "./order";
+
+// --- Reporting & Blocking DTOs (U32) --------------------------------------------------
+export * from "./reporting";
+
+// --- Admin RBAC (U35) -----------------------------------------------------------------
+export * from "./admin-rbac";

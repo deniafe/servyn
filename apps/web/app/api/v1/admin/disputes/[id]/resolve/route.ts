@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@servyn/db";
 import { asDisputeId, asUserId, AppError, type PaymentId } from "@servyn/core";
 import { createDisputesService, createDisputesRepository } from "@servyn/domain-disputes";
-import { requireRole } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 import { appErrorResponse, enforceRateLimit } from "@/lib/api-guard";
 import { AdminResolveSchema } from "@servyn/shared";
 import { emitBookingEvent } from "@/lib/booking-events";
@@ -28,7 +28,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
   try {
-    const gate = await requireRole("admin", { requireMfa: true });
+    const gate = await requireAdminPermission("admin.disputes.resolve");
     if (!gate.allowed)
       return NextResponse.json(
         { ok: false, error: { code: "FORBIDDEN", message: "Admin access required." } },
@@ -235,8 +235,14 @@ export async function POST(
           });
         }
       }
-    } catch {
-      // best-effort
+    } catch (err) {
+      // U16 review fix: log email failures at warn (code standard §4)
+      const { createLogger } = await import("@servyn/observability");
+      const logger = createLogger({ service: "web", module: "api.admin.disputes.resolve" });
+      logger.warn("dispute resolution email notification failed", {
+        disputeId: id,
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
 
     return NextResponse.json({

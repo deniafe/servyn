@@ -32,6 +32,7 @@ function makeBooking(status: BookingStatus): Booking {
       notes: "Back entrance",
       selectedAddOns: [{ id: "addon-1", quantity: 2 }],
     },
+    childcareDetails: null,
     createdAt: now,
     updatedAt: now,
   };

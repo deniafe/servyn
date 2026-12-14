@@ -11,6 +11,8 @@ import { RebookQuickConfirmSheet } from "./RebookQuickConfirmSheet";
 import { ReportProblemDialog } from "./ReportProblemDialog";
 import { ReportOrBlockDialog } from "./ReportOrBlockDialog";
 import { AddToCalendarPopover } from "./AddToCalendarPopover";
+import { ChildcareBookingBadge } from "./ChildcareBookingBadge";
+import Link from "next/link";
 
 export interface BookingDetailClientProps {
   bookingId: string;
@@ -23,6 +25,8 @@ export interface BookingDetailClientProps {
   testPaymentsEnabled: boolean;
   outstandingProposal: string | null;
   proposalFromCounterparty: boolean;
+  /** True when booking.childcareDetails is non-null (enhanced-tier childcare booking) */
+  isChildcareBooking?: boolean;
 }
 
 const CANCELLABLE = new Set(["requested", "accepted", "confirmed", "in_progress"]);
@@ -38,7 +42,6 @@ export function BookingDetailClient(props: BookingDetailClientProps) {
   const [problemOpen, setProblemOpen] = React.useState(false);
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-
   async function handlePayTest() {
     setPending(true);
     setError(null);
@@ -69,6 +72,17 @@ export function BookingDetailClient(props: BookingDetailClientProps) {
 
   return (
     <div className="space-y-4">
+      {props.isChildcareBooking && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <ChildcareBookingBadge />
+          <Link
+            href={`/report/safeguarding?bookingId=${encodeURIComponent(props.bookingId)}`}
+            className="text-[12.5px] font-medium text-mut hover:text-blush-d"
+          >
+            Report a safeguarding concern
+          </Link>
+        </div>
+      )}
       {props.outstandingProposal && (
         <div className="rounded-lg border border-gold-300 bg-gold-50 p-4 text-[13.5px] text-ink-2">
           <p className="font-semibold text-ink">

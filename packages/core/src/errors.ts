@@ -2,6 +2,7 @@ export type AppErrorCode =
   | "VALIDATION_ERROR"
   | "UNAUTHORIZED"
   | "FORBIDDEN"
+  | "USER_BLOCKED"
   | "NOT_FOUND"
   | "CONFLICT"
   | "INVALID_STATE_TRANSITION"

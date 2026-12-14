@@ -13,7 +13,7 @@ export async function PATCH(
   req: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
-  const gate = await requireRole("vendor", { requireMfa: false });
+  const gate = await requireRole("vendor", {});
   if (!gate.allowed) {
     return NextResponse.json({ ok: false, error: { code: "FORBIDDEN" } }, { status: 403 });
   }

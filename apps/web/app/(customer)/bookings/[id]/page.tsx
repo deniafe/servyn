@@ -2,10 +2,14 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Star } from "lucide-react";
 import { requireAuth } from "@/lib/auth";
 import { loadBookingDetail } from "@/lib/booking-data";
 import { isTestPaymentsEnabled } from "@/lib/booking-service";
 import { getFeeConfig } from "@/lib/fee-config";
+import { getDb } from "@servyn/db";
+import { createReviewsRepository } from "@servyn/domain-reviews";
+import { asBookingId } from "@servyn/core";
 import { StatusTimeline } from "@/components/booking/StatusTimeline";
 import { BookingDetailClient } from "@/components/booking/BookingDetailClient";
 import { AutoReleaseCountdownBanner } from "@/components/booking/AutoReleaseCountdownBanner";
@@ -51,6 +55,20 @@ async function BookingDetailContent({ params }: { params: Promise<{ id: string }
   const address = booking.eventDetails?.address;
   const addOns = booking.eventDetails?.selectedAddOns ?? [];
   const addOnNames = new Map((service.addOns ?? []).map((a) => [a.id, a.name]));
+
+  // U17: check if a review exists for this booking (server-side, no extra round trip)
+  const isBookingCustomer = (booking.customerId as string) === (session.identity.user.id as string);
+  let existingReview: { rating: number; body: string | null } | null = null;
+  if (isBookingCustomer && booking.status === "completed") {
+    try {
+      const db = getDb();
+      const reviewsRepo = createReviewsRepository(db);
+      const review = await reviewsRepo.findReviewByBookingId(asBookingId(booking.id as string));
+      if (review) existingReview = { rating: review.rating, body: review.body };
+    } catch {
+      // Degrade gracefully — CTA simply won't show
+    }
+  }
 
   return (
     <div className="mx-auto max-w-[820px] space-y-6">
@@ -140,6 +158,7 @@ async function BookingDetailContent({ params }: { params: Promise<{ id: string }
             detail.outstandingRescheduleActorId !== null &&
             detail.outstandingRescheduleActorId !== (session.identity.user.id as string)
           }
+          isChildcareBooking={booking.childcareDetails != null}
         />
       </div>
 
@@ -220,6 +239,40 @@ async function BookingDetailContent({ params }: { params: Promise<{ id: string }
           customerId={booking.customerId as string}
         />
       </div>
+
+      {/* U17: review CTA for completed bookings (customer view only) */}
+      {isBookingCustomer && booking.status === "completed" && (
+        existingReview ? (
+          <div className="rounded-lg border border-leaf-200 bg-leaf-50 px-5 py-4 shadow-soft">
+            <p className="text-[13px] font-semibold text-ink">You reviewed this booking</p>
+            <div className="mt-1.5 flex items-center gap-0.5">
+              {[1, 2, 3, 4, 5].map((s) => (
+                <Star
+                  key={s}
+                  className={`size-3.5 ${s <= existingReview.rating ? "fill-gold-500 text-gold-500" : "fill-none text-line"}`}
+                  aria-hidden
+                />
+              ))}
+            </div>
+            {existingReview.body && (
+              <p className="mt-1.5 text-[13px] text-ink-2 line-clamp-2">{existingReview.body}</p>
+            )}
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-4 rounded-lg border border-line bg-surface px-5 py-4 shadow-soft">
+            <div>
+              <p className="text-[13.5px] font-semibold text-ink">How was {vendorName}?</p>
+              <p className="text-[12.5px] text-mut">Share your experience to help the community.</p>
+            </div>
+            <Link
+              href={`/bookings/${encodeURIComponent(booking.id as string)}/review`}
+              className="shrink-0 rounded-full bg-linear-to-b from-grad-gold-1 to-grad-gold-2 px-4 py-2 text-[13px] font-semibold text-gold-ink shadow-gold active:scale-[0.97]"
+            >
+              Leave a review
+            </Link>
+          </div>
+        )
+      )}
     </div>
   );
 }

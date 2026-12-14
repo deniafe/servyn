@@ -8,12 +8,17 @@ import { Menu, Plus, X } from "lucide-react";
 import type { RoleContext } from "@servyn/shared";
 import { RoleSwitcher } from "@/components/auth/RoleSwitcher";
 import { BrandLogo } from "@/components/brand/BrandLogo";
+import { ImpersonationBanner } from "@/components/auth/ImpersonationBanner";
 import { servynClerkAppearance } from "@/lib/clerk-appearance";
 import { cn } from "@/lib/utils";
 
 export interface AuthenticatedShellHeaderProps {
   roles: RoleContext[];
   activeRole: RoleContext;
+  impersonatedBy?: {
+    targetEmail: string;
+    expiresAt: number;
+  };
 }
 
 const SHELL_LINKS = [
@@ -24,12 +29,22 @@ const SHELL_LINKS = [
   { href: "/account", label: "Account" },
 ] as const;
 
-export function AuthenticatedShellHeader({ roles, activeRole }: AuthenticatedShellHeaderProps) {
+export function AuthenticatedShellHeader({
+  roles,
+  activeRole,
+  impersonatedBy,
+}: AuthenticatedShellHeaderProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
   return (
     <header className="sticky top-0 z-[100] bg-leaf-900 text-cream shadow-soft">
+      {impersonatedBy && (
+        <ImpersonationBanner
+          targetEmail={impersonatedBy.targetEmail}
+          expiresAt={impersonatedBy.expiresAt}
+        />
+      )}
       <div aria-hidden="true" className="h-1.5 w-full" style={{ background: "var(--sv-kente)" }} />
       <div className="mx-auto flex h-[calc(var(--sv-hdr-h)-6px)] max-w-[1240px] items-center justify-between gap-4 px-4 sm:px-6 md:grid md:grid-cols-[1fr_auto_1fr]">
         <Link
@@ -65,6 +80,18 @@ export function AuthenticatedShellHeader({ roles, activeRole }: AuthenticatedShe
         </nav>
 
         <div className="flex items-center gap-2 justify-self-end">
+          <Link
+            href="/list"
+            aria-current={pathname.startsWith("/list") ? "page" : undefined}
+            className={cn(
+              "hidden h-9 shrink-0 items-center whitespace-nowrap rounded-full border px-3.5 text-[13px] font-semibold transition-colors lg:inline-flex",
+              pathname.startsWith("/list")
+                ? "border-gold-400/60 bg-gold-15 text-gold-300"
+                : "border-cream-line bg-cream/10 text-cream hover:border-gold-400/50 hover:bg-cream/15",
+            )}
+          >
+            List a service
+          </Link>
           <RoleSwitcher roles={roles} activeRole={activeRole} />
           <UserButton appearance={servynClerkAppearance} />
           <button

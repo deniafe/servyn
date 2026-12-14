@@ -3,7 +3,7 @@ import { MessagesWorkspace } from "@/components/demo/MessagesWorkspace";
 import { requireRole } from "@/lib/auth";
 
 async function MessagesContent() {
-  const gate = await requireRole("customer", { requireMfa: false, returnTo: "/messages" });
+  const gate = await requireRole("customer", { returnTo: "/messages" });
   if (!gate.allowed) return null;
 
   const displayName = gate.session.identity.customerProfile?.displayName ?? "Customer";

@@ -25,7 +25,7 @@ const STEPS: ReadonlyArray<PaymentStep> = [
     step: 1,
     icon: CreditCard,
     title: "Book & pay",
-    body: "Payment is processed and held in Stripe (not escrow) until the service is completed and confirmed.",
+    body: "Payment is processed and held in Stripe until the service is completed and confirmed.",
   },
   {
     step: 2,
@@ -145,8 +145,8 @@ export function ProtectedPaymentSection() {
             aria-hidden="true"
           />
           <span>
-            Protected payment, not escrow. Timing and handling of funds follow
-            Stripe&apos;s permitted configuration, connected-account terms and
+            Protected payment — processed and held by Stripe, never in Servyn&apos;s bank account.
+            Timing and handling of funds follow Stripe&apos;s permitted configuration, connected-account terms and
             applicable law. Card details go into Stripe&apos;s secure fields —
             Servyn never sees them.
           </span>

@@ -5,6 +5,7 @@ import {
   createPaymentsRepository,
   transitionPayment,
   type Payment,
+  type PaymentState,
   type Transfer,
   type Refund,
   type RefundReason,
@@ -182,7 +183,18 @@ export function createPaymentService(stripe: Stripe, db: DbExecutor) {
 
       // Validate FSM transition before calling Stripe so illegal states fail fast
       // without mutating DB if Stripe throws.
-      const pendingState = transitionPayment(payment.state, { type: "refund_initiated" });
+      // `held` refunds go held → refund_pending via `refund_initiated`.
+      // `refund_pending` is the dispute-resolution entry state (U16:
+      // `dispute_resolved_refund` already moved the payment) — retrying here
+      // is safe: the Stripe idempotency key dedupes the actual refund.
+      let pendingState: PaymentState;
+      if (payment.state === "held") {
+        pendingState = transitionPayment(payment.state, { type: "refund_initiated" });
+      } else if (payment.state === "refund_pending") {
+        pendingState = payment.state;
+      } else {
+        throw new Error(`Payment ${paymentId} not refundable (state: ${payment.state})`);
+      }
 
       const stripeRefund = await stripe.refunds.create(
         {

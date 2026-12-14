@@ -1,4 +1,3 @@
-export const CONSENT_STORAGE_KEY = "servyn_cookie_consent_v1";
 export const CONSENT_COOKIE_NAME = "sv_consent";
 export const CONSENT_CHANGE_EVENT = "servyn-cookie-consent-change";
 export const OPEN_CONSENT_EVENT = "servyn-open-cookie-preferences";
@@ -19,6 +18,19 @@ export function parseConsent(raw: string | null): ConsentPreferences | null {
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) return null;
     const obj = parsed as Record<string, unknown>;
+
+    // Compact sv_consent cookie format: { a: 0|1, mp?: 0|1, m?: 0|1, v: 1 }
+    if (typeof obj["a"] === "number" && (obj["v"] === 1 || obj["v"] === undefined)) {
+      return {
+        essential: true,
+        analytics: obj["a"] === 1,
+        maps: obj["mp"] === 1,
+        marketing: obj["m"] === 1,
+        updatedAt: new Date().toISOString(),
+        version: 1,
+      };
+    }
+
     if (obj["essential"] !== true) return null;
     if (typeof obj["analytics"] !== "boolean") return null;
 
@@ -39,7 +51,12 @@ export function parseConsent(raw: string | null): ConsentPreferences | null {
 export function readStoredConsentRaw(): string | null {
   if (typeof window === "undefined") return "ssr-hidden";
   try {
-    return window.localStorage.getItem(CONSENT_STORAGE_KEY);
+    const prefix = `${CONSENT_COOKIE_NAME}=`;
+    const match = document.cookie
+      .split("; ")
+      .find((row) => row.startsWith(prefix));
+    if (!match) return null;
+    return decodeURIComponent(match.slice(prefix.length));
   } catch {
     return null;
   }
@@ -68,7 +85,6 @@ export function writeStoredConsent(input: {
 
   if (typeof window !== "undefined") {
     try {
-      window.localStorage.setItem(CONSENT_STORAGE_KEY, JSON.stringify(prefs));
       const cookieVal = encodeURIComponent(
         JSON.stringify({
           a: prefs.analytics ? 1 : 0,
@@ -81,7 +97,7 @@ export function writeStoredConsent(input: {
       document.cookie = `${CONSENT_COOKIE_NAME}=${cookieVal}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
       window.dispatchEvent(new Event(CONSENT_CHANGE_EVENT));
     } catch {
-      // Ignore storage write failures when cookies/storage are restricted.
+      // Ignore storage write failures when cookies are restricted.
     }
   }
 
@@ -90,10 +106,8 @@ export function writeStoredConsent(input: {
 
 export function subscribeConsent(callback: () => void): () => void {
   if (typeof window === "undefined") return () => {};
-  window.addEventListener("storage", callback);
   window.addEventListener(CONSENT_CHANGE_EVENT, callback);
   return () => {
-    window.removeEventListener("storage", callback);
     window.removeEventListener(CONSENT_CHANGE_EVENT, callback);
   };
 }

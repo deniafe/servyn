@@ -86,8 +86,8 @@ export function AdminResolveDialog({ open, onOpenChange, disputeId, amountMinor 
   return (
     <Dialog.Root open={open} onOpenChange={handleOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-leaf-950/55 backdrop-blur-xs" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(560px,94vw)] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-line bg-surface p-6 shadow-modal outline-none">
+        <Dialog.Overlay className="fixed inset-0 z-[240] bg-leaf-950/55 backdrop-blur-xs" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-[240] w-[min(560px,94vw)] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-line bg-surface p-6 shadow-modal outline-none">
           <Dialog.Title className="flex items-center gap-2.5 font-serif text-[1.2rem] font-semibold leading-tight text-ink">
             <ShieldCheck className="size-5 text-leaf-600" aria-hidden="true" />
             Resolve dispute

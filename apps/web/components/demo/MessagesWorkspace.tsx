@@ -30,6 +30,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { StripeCheckoutDialog } from "@/components/demo/StripeCheckoutDialog";
+import { ConversationInfoPopover } from "@/components/messaging/ConversationInfoPopover";
 import {
   computeServynFeeMinor,
   confirmSatisfactionAndRelease,
@@ -64,6 +65,16 @@ export function MessagesWorkspace({ customerName }: { customerName: string }) {
   const [perspective, setPerspective] = React.useState<"customer" | "provider">("customer");
   const [draft, setDraft] = React.useState("");
   const [safetyDismissed, setSafetyDismissed] = React.useState(false);
+  const [dismissedInvoiceIds, setDismissedInvoiceIds] = React.useState<Set<string>>(() => new Set());
+
+  const dismissInvoice = React.useCallback((invoiceId: string) => {
+    setDismissedInvoiceIds((prev) => {
+      if (prev.has(invoiceId)) return prev;
+      const next = new Set(prev);
+      next.add(invoiceId);
+      return next;
+    });
+  }, []);
 
   // Invoice builder dialog state
   const [invoiceOpen, setInvoiceOpen] = React.useState(false);
@@ -142,10 +153,85 @@ export function MessagesWorkspace({ customerName }: { customerName: string }) {
     setInvoiceOpen(true);
   }
 
+  const [aiRepliesState, setAiRepliesState] = React.useState<{
+    conversationId: string | null;
+    suggestions: Array<{ label: string; tone: string; body: string }>;
+    error: string | null;
+  }>({ conversationId: null, suggestions: [], error: null });
+  const [aiRepliesLoading, setAiRepliesLoading] = React.useState(false);
+
+  const aiReplies =
+    aiRepliesState.conversationId === (activeConversation?.id ?? null)
+      ? aiRepliesState.suggestions
+      : [];
+  const aiRepliesError =
+    aiRepliesState.conversationId === (activeConversation?.id ?? null)
+      ? aiRepliesState.error
+      : null;
+
+  async function handleSuggestAiReplies() {
+    if (!activeConversation) return;
+    const targetConversationId = activeConversation.id;
+    const recent = activeConversation.messages
+      .filter((m) => Boolean(m.text && m.text.trim().length > 0))
+      .slice(-8)
+      .map((m) => ({
+        senderRole: m.sender === "provider" ? ("provider" as const) : ("customer" as const),
+        body: m.text,
+      }));
+    if (recent.length === 0) return;
+
+    setAiRepliesLoading(true);
+    setAiRepliesState((prev) => ({
+      conversationId: targetConversationId,
+      suggestions: prev.conversationId === targetConversationId ? prev.suggestions : [],
+      error: null,
+    }));
+    try {
+      const res = await fetch("/api/v1/vendor/ai/chat-replies", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: activeConversation.kind === "product" ? "order" : "booking",
+          recentMessages: recent,
+        }),
+      });
+      const json = (await res.json()) as {
+        ok: boolean;
+        data?: { suggestions: Array<{ label: string; tone: string; body: string }> };
+        error?: { message?: string };
+      };
+      if (!res.ok || !json.ok || !json.data) {
+        setAiRepliesState({
+          conversationId: targetConversationId,
+          suggestions: [],
+          error: json.error?.message ?? "Could not suggest replies.",
+        });
+        return;
+      }
+      setAiRepliesState({
+        conversationId: targetConversationId,
+        suggestions: json.data.suggestions,
+        error: null,
+      });
+    } catch {
+      setAiRepliesState({
+        conversationId: targetConversationId,
+        suggestions: [],
+        error: "Could not reach AI assistant.",
+      });
+    } finally {
+      setAiRepliesLoading(false);
+    }
+  }
+
   function handleSendChat(e: React.FormEvent) {
     e.preventDefault();
     if (!activeConversation || !draft.trim()) return;
     sendMessage(activeConversation.id, effectivePerspective, draft);
+    if (latestInvoice && latestInvoice.status !== "sent") {
+      dismissInvoice(latestInvoice.id);
+    }
     setDraft("");
   }
 
@@ -184,6 +270,7 @@ export function MessagesWorkspace({ customerName }: { customerName: string }) {
       ? `${disputeReason}: ${disputeNotes.trim()}`
       : disputeReason;
     reportProblemAndPausePayout(disputeInvoice.id, detail);
+    dismissInvoice(disputeInvoice.id);
     setDisputeInvoice(null);
     setDisputeNotes("");
   }
@@ -392,6 +479,19 @@ export function MessagesWorkspace({ customerName }: { customerName: string }) {
                     <span>Send agreed invoice</span>
                   </button>
                 ) : null}
+
+                <ConversationInfoPopover
+                  conversationId={activeConversation.id}
+                  linkedId={latestInvoice?.id ?? null}
+                  linkedKind={activeConversation.kind === "product" ? "order" : "booking"}
+                  linkedStatus={latestInvoice?.status}
+                  otherPartyName={
+                    effectivePerspective === "provider"
+                      ? activeConversation.customerName
+                      : activeConversation.providerName
+                  }
+                  currentUrl="/messages"
+                />
 
                 <button
                   type="button"
@@ -628,14 +728,34 @@ export function MessagesWorkspace({ customerName }: { customerName: string }) {
               })}
 
               {/* Inline Order Progress + Vinted-Style Check / Enjoy Card */}
-              {latestInvoice && latestInvoice.status !== "sent" ? (
+              {latestInvoice &&
+              latestInvoice.status !== "sent" &&
+              !dismissedInvoiceIds.has(latestInvoice.id) ? (
                 <div className="mx-auto w-full max-w-md space-y-3 rounded-xl border border-line bg-surface p-4 shadow-soft">
                   <div className="space-y-1.5 text-xs">
-                    <div className="flex items-center justify-between border-b border-line pb-2">
-                      <span className="font-semibold text-ink">Purchase successful</span>
-                      <span className="text-[11px] text-mut">
-                        {latestInvoice.paidAt?.slice(0, 10) ?? "Confirmed"}
+                    <div className="flex items-center justify-between gap-2 border-b border-line pb-2">
+                      <span className="font-semibold text-ink">
+                        {latestInvoice.status === "refunded"
+                          ? "Refunded"
+                          : latestInvoice.status === "disputed" || latestInvoice.disputed
+                            ? "Issue reported · Paused"
+                            : latestInvoice.status === "released"
+                              ? "Completed & released"
+                              : "Purchase successful"}
                       </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] text-mut">
+                          {latestInvoice.paidAt?.slice(0, 10) ?? "Confirmed"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => dismissInvoice(latestInvoice.id)}
+                          aria-label="Dismiss purchase confirmation"
+                          className="cursor-pointer text-[11px] font-medium text-mut hover:text-ink"
+                        >
+                          Dismiss
+                        </button>
+                      </div>
                     </div>
                     {latestInvoice.deliveredAt ||
                     latestInvoice.status === "delivered" ||
@@ -794,28 +914,46 @@ export function MessagesWorkspace({ customerName }: { customerName: string }) {
             ) : null}
 
             {/* Quick replies */}
-            <div className="flex gap-2 overflow-x-auto border-t border-line bg-surface-2 px-4 py-2.5 sm:px-6">
+            <div className="flex flex-wrap items-center gap-2 overflow-x-auto border-t border-line bg-surface-2 px-4 py-2.5 sm:px-6">
+              {effectivePerspective === "provider" && (
+                <button
+                  type="button"
+                  onClick={handleSuggestAiReplies}
+                  disabled={aiRepliesLoading}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-gold-400 bg-surface px-3 py-1 text-[11px] font-semibold text-leaf-900 hover:bg-leaf-50 disabled:opacity-50"
+                >
+                  <Sparkles className="size-3 text-gold-600" aria-hidden="true" />
+                  {aiRepliesLoading ? "Suggesting…" : "AI suggest"}
+                </button>
+              )}
               {(effectivePerspective === "customer"
                 ? [
-                    "Does Saturday 10:30 work?",
-                    "Can we agree a bundle discount?",
-                    "Confirmed — please send the invoice",
+                    { label: "Does Saturday 10:30 work?", body: "Does Saturday 10:30 work?" },
+                    { label: "Can we agree a bundle discount?", body: "Can we agree a bundle discount?" },
+                    { label: "Confirmed — please send the invoice", body: "Confirmed — please send the invoice" },
                   ]
-                : [
-                    "Yes, that slot is free — sending invoice now",
-                    "Happy to offer a 15% bundle discount!",
-                    "Completed — please confirm everything is OK",
-                  ]
+                : aiReplies.length > 0
+                  ? aiReplies.map((r) => ({ label: r.label, body: r.body }))
+                  : [
+                      { label: "Yes, that slot is free — sending invoice now", body: "Yes, that slot is free — sending invoice now" },
+                      { label: "Happy to offer a 15% bundle discount!", body: "Happy to offer a 15% bundle discount!" },
+                      { label: "Completed — please confirm everything is OK", body: "Completed — please confirm everything is OK" },
+                    ]
               ).map((chip) => (
                 <button
-                  key={chip}
+                  key={chip.label}
                   type="button"
-                  onClick={() => setDraft(chip)}
+                  onClick={() => setDraft(chip.body)}
                   className="shrink-0 cursor-pointer rounded-full border border-leaf-700/30 bg-surface px-3 py-1 text-[11px] font-semibold text-leaf-800 transition-colors hover:bg-leaf-800 hover:text-cream"
                 >
-                  {chip}
+                  {chip.label}
                 </button>
               ))}
+              {aiRepliesError && (
+                <span className="text-[11px] font-medium text-blush-d" role="alert">
+                  {aiRepliesError}
+                </span>
+              )}
             </div>
 
             {/* Reply composer */}
@@ -869,6 +1007,7 @@ export function MessagesWorkspace({ customerName }: { customerName: string }) {
                 if (!acceptInvoice) return;
                 const inv = acceptInvoice;
                 confirmSatisfactionAndRelease(inv.id);
+                dismissInvoice(inv.id);
                 setAcceptInvoice(null);
                 setReviewInvoice(inv);
                 setReviewRating(5);

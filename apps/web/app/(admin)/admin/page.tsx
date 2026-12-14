@@ -1,31 +1,72 @@
 import { Suspense } from "react";
-import Link from "next/link";
-import { AdminConsoleClient } from "@/components/demo/AdminConsoleClient";
+import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth";
+import { getDb } from "@servyn/db";
+import { createAdminRepository, type AdminDashboardChartsData } from "@servyn/domain-admin";
+import { hasAdminPermission, hasAnyAdminPermission, type AdminPermission } from "@servyn/shared";
+import { AdminKpiDashboard } from "@/components/admin/AdminKpiDashboard";
 
-async function AdminConsoleContent() {
-  const gate = await requireRole("admin", { requireMfa: true, returnTo: "/admin" });
+export const metadata: Metadata = {
+  title: "Dashboard — Servyn Admin",
+  robots: { index: false, follow: false },
+};
+
+async function AdminDashboardContent() {
+  const gate = await requireRole("admin", { returnTo: "/admin" });
   if (!gate.allowed) return null;
 
+  const repo = createAdminRepository(getDb());
+  const [counts, chartsData] = await Promise.all([
+    repo.getAdminKpiCounts(),
+    repo.getAdminDashboardChartsData(30),
+  ]);
+
+  const roles = gate.session.identity.user.adminRoles ?? [];
+  const queuePermMap: Record<string, AdminPermission> = {
+    Disputes: "admin.disputes.resolve",
+    Support: "admin.support.read",
+    Verification: "admin.verifications.review",
+    Safety: "admin.safety.manage",
+    Reviews: "admin.reviews.moderate",
+  };
+
+  const scopedChartsData: AdminDashboardChartsData = {
+    dailyTrend: hasAnyAdminPermission(roles, [
+      "admin.analytics.read",
+      "admin.bookings.read",
+      "admin.orders.read",
+    ])
+      ? chartsData.dailyTrend
+      : [],
+    queueBacklog: chartsData.queueBacklog.filter((q) => {
+      const perm = queuePermMap[q.queue];
+      return perm ? hasAdminPermission(roles, perm) : false;
+    }),
+    paymentFlow: hasAnyAdminPermission(roles, ["admin.payments.read", "admin.analytics.read"])
+      ? chartsData.paymentFlow
+      : [],
+    onboardingFunnel: hasAnyAdminPermission(roles, [
+      "admin.vendors.read",
+      "admin.recruitment.manage",
+      "admin.analytics.read",
+    ])
+      ? chartsData.onboardingFunnel
+      : [],
+  };
+
   return (
-    <div className="space-y-4">
-      {/* U16: link to the real dispute console */}
-      <div className="rounded-lg border border-gold-300 bg-gold-50 px-4 py-3 text-[13.5px] text-ink-2">
-        <span className="font-semibold text-ink">New: </span>
-        <Link href="/admin/disputes" className="font-medium text-leaf-700 underline hover:text-leaf-900">
-          Dispute &amp; complaint console →
-        </Link>
-        <span className="ml-2 text-mut">(U16 — live dispute resolution)</span>
-      </div>
-      <AdminConsoleClient adminEmail={gate.session.identity.user.email} />
-    </div>
+    <AdminKpiDashboard
+      counts={counts}
+      chartsData={scopedChartsData}
+      adminRoles={roles}
+    />
   );
 }
 
-export default function AdminConsolePage() {
+export default function AdminDashboardPage() {
   return (
-    <Suspense fallback={<div className="h-48 rounded-lg bg-surface" />}>
-      <AdminConsoleContent />
+    <Suspense fallback={<div className="h-64 animate-pulse rounded-lg bg-surface" />}>
+      <AdminDashboardContent />
     </Suspense>
   );
 }

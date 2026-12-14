@@ -13,7 +13,6 @@ export const metadata: Metadata = {
 
 async function EditServiceContent({ id }: { id: string }) {
   const gate = await requireRole("vendor", {
-    requireMfa: false,
     returnTo: `/vendor/services/${id}`,
   });
   if (!gate.allowed) return null;

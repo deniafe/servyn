@@ -9,6 +9,12 @@ import {
   type VendorProfile,
   type VendorService,
 } from "@servyn/domain-catalog";
+import {
+  createIdentityRepository,
+  canPublishListing,
+  canPublishEnhancedListing,
+} from "@servyn/domain-identity";
+import { isKillSwitchOpen } from "@servyn/observability";
 import { money } from "@servyn/core";
 import { createLogger } from "@servyn/observability";
 import { inngest } from "@/inngest/client";
@@ -92,7 +98,7 @@ const SetServiceStatusSchema = z.object({
 export async function updateVendorProfileAction(
   input: z.input<typeof UpdateVendorProfileSchema>,
 ): Promise<VendorActionResult<VendorProfile>> {
-  const gate = await requireRole("vendor", { requireMfa: false });
+  const gate = await requireRole("vendor", {});
   if (!gate.allowed) {
     return { ok: false, error: { code: "FORBIDDEN", message: "Vendor role required." } };
   }
@@ -183,7 +189,7 @@ export async function updateVendorProfileAction(
 export async function createServiceAction(
   input: z.input<typeof CreateServiceSchema>,
 ): Promise<VendorActionResult<VendorService>> {
-  const gate = await requireRole("vendor", { requireMfa: false });
+  const gate = await requireRole("vendor", {});
   if (!gate.allowed) {
     return { ok: false, error: { code: "FORBIDDEN", message: "Vendor role required." } };
   }
@@ -253,7 +259,7 @@ export async function updateServiceAction(
   id: string,
   input: z.input<typeof UpdateServiceSchema>,
 ): Promise<VendorActionResult<VendorService>> {
-  const gate = await requireRole("vendor", { requireMfa: false });
+  const gate = await requireRole("vendor", {});
   if (!gate.allowed) {
     return { ok: false, error: { code: "FORBIDDEN", message: "Vendor role required." } };
   }
@@ -360,7 +366,7 @@ export async function setServiceStatusAction(
   id: string,
   status: "draft" | "active" | "paused" | "deleted",
 ): Promise<VendorActionResult<VendorService>> {
-  const gate = await requireRole("vendor", { requireMfa: false });
+  const gate = await requireRole("vendor", {});
   if (!gate.allowed) {
     return { ok: false, error: { code: "FORBIDDEN", message: "Vendor role required." } };
   }
@@ -382,6 +388,51 @@ export async function setServiceStatusAction(
   }
   if ((existing.vendorId as string) !== (vendor.id as string)) {
     return { ok: false, error: { code: "FORBIDDEN", message: "You do not own this service." } };
+  }
+
+  // Publish guard (U20): block publish if vendor is not verified
+  if (parsed.data.status === "active") {
+    const db = getDb();
+    const identityRepo = createIdentityRepository(db);
+    const vendorProfile = await identityRepo.findVendorProfileByUserId(gate.session.identity.user.id);
+    if (!vendorProfile || !canPublishListing(vendorProfile)) {
+      return {
+        ok: false,
+        error: {
+          code: "VERIFICATION_REQUIRED",
+          message:
+            "Your identity and business documents must be verified before you can publish a service. Go to Verification in your dashboard to upload your documents.",
+        },
+      };
+    }
+
+    // Publish guard (U21): enhanced-tier (childcare) check
+    const catalogRepo = createCatalogRepository(db);
+    const category = existing.categoryId
+      ? await catalogRepo.findCategoryById(existing.categoryId as string)
+      : null;
+    if (category?.trustTier === "enhanced") {
+      if (!isKillSwitchOpen("childcare.enhanced")) {
+        return {
+          ok: false,
+          error: {
+            code: "FORBIDDEN",
+            message: "Childcare enhanced verification is not yet active on this platform.",
+          },
+        };
+      }
+      const verificationList = await identityRepo.findVerificationsByVendorId(vendorProfile.id);
+      if (!canPublishEnhancedListing(vendorProfile, verificationList)) {
+        return {
+          ok: false,
+          error: {
+            code: "ENHANCED_VERIFICATION_REQUIRED",
+            message:
+              "Complete childcare verification (DBS, qualifications, references, and safeguarding policy acceptance) before publishing this service.",
+          },
+        };
+      }
+    }
   }
 
   try {

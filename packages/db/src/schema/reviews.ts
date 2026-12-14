@@ -25,6 +25,9 @@ export const reviews = pgTable(
       .notNull()
       .default("pending")
       .$type<"pending" | "published" | "hidden">(),
+    // U17: vendor reply (expand-only, migration 0015_reviews_vendor_reply.sql)
+    vendorReply: text("vendor_reply"),
+    vendorRepliedAt: timestamp("vendor_replied_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

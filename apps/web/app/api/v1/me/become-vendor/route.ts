@@ -12,11 +12,13 @@ import {
 } from "@servyn/domain-identity";
 import { ACTIVE_ROLE_COOKIE, getCurrentIdentity } from "@/lib/auth";
 import { createApiLogger, enforceRateLimit } from "@/lib/api-guard";
+import { verifyInviteToken } from "@/lib/invite-token";
 
 const BecomeVendorTaxonomySchema = z.object({
   categoryId: z.string().trim().min(1).optional(),
   bookingModel: z.enum(["request", "instant", "quote"]).optional(),
   locationSlug: z.string().trim().min(1).optional(),
+  inviteToken: z.string().trim().min(1).optional(),
 });
 
 const logger = createApiLogger("api.me.become-vendor");
@@ -84,6 +86,29 @@ export async function POST(request: Request): Promise<NextResponse> {
       });
     }
 
+    // Claim vendor invitation if a valid pending inviteToken was supplied (AD-48)
+    if (extra.success && extra.data.inviteToken) {
+      const secret = process.env["INVITE_TOKEN_SECRET"];
+      if (secret) {
+        const verified = await verifyInviteToken(extra.data.inviteToken, secret);
+        if (verified.ok) {
+          const invitation = await repo
+            .findVendorInvitationByToken(extra.data.inviteToken)
+            .catch(() => null);
+          if (invitation && invitation.status === "pending") {
+            await repo
+              .claimVendorInvitation(invitation.id, vendorProfile.id as string)
+              .catch((err) => {
+                logger.warn("vendor_invitation_claim_failed", {
+                  invitationId: invitation.id,
+                  error: err instanceof Error ? err.message : String(err),
+                });
+              });
+          }
+        }
+      }
+    }
+
     const roles = resolveRoles(
       current.identity.user,
       current.identity.customerProfile,
@@ -104,7 +129,6 @@ export async function POST(request: Request): Promise<NextResponse> {
       ok: true,
       vendorProfile,
       roles,
-      requiresMfa: false,
     });
   } catch (err) {
     logger.error("vendor_profile_activation_failed", {

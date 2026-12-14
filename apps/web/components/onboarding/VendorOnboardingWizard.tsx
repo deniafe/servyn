@@ -1,15 +1,21 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Check, ShieldAlert, ShieldCheck } from "lucide-react";
 import type { CategoryNodeDto, LocationDto } from "@servyn/shared";
+import { ChildcareEnhancedInfoDialog } from "@/components/verification/ChildcareEnhancedInfoDialog";
 
 export interface VendorOnboardingWizardProps {
   defaultBusinessName: string;
-  hasMfa: boolean;
+  inviteToken?: string;
 }
 
-export function VendorOnboardingWizard({ defaultBusinessName }: VendorOnboardingWizardProps) {
+export function VendorOnboardingWizard({
+  defaultBusinessName,
+  inviteToken,
+}: VendorOnboardingWizardProps) {
+  const router = useRouter();
   const [step, setStep] = React.useState<1 | 2 | 3>(1);
   const [businessName, setBusinessName] = React.useState(defaultBusinessName);
   const [category, setCategory] = React.useState<string>("");
@@ -23,6 +29,7 @@ export function VendorOnboardingWizard({ defaultBusinessName }: VendorOnboarding
   const [termsAccepted, setTermsAccepted] = React.useState(false);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [enhancedInfoOpen, setEnhancedInfoOpen] = React.useState(false);
 
   // Load categories and areas from canonical DB via API
   const [serviceCategories, setServiceCategories] = React.useState<CategoryNodeDto[]>([]);
@@ -70,7 +77,10 @@ export function VendorOnboardingWizard({ defaultBusinessName }: VendorOnboarding
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const isChildcare = category.toLowerCase().includes("childcare");
+  // isCategoryEnhanced drives the redirect to childcare-verification; derived from trustTier
+  // so any future enhanced-tier category (not just those named "childcare") is handled correctly.
+  const isCategoryEnhanced =
+    serviceCategories.find((c) => c.id === categoryId)?.trustTier === "enhanced";
 
   function handleNextStep() {
     setError(null);
@@ -125,12 +135,12 @@ export function VendorOnboardingWizard({ defaultBusinessName }: VendorOnboarding
           categoryId: categoryId || undefined,
           bookingModel,
           locationSlug,
+          ...(inviteToken ? { inviteToken } : {}),
         }),
       });
 
       const data = (await res.json().catch(() => null)) as {
         ok: boolean;
-        requiresMfa?: boolean;
         error?: { message?: string };
       } | null;
 
@@ -140,7 +150,7 @@ export function VendorOnboardingWizard({ defaultBusinessName }: VendorOnboarding
         return;
       }
 
-      window.location.assign("/vendor");
+      router.push(isCategoryEnhanced ? "/onboarding/childcare-verification" : "/onboarding/verification");
     } catch {
       setError("Network error while activating vendor profile.");
       setIsSubmitting(false);
@@ -148,6 +158,7 @@ export function VendorOnboardingWizard({ defaultBusinessName }: VendorOnboarding
   }
 
   return (
+    <>
     <form onSubmit={handleSubmit} className="space-y-6">
       {/* 3-step indicator */}
       <div className="grid grid-cols-3 gap-2">
@@ -214,6 +225,10 @@ export function VendorOnboardingWizard({ defaultBusinessName }: VendorOnboarding
                   setCategoryId(e.target.value);
                   const found = serviceCategories.find((c) => c.id === e.target.value);
                   setCategory(found?.name ?? "");
+                  // Show enhanced info dialog when an enhanced-tier category is selected
+                  if (found?.trustTier === "enhanced") {
+                    setEnhancedInfoOpen(true);
+                  }
                 }}
                 className="w-full rounded-md border-[1.5px] border-line-2 bg-surface-2 px-3.5 py-2.5 text-sm font-medium text-ink focus:border-gold-500 focus:bg-surface focus:outline-none"
               >
@@ -229,7 +244,7 @@ export function VendorOnboardingWizard({ defaultBusinessName }: VendorOnboarding
             )}
           </div>
 
-          {isChildcare ? (
+          {isCategoryEnhanced ? (
             <div className="flex items-start gap-2.5 rounded-md border border-gold-300 bg-gold-50 p-3.5 text-xs leading-relaxed text-ink-2">
               <ShieldAlert className="mt-0.5 size-4 shrink-0 text-gold-600" aria-hidden="true" />
               <p>
@@ -340,7 +355,11 @@ export function VendorOnboardingWizard({ defaultBusinessName }: VendorOnboarding
               <p className="font-semibold text-ink">Ready to activate your vendor dashboard</p>
               <p className="mt-0.5 text-mut">
                 You can list services, manage availability, and receive Stripe-held protected
-                payouts immediately. Optional 2FA can be enabled anytime in Account Security.
+                payouts immediately.
+              </p>
+              <p className="mt-1.5 text-mut">
+                After activating, you&apos;ll be asked to upload identity and business documents.
+                Your listings will go live once documents are verified.
               </p>
             </div>
           </div>
@@ -417,5 +436,24 @@ export function VendorOnboardingWizard({ defaultBusinessName }: VendorOnboarding
         )}
       </div>
     </form>
+
+    <ChildcareEnhancedInfoDialog
+      open={enhancedInfoOpen}
+      onOpenChange={setEnhancedInfoOpen}
+      onContinue={() => setEnhancedInfoOpen(false)}
+      onChooseDifferent={() => {
+        // Reset category selection to the first non-enhanced category
+        const standard = serviceCategories.find((c) => c.trustTier !== "enhanced");
+        if (standard) {
+          setCategoryId(standard.id);
+          setCategory(standard.name);
+        } else {
+          setCategoryId("");
+          setCategory("");
+        }
+        setEnhancedInfoOpen(false);
+      }}
+    />
+    </>
   );
 }

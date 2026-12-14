@@ -37,6 +37,8 @@ export interface ProviderReview {
   rating: number;
   timeAgo: string;
   comment: string;
+  vendorReply?: string | null;
+  vendorRepliedAt?: string | null;
 }
 
 export type RatingBreakdown = ReadonlyArray<{
@@ -177,6 +179,8 @@ export interface ServiceProvider {
   verified: boolean;
   enhancedChecks?: boolean;
   defaultSaved?: boolean;
+  /** DB vendor_profiles.id — set only for real vendor rows, not mock/demo providers. */
+  vendorProfileId?: string;
   recommendedOrder: number;
   keywords: ReadonlyArray<string>;
   offerings: ReadonlyArray<ProviderServiceOffering>;

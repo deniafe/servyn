@@ -133,7 +133,7 @@ export function RoleChooserCard({ defaultIntent = "customer" }: RoleChooserCardP
       <div className="flex items-start gap-2 rounded-md border border-line bg-surface-2 p-3 text-xs leading-relaxed text-mut">
         <ShieldCheck className="mt-0.5 size-4 shrink-0 text-leaf-600" aria-hidden="true" />
         <p>
-          Vendor and seller roles require identity verification and two-factor authentication before
+          Vendor and seller roles require identity verification before
           payouts unlock. Childcare adds enhanced DBS, first-aid and reference checks. Servyn
           verifies ID and current DBS documents and does not certify suitability.
         </p>

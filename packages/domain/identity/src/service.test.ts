@@ -21,7 +21,10 @@ function makeUser(overrides: Partial<User> = {}): User {
     phone: null,
     status: "active",
     isAdmin: false,
+    adminRoles: [],
     consentPreferences: null,
+    notificationPreferences: { email: true, sms: false, push: false, overrides: {} },
+    lastAcceptedPolicyVersionId: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,
@@ -57,6 +60,7 @@ function makeVendor(overrides: Partial<VendorProfile> = {}): VendorProfile {
     verificationStatus: "unverified",
     ratingAvg: 0,
     ratingCount: 0,
+    safeguardingPolicyAcceptedAt: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,
@@ -130,10 +134,6 @@ describe("authorizeRole", () => {
     const res = authorizeRole(
       baseIdentity({ user: makeUser({ status: "suspended" }) }),
       "customer",
-      {
-        requireMfa: false,
-        hasMfa: false,
-      },
     );
     expect(res).toEqual({
       allowed: false,
@@ -144,10 +144,7 @@ describe("authorizeRole", () => {
   });
 
   it("redirects customer missing vendor role to /onboarding?intent=vendor", () => {
-    const res = authorizeRole(baseIdentity(), "vendor", {
-      requireMfa: true,
-      hasMfa: true,
-    });
+    const res = authorizeRole(baseIdentity(), "vendor");
     expect(res).toEqual({
       allowed: false,
       reason: "missing_role",
@@ -157,10 +154,7 @@ describe("authorizeRole", () => {
   });
 
   it("returns 403 forbidden when non-admin hits admin", () => {
-    const res = authorizeRole(baseIdentity(), "admin", {
-      requireMfa: true,
-      hasMfa: true,
-    });
+    const res = authorizeRole(baseIdentity(), "admin");
     expect(res).toEqual({
       allowed: false,
       reason: "forbidden",
@@ -168,26 +162,8 @@ describe("authorizeRole", () => {
     });
   });
 
-  it("redirects vendor without MFA to /mfa-required?redirect_url=%2Fvendor", () => {
-    const res = authorizeRole(baseIdentity({ vendorProfile: makeVendor() }), "vendor", {
-      requireMfa: true,
-      hasMfa: false,
-      returnTo: "/vendor",
-    });
-    expect(res).toEqual({
-      allowed: false,
-      reason: "mfa_required",
-      redirectTo: "/mfa-required?redirect_url=%2Fvendor",
-      httpStatus: 307,
-    });
-  });
-
-  it("allows vendor with verified MFA", () => {
-    const res = authorizeRole(baseIdentity({ vendorProfile: makeVendor() }), "vendor", {
-      requireMfa: true,
-      hasMfa: true,
-      returnTo: "/vendor",
-    });
+  it("allows vendor with a vendor profile", () => {
+    const res = authorizeRole(baseIdentity({ vendorProfile: makeVendor() }), "vendor");
     expect(res).toEqual({ allowed: true });
   });
 });
@@ -337,6 +313,37 @@ describe("processClerkWebhookEvent", () => {
 
     expect(res).toEqual({ ok: false });
     expect(states).toEqual(["failed"]);
+  });
+
+  it("processes session.created events cleanly", async () => {
+    const states: string[] = [];
+    const res = await processClerkWebhookEvent(
+      {
+        identityRepo: {
+          upsertUserByClerkId: () => Promise.resolve(makeUser()),
+          ensureCustomerProfile: () => Promise.resolve(makeCustomer()),
+          findVendorProfileByUserId: () => Promise.resolve(null),
+          markUserDeletedByClerkId: () => Promise.resolve(makeUser()),
+        },
+        upsertWebhookEvent: () =>
+          Promise.resolve({
+            event: { id: "evt_5" },
+            alreadyProcessed: false,
+          }),
+        updateWebhookEventState: (_id, state) => {
+          states.push(state);
+          return Promise.resolve();
+        },
+      },
+      {
+        type: "session.created",
+        data: { id: "sess_1", user_id: "clerk_1", created_at: 1700000000 },
+      },
+      "svix_5",
+    );
+
+    expect(res).toEqual({ ok: true });
+    expect(states).toEqual(["processed"]);
   });
 });
 

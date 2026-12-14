@@ -6,6 +6,16 @@ import { aiEmbedListing } from "./ai-embed-listing";
 import { invalidateSlots } from "./availability-invalidate";
 import { bookingAutoRelease } from "./auto-release";
 import { disputeSlaTimer } from "./dispute-sla-timer";
+import { productBackInStock } from "./product-back-in-stock";
+import { reviewInvite } from "./review-invite";
+import { orderReviewInvite } from "./order-review-invite";
+import { notificationsFanOut } from "./notifications-fan-out";
+import { verificationExpiryReminder } from "./verification-expiry-reminder";
+import { vendorExportJob } from "./vendor-export";
+import { orderAutoRelease } from "./order-auto-release";
+import { policyUpdateNotify } from "./policy-update-notify";
+import { stalePayoutReconciliation } from "./stale-payout-reconciliation";
+import { messagingRetentionPurge } from "./messaging-retention-purge";
 import { inngest } from "./client";
 
 export const healthPing = inngest.createFunction(
@@ -140,4 +150,4 @@ export const invoiceAutoRelease = inngest.createFunction(
   },
 );
 
-export const inngestFunctions = [healthPing, invoiceAutoRelease, bookingAutoRelease, aiEmbedListing, invalidateSlots, disputeSlaTimer];
+export const inngestFunctions = [healthPing, invoiceAutoRelease, bookingAutoRelease, aiEmbedListing, invalidateSlots, disputeSlaTimer, reviewInvite, orderReviewInvite, notificationsFanOut, verificationExpiryReminder, vendorExportJob, productBackInStock, orderAutoRelease, stalePayoutReconciliation, policyUpdateNotify, messagingRetentionPurge];

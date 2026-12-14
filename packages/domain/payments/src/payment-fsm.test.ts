@@ -29,6 +29,10 @@ describe("transitionPayment", () => {
     expect(transitionPayment("held", { type: "refund_initiated" })).toBe("refund_pending");
   });
 
+  it("releasable + refund_initiated → refund_pending", () => {
+    expect(transitionPayment("releasable", { type: "refund_initiated" })).toBe("refund_pending");
+  });
+
   it("refund_pending + refund_completed → refunded", () => {
     expect(transitionPayment("refund_pending", { type: "refund_completed" })).toBe("refunded");
   });
@@ -41,15 +45,15 @@ describe("transitionPayment", () => {
     expect(transitionPayment("disputed", { type: "admin_review" })).toBe("under_review");
   });
 
-  it("under_review + dispute_resolved_release → released", () => {
+  it("under_review + dispute_resolved_release → releasable", () => {
     expect(transitionPayment("under_review", { type: "dispute_resolved_release" })).toBe(
-      "released",
+      "releasable",
     );
   });
 
-  it("under_review + dispute_resolved_refund → refunded", () => {
+  it("under_review + dispute_resolved_refund → refund_pending", () => {
     expect(transitionPayment("under_review", { type: "dispute_resolved_refund" })).toBe(
-      "refunded",
+      "refund_pending",
     );
   });
 

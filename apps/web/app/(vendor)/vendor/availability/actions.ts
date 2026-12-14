@@ -19,7 +19,7 @@ async function run(
   kind: AvailabilityPatch["kind"],
   input: unknown,
 ): Promise<AvailabilityActionResult<void>> {
-  const gate = await requireRole("vendor", { requireMfa: false });
+  const gate = await requireRole("vendor", {});
   if (!gate.allowed) {
     return { ok: false, error: { code: "FORBIDDEN", message: "Vendor role required." } };
   }

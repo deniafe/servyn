@@ -1,12 +1,15 @@
 import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { auth } from "@clerk/nextjs/server";
 import { eq, getDb, inArray, liveInvoices, liveListings, or } from "@servyn/db";
 import {
   createVendorRepository,
   createCatalogRepository,
   findClosestArea,
 } from "@servyn/domain-catalog";
+import { createFavouritesRepository } from "@servyn/domain-booking";
+import { asUserId, asVendorId } from "@servyn/core";
 import { createApiLogger } from "@/lib/api-guard";
 
 const logger = createApiLogger("services.slug.page");
@@ -75,6 +78,7 @@ async function resolveRealVendorProvider(slug: string): Promise<ServiceProvider 
         ownerUserId: vendor.userId as string,
         ownerName: vendor.businessName,
         title: services[0]?.title ?? vendor.businessName,
+        vendorId: vendor.id as string,
       },
     ]);
     const stats = statsMap.get(vendor.id as string);
@@ -146,6 +150,7 @@ async function resolveRealVendorProvider(slug: string): Promise<ServiceProvider 
       ],
       reviewList: stats?.reviewList ?? [],
       availability: templateAvailability,
+      vendorProfileId: vendor.id as string,
     };
   } catch (err) {
     logger.warn("failed to resolve vendor profile", { slug, err: String(err) });
@@ -357,6 +362,26 @@ export default async function ServiceProviderPage({
     notFound();
   }
 
+  // U18: check whether the signed-in user has saved this vendor.
+  // Uses auth() (non-throwing) so unauthenticated visitors still see the page.
+  // The vendor profile ID comes from provider.vendorProfileId (set by
+  // resolveRealVendorProvider) — no second DB lookup needed.
+  let initialSaved = false;
+  const vendorProfileId = provider.vendorProfileId;
+  try {
+    const session = await auth();
+    if (session.userId && vendorProfileId) {
+      const db = getDb();
+      const favRepo = createFavouritesRepository(db);
+      initialSaved = await favRepo.isFavourited(
+        asUserId(session.userId),
+        asVendorId(vendorProfileId),
+      );
+    }
+  } catch {
+    // Degrade gracefully — heart starts unsaved
+  }
+
   const vendorSchemaInput = {
     name: provider.name,
     description: (provider.about || provider.tagline).slice(0, 300),
@@ -393,7 +418,11 @@ export default async function ServiceProviderPage({
       <JsonLdScript schema={schemas} />
 
       <main className="flex-1 pt-[var(--sv-hdr-h)]">
-        <ServiceProviderDetail provider={provider} />
+        <ServiceProviderDetail
+          provider={provider}
+          initialSaved={initialSaved}
+          vendorProfileId={vendorProfileId}
+        />
       </main>
 
       <SiteFooter />

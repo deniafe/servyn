@@ -7,6 +7,9 @@ import { createAdminRepository } from "@servyn/domain-admin";
 import { createBookingRepository } from "@servyn/domain-booking";
 import { createPaymentsRepository, transitionPayment } from "@servyn/domain-payments";
 import { createVendorRepository } from "@servyn/domain-catalog";
+import { createCommerceRepository } from "@servyn/domain-commerce";
+import { asOrderId } from "@servyn/core";
+import { inngest } from "@/inngest/client";
 import { getStripeClient } from "@/lib/stripe";
 
 const logger = createLogger({ service: "web", module: "api.webhooks.stripe" });
@@ -67,33 +70,94 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     switch (event.type) {
       case "payment_intent.succeeded": {
         const pi = event.data.object as Stripe.PaymentIntent;
-        const payment = await paymentsRepo.findPaymentByStripePaymentIntentId(pi.id);
-        if (payment && payment.state === "processing") {
-          await withTransaction(async (tx) => {
-            const txPayments = createPaymentsRepository(tx);
-            const txBooking = createBookingRepository(tx);
-            const nextState = transitionPayment(payment.state, { type: "payment_captured" });
-            await txPayments.updatePaymentState(payment.id, nextState, { heldAt: new Date() });
 
-            if (payment.bookingId) {
-              const booking = await txBooking.findBookingById(payment.bookingId);
-              if (booking && booking.status === "accepted") {
-                await txBooking.attachPaymentToBooking(booking.id, payment.id);
-                await txBooking.applyTransition({
-                  bookingId: booking.id,
-                  event: { type: "payment_captured", capturedVia: "stripe" },
-                  actorId: booking.customerId,
-                  metadata: { capturedVia: "stripe" },
-                });
+        if (pi.metadata?.kind === "order" && pi.metadata?.orderId) {
+          // Order payment (U25 extended in U28)
+          const orderId = asOrderId(pi.metadata.orderId);
+          const commerceRepo = createCommerceRepository(db);
+          const order = await commerceRepo.findOrderById(orderId);
+          if (order && order.status === "pending") {
+            const orderPayment = await paymentsRepo.findPaymentByOrderId(orderId);
+
+            await withTransaction(async (tx) => {
+              const txPayments = createPaymentsRepository(tx);
+              const txCommerce = createCommerceRepository(tx);
+
+              // Drive FSM: (requires_payment → processing if legacy) → held
+              if (orderPayment) {
+                let currentState = orderPayment.state;
+                if (currentState === "requires_payment") {
+                  currentState = transitionPayment(currentState, {
+                    type: "intent_created",
+                    stripePaymentIntentId: pi.id,
+                  });
+                }
+                if (currentState === "processing") {
+                  const nextState = transitionPayment(currentState, {
+                    type: "payment_captured",
+                  });
+                  await txPayments.updatePaymentState(orderPayment.id, nextState, {
+                    heldAt: new Date(),
+                  });
+                }
               }
+
+              await txCommerce.updateOrderStatus(orderId, "confirmed");
+              await txCommerce.clearCartForUser(order.customerId);
+            });
+
+            if (pi.metadata.customerId) {
+              await inngest.send({
+                name: "notification/send",
+                data: {
+                  userId: pi.metadata.customerId,
+                  eventType: "order_placed",
+                  channels: ["email", "in_app"],
+                  inApp: {
+                    title: "Order confirmed",
+                    body: "Your order has been placed.",
+                    url: `/orders/${String(orderId)}`,
+                  },
+                },
+              });
             }
-          });
-          logger.info("stripe_payment_captured", { paymentId: payment.id, piId: pi.id });
-        } else if (payment) {
-          logger.info("stripe_payment_intent_succeeded_idempotent", {
-            paymentId: payment.id,
-            state: payment.state,
-          });
+            logger.info("stripe_order_confirmed", { orderId: String(orderId), piId: pi.id });
+          } else {
+            logger.info("stripe_order_intent_succeeded_idempotent", {
+              orderId: String(orderId),
+              status: order?.status ?? "missing",
+            });
+          }
+        } else {
+          // Booking payment
+          const payment = await paymentsRepo.findPaymentByStripePaymentIntentId(pi.id);
+          if (payment && payment.state === "processing") {
+            await withTransaction(async (tx) => {
+              const txPayments = createPaymentsRepository(tx);
+              const txBooking = createBookingRepository(tx);
+              const nextState = transitionPayment(payment.state, { type: "payment_captured" });
+              await txPayments.updatePaymentState(payment.id, nextState, { heldAt: new Date() });
+
+              if (payment.bookingId) {
+                const booking = await txBooking.findBookingById(payment.bookingId);
+                if (booking && booking.status === "accepted") {
+                  await txBooking.attachPaymentToBooking(booking.id, payment.id);
+                  await txBooking.applyTransition({
+                    bookingId: booking.id,
+                    event: { type: "payment_captured", capturedVia: "stripe" },
+                    actorId: booking.customerId,
+                    metadata: { capturedVia: "stripe" },
+                  });
+                }
+              }
+            });
+            logger.info("stripe_payment_captured", { paymentId: payment.id, piId: pi.id });
+          } else if (payment) {
+            logger.info("stripe_payment_intent_succeeded_idempotent", {
+              paymentId: payment.id,
+              state: payment.state,
+            });
+          }
         }
         break;
       }

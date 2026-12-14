@@ -4,6 +4,7 @@ import { asDisputeId, asUserId } from "@servyn/core";
 import { createDisputesService } from "@servyn/domain-disputes";
 import { requireAuth } from "@/lib/auth";
 import { appErrorResponse, enforceRateLimit } from "@/lib/api-guard";
+import { emitBookingEvent } from "@/lib/booking-events";
 
 export async function POST(
   _req: NextRequest,
@@ -21,6 +22,13 @@ export async function POST(
     const dispute = await svc.withdrawDispute({
       disputeId: asDisputeId(id),
       customerId: asUserId(session.identity.user.id as string),
+    });
+
+    // Emit dispute/resolved to cancel the SLA timer Inngest function (U16 review fix)
+    await emitBookingEvent("dispute/resolved", {
+      disputeId: id,
+      bookingId: dispute.bookingId as string,
+      outcome: "withdrawn",
     });
 
     return NextResponse.json({

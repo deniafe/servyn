@@ -1,0 +1,39 @@
+---
+title: Payment Exception & Stuck-Payment Playbook
+---
+
+# Payment Exception & Stuck-Payment Playbook
+
+## Overview
+This playbook covers Stripe exceptions, stuck payments, and manual intervention procedures.
+
+## Identifying Stuck Payments
+In the Payments console (`/admin/payments`), payments in `processing` for more than 1 hour or `held` with no auto-release scheduled are marked with an Investigate badge.
+
+## Step 1: Check Stripe Dashboard
+- Log in to the Stripe dashboard
+- Locate the Payment Intent ID shown in the payments table
+- Check for failed transfers, Connect account issues, or webhook delivery failures
+
+## Step 2: Manual Release
+If a payment is legitimately due for release:
+
+1. Click **Release** in the payments console
+2. Enter a mandatory audit note explaining the manual override
+3. Confirm — this will trigger the Stripe transfer
+
+## Step 3: Manual Refund
+If a refund is required:
+
+1. Click **Refund** in the payments console
+2. Enter the refund amount (up to the original payment amount)
+3. Enter the reason
+4. Confirm — this transitions the payment to `refund_pending`
+
+## Step 4: Webhook Failures
+Check the Webhook events tab for failed events. For failed `payment_intent.succeeded` events:
+- Re-process by triggering the event from the Stripe dashboard
+- Do not manually set payment state without confirming the Stripe outcome
+
+## Escalation
+For unresolved Stripe Connect issues, contact Stripe support and log the case in the audit log.

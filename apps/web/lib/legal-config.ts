@@ -55,7 +55,7 @@ export const COMPANY_LEGAL = {
 export const SUBPROCESSORS: ReadonlyArray<SubprocessorEntry> = [
   {
     name: "Clerk, Inc.",
-    purpose: "Sign-in, multi-factor authentication (MFA), and account security",
+    purpose: "Sign-in and account security",
     location: "United States",
     safeguard: "UK Extension to EU-US DPF / UK IDTA",
     status: "active",

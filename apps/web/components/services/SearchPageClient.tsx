@@ -562,7 +562,10 @@ function SearchResultCard({ result }: { result: ServiceSearchResultDto }) {
       )}
 
       <div className="mt-3 flex items-center justify-between">
-        <span className="font-serif text-[16px] font-bold text-ink">from £{pricePounds}</span>
+        <span className="font-serif text-[16px] font-bold text-ink">
+          from £{pricePounds}{" "}
+          <span className="font-sans text-[11px] font-normal text-mut">(incl. fee)</span>
+        </span>
         {result.ratingAvg != null && result.ratingAvg > 0 ? (
           <span className="text-[12px] text-mut">
             ★ {result.ratingAvg.toFixed(1)}

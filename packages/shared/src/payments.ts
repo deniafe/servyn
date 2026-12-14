@@ -63,3 +63,42 @@ export type EarningsResponse = {
   ok: true;
   data: { summary: EarningsSummaryDto; transactions: TransactionItemDto[]; nextCursor: string | null };
 } | { ok: false; error: { code: string; message: string } };
+
+// ── Vendor Statement DTO (U22) ────────────────────────────────────────────────
+// One row per calendar month in which the vendor had at least one released payment.
+
+export const VendorStatementDtoSchema = z.object({
+  periodLabel: z.string(),       // e.g. "December 2026"
+  periodFrom: z.string(),        // ISO date (first day of month)
+  periodTo: z.string(),          // ISO date (last day of month)
+  releasedMinor: z.number().int(),
+  platformFeesMinor: z.number().int(),
+  netVendorMinor: z.number().int(),
+  bookingCount: z.number().int(),
+});
+export type VendorStatementDto = z.infer<typeof VendorStatementDtoSchema>;
+
+export type VendorStatementsResponse =
+  | { ok: true; data: { statements: VendorStatementDto[] } }
+  | { ok: false; error: { code: string; message: string } };
+
+// ── Export Job DTO (U22) ──────────────────────────────────────────────────────
+
+export const ExportJobDtoSchema = z.object({
+  id: z.string(),
+  kind: z.enum(["transactions", "bookings", "tax_summary"]),
+  format: z.enum(["csv", "pdf"]),
+  state: z.enum(["pending", "processing", "completed", "failed"]),
+  rangeFrom: z.string(),   // ISO
+  rangeTo: z.string(),     // ISO
+  createdAt: z.string(),   // ISO
+});
+export type ExportJobDto = z.infer<typeof ExportJobDtoSchema>;
+
+export type ExportJobsResponse =
+  | { ok: true; data: { exports: ExportJobDto[] } }
+  | { ok: false; error: { code: string; message: string } };
+
+export type CreateExportResponse =
+  | { ok: true; data: { exportJobId: string } }
+  | { ok: false; error: { code: string; message: string } };

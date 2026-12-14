@@ -1,4 +1,6 @@
 import { cache } from "react";
+import { money } from "@servyn/core";
+import { computeFee } from "@servyn/domain-payments";
 import {
   ALL_SERVICE_PROVIDERS,
   SERVICE_PROVIDERS,
@@ -6,7 +8,17 @@ import {
   type ServiceProvider,
 } from "@/lib/mock-services";
 import { getActiveServiceCategories, getServiceAreas as fetchDbAreas } from "@/lib/data/taxonomy";
+import { getFeeConfig } from "@/lib/fee-config";
 import { simulateLatency } from "@/lib/data/simulate";
+
+function withAllInStartingPrice(provider: ServiceProvider): ServiceProvider {
+  const baseMinor = Math.round(provider.startingPrice * 100);
+  const allInMinor = computeFee(money(baseMinor), getFeeConfig()).customerTotal.amountMinor;
+  return {
+    ...provider,
+    startingPrice: Number((allInMinor / 100).toFixed(2)),
+  };
+}
 
 export type {
   ProviderAvailabilityDay,
@@ -50,7 +62,7 @@ export const getCategoryCounts = cache(async (): Promise<ReadonlyArray<CategoryC
 /** All service providers shown in the directory. */
 export const listServiceProviders = cache(async (): Promise<ReadonlyArray<ServiceProvider>> => {
   await simulateLatency(320, 620);
-  return SERVICE_PROVIDERS;
+  return SERVICE_PROVIDERS.map(withAllInStartingPrice);
 });
 
 /** Curated "community favourites" surfaced on the homepage. */
@@ -64,7 +76,8 @@ export const getFeaturedProviders = cache(async (): Promise<ReadonlyArray<Servic
   ];
   return featuredSlugs
     .map((slug) => ALL_SERVICE_PROVIDERS.find((provider) => provider.id === slug))
-    .filter((provider): provider is ServiceProvider => Boolean(provider));
+    .filter((provider): provider is ServiceProvider => Boolean(provider))
+    .map(withAllInStartingPrice);
 });
 
 /** A single provider by slug (indexed lookup). */
@@ -73,7 +86,8 @@ export const getServiceProviderBySlug = cache(
     if (!skipDelay) {
       await simulateLatency(140, 300);
     }
-    return ALL_SERVICE_PROVIDERS.find((provider) => provider.id === slug);
+    const found = ALL_SERVICE_PROVIDERS.find((provider) => provider.id === slug);
+    return found ? withAllInStartingPrice(found) : undefined;
   },
 );
 

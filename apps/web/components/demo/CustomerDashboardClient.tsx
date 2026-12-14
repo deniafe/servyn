@@ -6,14 +6,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   ArrowRight,
+  Bell,
   Calendar,
   CalendarCheck,
-  Check,
   CheckCircle2,
-  Copy,
   CreditCard,
   Download,
-  Gift,
   Heart,
   MessageSquare,
   Receipt,
@@ -41,11 +39,11 @@ import {
   slugify,
   startOrGetConversation,
   submitVerifiedReview,
-  toggleSavedVendor,
   useDemoFlow,
   type DemoInvoice,
 } from "@/lib/demo-flow-store";
-import { SERVICE_PROVIDERS } from "@/lib/mock-services";
+import { z } from "zod";
+import { FavouriteListResponseSchema, type FavouriteVendor } from "@servyn/shared";
 import { cn } from "@/lib/utils";
 
 const DISPUTE_REASONS = [
@@ -58,13 +56,11 @@ const DISPUTE_REASONS = [
 export function CustomerDashboardClient({
   displayName,
   email,
-  hasMfa,
   isVendor,
   isSeller,
 }: {
   displayName: string;
   email: string;
-  hasMfa: boolean;
   isVendor: boolean;
   isSeller: boolean;
 }) {
@@ -73,10 +69,35 @@ export function CustomerDashboardClient({
   const stripePaidId = searchParams.get("stripe_paid");
   const stripeSessionId = searchParams.get("session_id");
 
-  const { invoices, reviews, referralCreditActive, savedVendorSlugs, currentUserId } =
-    useDemoFlow();
+  const { invoices, reviews, currentUserId } = useDemoFlow();
+  const [savedVendors, setSavedVendors] = React.useState<FavouriteVendor[]>([]);
   const [lookupQuery, setLookupQuery] = React.useState("");
-  const [copiedInvite, setCopiedInvite] = React.useState(false);
+
+  React.useEffect(() => {
+    let active = true;
+    void fetch("/api/v1/favourites")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((raw: unknown) => {
+        if (!active || !raw) return;
+        const parsed = z
+          .object({ ok: z.literal(true), data: FavouriteListResponseSchema })
+          .safeParse(raw);
+        if (parsed.success) {
+          setSavedVendors(parsed.data.data.items);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleRemoveSavedVendor(vendorId: string) {
+    setSavedVendors((prev) => prev.filter((v) => v.vendorId !== vendorId));
+    await fetch(`/api/v1/favourites/${encodeURIComponent(vendorId)}`, {
+      method: "DELETE",
+    }).catch(() => {});
+  }
 
   const [checkoutInvoice, setCheckoutInvoice] = React.useState<DemoInvoice | null>(null);
   const [checkoutOpen, setCheckoutOpen] = React.useState(false);
@@ -117,14 +138,6 @@ export function CustomerDashboardClient({
         `${inv.refId} ${inv.title} ${inv.providerName}`.toLowerCase().includes(trimmedLookup),
       )
     : customerInvoices;
-
-  function handleCopyInvite() {
-    const url =
-      typeof window !== "undefined" ? `${window.location.origin}/?ref=servyn-demo` : "/?ref=servyn-demo";
-    void navigator.clipboard?.writeText(url).catch(() => {});
-    setCopiedInvite(true);
-    window.setTimeout(() => setCopiedInvite(false), 2000);
-  }
 
   function handleRebook(inv: DemoInvoice) {
     const conv = startOrGetConversation({
@@ -195,9 +208,6 @@ export function CustomerDashboardClient({
               <CalendarCheck className="size-3.5" aria-hidden="true" />
               <span>Customer</span>
             </span>
-            {hasMfa ? (
-              <span className="text-[11px] font-semibold text-gold-300">2FA Verified</span>
-            ) : null}
           </div>
 
           <nav className="space-y-2 text-xs font-semibold">
@@ -213,6 +223,13 @@ export function CustomerDashboardClient({
             >
               <span>My bookings</span>
               <Calendar className="size-3.5 text-gold-300" aria-hidden="true" />
+            </Link>
+            <Link
+              href="/orders"
+              className="flex items-center justify-between rounded-md border border-cream/10 bg-leaf-900/50 px-3 py-2.5 text-cream-75 transition-colors hover:border-cream/25 hover:text-cream"
+            >
+              <span>My orders</span>
+              <ShoppingBag className="size-3.5 text-gold-300" aria-hidden="true" />
             </Link>
             <Link
               href="/quotes"
@@ -243,6 +260,20 @@ export function CustomerDashboardClient({
               <Sparkles className="size-3.5 text-gold-300" aria-hidden="true" />
             </Link>
             <Link
+              href="/saved"
+              className="flex items-center justify-between rounded-md border border-cream/10 bg-leaf-900/50 px-3 py-2.5 text-cream-75 transition-colors hover:border-cream/25 hover:text-cream"
+            >
+              <span>Saved vendors</span>
+              <Heart className="size-3.5 text-gold-300" aria-hidden="true" />
+            </Link>
+            <Link
+              href="/notifications"
+              className="flex items-center justify-between rounded-md border border-cream/10 bg-leaf-900/50 px-3 py-2.5 text-cream-75 transition-colors hover:border-cream/25 hover:text-cream"
+            >
+              <span>Notifications</span>
+              <Bell className="size-3.5 text-gold-300" aria-hidden="true" />
+            </Link>
+            <Link
               href="/market"
               className="flex items-center justify-between rounded-md border border-cream/10 bg-leaf-900/50 px-3 py-2.5 text-cream-75 transition-colors hover:border-cream/25 hover:text-cream"
             >
@@ -250,34 +281,6 @@ export function CustomerDashboardClient({
               <ShoppingBag className="size-3.5 text-gold-300" aria-hidden="true" />
             </Link>
           </nav>
-
-          {/* Referral card in sidebar */}
-          <div className="rounded-md border border-gold-500/30 bg-leaf-900/80 p-3.5 text-xs">
-            <p className="flex items-center gap-1.5 font-bold text-gold-300">
-              <Gift className="size-3.5" aria-hidden="true" />
-              <span>Share Servyn · 5% Off</span>
-            </p>
-            <p className="mt-1 text-[11px] leading-relaxed text-cream-75">
-              Invite a friend and you both get 5% off the Servyn fee (10% → 5%).
-            </p>
-            <button
-              type="button"
-              onClick={handleCopyInvite}
-              className="mt-2.5 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-gold-500 px-3 py-1.5 text-[11px] font-bold text-gold-ink hover:bg-gold-400"
-            >
-              {copiedInvite ? (
-                <>
-                  <Check className="size-3" aria-hidden="true" />
-                  <span>Invite link copied!</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="size-3" aria-hidden="true" />
-                  <span>Copy invite link</span>
-                </>
-              )}
-            </button>
-          </div>
         </div>
 
         <div className="mt-6 space-y-2 border-t border-cream/12 pt-4">
@@ -323,7 +326,7 @@ export function CustomerDashboardClient({
           <div className="flex items-center gap-3 rounded-lg border border-leaf-300 bg-mint p-4 text-xs font-semibold text-mint-d">
             <CheckCircle2 className="size-5 shrink-0" aria-hidden="true" />
             <span>
-              Stripe payment succeeded! Funds are held in Stripe (not escrow) until you and your
+              Stripe payment succeeded! Funds are held in Stripe (never in Servyn&apos;s bank account) until you and your
               provider both confirm, or 48 hours after one of you does.
             </span>
           </div>
@@ -336,12 +339,6 @@ export function CustomerDashboardClient({
                 <span className="inline-block rounded-full bg-gold-100 px-2.5 py-0.5 text-[11px] font-bold text-butter-d">
                   Customer Dashboard
                 </span>
-                {referralCreditActive ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-mint px-2.5 py-0.5 text-[11px] font-bold text-mint-d">
-                    <Gift className="size-3" aria-hidden="true" />
-                    5% Referral Fee Discount Ready
-                  </span>
-                ) : null}
               </div>
               <h1 className="mt-2 font-serif text-2xl font-semibold text-ink sm:text-3xl">
                 Welcome back, {displayName}
@@ -381,34 +378,13 @@ export function CustomerDashboardClient({
               </div>
             </Link>
             <Link
-              href="/bookings"
-              className="flex items-center justify-between rounded-md border border-cream/10 bg-leaf-900/50 px-3 py-2.5 text-cream-75 transition-colors hover:border-cream/25 hover:text-cream"
+              href="/saved"
+              className="flex items-center gap-3 rounded-md border border-line bg-lav/40 p-3.5 transition-colors hover:border-gold-400"
             >
-              <span>My bookings</span>
-              <Calendar className="size-3.5 text-gold-300" aria-hidden="true" />
-            </Link>
-            <Link
-              href="/quotes"
-              className="flex items-center justify-between rounded-md border border-cream/10 bg-leaf-900/50 px-3 py-2.5 text-cream-75 transition-colors hover:border-cream/25 hover:text-cream"
-            >
-              <span>My quotes</span>
-              <Receipt className="size-3.5 text-gold-300" aria-hidden="true" />
-            </Link>
-            <Link
-              href="/disputes"
-              className="flex items-center justify-between rounded-md border border-cream/10 bg-leaf-900/50 px-3 py-2.5 text-cream-75 transition-colors hover:border-cream/25 hover:text-cream"
-            >
-              <span>Disputes</span>
-              <AlertTriangle className="size-3.5 text-gold-300" aria-hidden="true" />
-            </Link>
-            <Link
-              href="/messages"
-              className="flex items-center gap-3 rounded-md border border-line bg-butter/60 p-3.5 transition-colors hover:border-gold-400"
-            >
-              <MessageSquare className="size-4 text-butter-d" aria-hidden="true" />
+              <Heart className="size-4 text-lav-d" aria-hidden="true" />
               <div className="text-xs">
-                <p className="font-semibold text-ink">Chat &amp; Invoices</p>
-                <p className="text-mut">Negotiate &amp; pay</p>
+                <p className="font-semibold text-ink">Saved vendors</p>
+                <p className="text-mut">Quick rebook &amp; discovery</p>
               </div>
             </Link>
           </div>
@@ -733,41 +709,37 @@ export function CustomerDashboardClient({
               Browse all →
             </Link>
           </div>
-          {savedVendorSlugs.length === 0 ? (
+          {savedVendors.length === 0 ? (
             <p className="text-xs text-mut">No saved providers yet.</p>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
-              {savedVendorSlugs.map((slug) => {
-                const provider = SERVICE_PROVIDERS.find((p) => p.id === slug);
-                if (!provider) return null;
-                return (
-                  <div
-                    key={provider.id}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface-2 p-3.5 text-xs"
-                  >
-                    <div>
-                      <Link
-                        href={`/services/${provider.id}`}
-                        className="font-serif text-base font-semibold text-ink hover:text-leaf-700"
-                      >
-                        {provider.name}
-                      </Link>
-                      <p className="text-mut">
-                        {provider.categoryLabel} · {provider.area}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => toggleSavedVendor(provider.id)}
-                      aria-label={`Remove ${provider.name} from saved`}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-blush/70 px-2.5 py-1 font-semibold text-blush-d"
+              {savedVendors.map((fav) => (
+                <div
+                  key={fav.favouriteId}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface-2 p-3.5 text-xs"
+                >
+                  <div>
+                    <Link
+                      href={`/services/${fav.vendorSlug}`}
+                      className="font-serif text-base font-semibold text-ink hover:text-leaf-700"
                     >
-                      <Heart className="size-3 fill-current" aria-hidden="true" />
-                      <span>Saved</span>
-                    </button>
+                      {fav.businessName}
+                    </Link>
+                    {fav.service ? (
+                      <p className="text-mut">{fav.service.serviceTitle}</p>
+                    ) : null}
                   </div>
-                );
-              })}
+                  <button
+                    type="button"
+                    onClick={() => void handleRemoveSavedVendor(fav.vendorId)}
+                    aria-label={`Remove ${fav.businessName} from saved`}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-blush/70 px-2.5 py-1 font-semibold text-blush-d"
+                  >
+                    <Heart className="size-3 fill-current" aria-hidden="true" />
+                    <span>Saved</span>
+                  </button>
+                </div>
+              ))}
             </div>
           )}
         </section>

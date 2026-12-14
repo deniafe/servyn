@@ -79,7 +79,7 @@ export async function getSlots(
       id: svc.id,
       vendorId: svc.vendorId,
       durationMinutes: svc.durationMinutes,
-      leadTimeMinutes: svc.leadTimeMinutes,
+      leadTimeMinutes: Math.max(svc.leadTimeMinutes, 24 * 60),
       bufferMinutes: svc.bufferMinutes,
     };
   }
@@ -164,7 +164,7 @@ export async function getSlots(
     vendorId: serviceConfig.vendorId,
     serviceId: serviceConfig.id,
     durationMinutes: serviceConfig.durationMinutes,
-    leadTimeMinutes: serviceConfig.leadTimeMinutes,
+    leadTimeMinutes: Math.max(serviceConfig.leadTimeMinutes, 24 * 60),
     bufferMinutes: serviceConfig.bufferMinutes,
     rules,
     exceptions,

@@ -3,11 +3,8 @@ import { Webhook } from "svix";
 import { asWebhookEventId } from "@servyn/core";
 import { getDb } from "@servyn/db";
 import { createAdminRepository } from "@servyn/domain-admin";
-import {
-  ClerkWebhookEventSchema,
-  createIdentityRepository,
-  processClerkWebhookEvent,
-} from "@servyn/domain-identity";
+import { createIdentityRepository, ClerkWebhookEventSchema, processClerkWebhookEvent } from "@servyn/domain-identity";
+import { inngest } from "@/inngest/client";
 
 export async function POST(request: Request): Promise<NextResponse> {
   const svixId = request.headers.get("svix-id");
@@ -73,6 +70,34 @@ export async function POST(request: Request): Promise<NextResponse> {
       { ok: false, error: { code: "INTERNAL_ERROR", message: "Webhook processing failed" } },
       { status: 500 },
     );
+  }
+
+  if (parsed.data.type === "session.created" && !result.deduplicated) {
+    try {
+      const user = await identityRepo.findUserByClerkId(parsed.data.data.user_id);
+      if (user && user.status === "active") {
+        await inngest.send({
+          name: "notification/send",
+          data: {
+            userId: user.id as string,
+            eventType: "security_alert",
+            channels: ["in_app", "email"],
+            email: {
+              to: user.email,
+              subject: "New sign-in to your Servyn account",
+              text: "A new sign-in to your Servyn account was detected. If this was not you, please review your security settings at /account immediately.",
+            },
+            inApp: {
+              title: "New sign-in detected",
+              body: "You signed in to your Servyn account.",
+              url: "/account",
+            },
+          },
+        });
+      }
+    } catch {
+      // Non-fatal: sign-in notification failure must not fail webhook acknowledgement
+    }
   }
 
   return NextResponse.json(result);

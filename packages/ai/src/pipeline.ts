@@ -48,6 +48,31 @@ export interface AiMatchPipelineResult {
 const RETRIEVAL_TOP_K = 10;
 const OUTPUT_TOP_K = 6;
 
+const PARSED_QUERY_JSON_SCHEMA: Record<string, unknown> = {
+  type: "object",
+  properties: {
+    serviceType: { type: ["string", "null"] },
+    locationHint: { type: ["string", "null"] },
+    budgetMinorMax: { type: ["integer", "null"] },
+    timingHint: { type: ["string", "null"] },
+    constraints: { type: "array", items: { type: "string" } },
+  },
+  required: ["serviceType", "locationHint", "budgetMinorMax", "timingHint", "constraints"],
+};
+
+const AI_MATCH_RESULT_JSON_SCHEMA: Record<string, unknown> = {
+  type: "array",
+  items: {
+    type: "object",
+    properties: {
+      entityId: { type: "string" },
+      rank: { type: "integer" },
+      reason: { type: "string" },
+    },
+    required: ["entityId", "rank", "reason"],
+  },
+};
+
 /**
  * Three-step AI Match pipeline:
  * 1. Parse: LLM converts free text → ParsedQuery (structured intent)
@@ -71,6 +96,7 @@ export async function runAiMatchPipeline(
       system: PARSE_QUERY_SYSTEM,
       prompt: parseQueryPrompt(sanitizedQuery),
       schema: ParsedQuerySchema,
+      jsonSchema: PARSED_QUERY_JSON_SCHEMA,
       maxTokens: Math.min(200, maxTokens),
     });
     parsedQuery = parseResult.object;
@@ -149,6 +175,7 @@ export async function runAiMatchPipeline(
       system: REASON_MATCH_SYSTEM,
       prompt: reasonMatchPrompt(sanitizedQuery, candidates),
       schema: AiMatchResultSchema,
+      jsonSchema: AI_MATCH_RESULT_JSON_SCHEMA,
       maxTokens: remainingTokens,
     });
 

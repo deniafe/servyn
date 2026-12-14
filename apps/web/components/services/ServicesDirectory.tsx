@@ -1351,8 +1351,12 @@ export function ServicesDirectory({
                           <p className="text-[12.5px] text-mut tabular-nums">
                             from{" "}
                             <span className="font-serif text-[16px] font-bold text-ink">
-                              £{provider.startingPrice}
-                            </span>
+                              £
+                              {Number.isInteger(provider.startingPrice)
+                                ? provider.startingPrice
+                                : provider.startingPrice.toFixed(2)}
+                            </span>{" "}
+                            <span className="text-[11px] text-mut">(incl. fee)</span>
                           </p>
 
                           <Link

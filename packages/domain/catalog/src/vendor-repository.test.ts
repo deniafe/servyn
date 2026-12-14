@@ -72,6 +72,7 @@ describe("mapVendorProfile & mapVendorService", () => {
       policiesText: "48h cancellation notice.",
       bookingModel: "instant" as const,
       categoryId: "cat_seed_01",
+      safeguardingPolicyAcceptedAt: null,
       createdAt: now,
       updatedAt: now,
     };

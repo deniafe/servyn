@@ -105,8 +105,8 @@ export default function CompanyDetailsPage() {
           {COMPANY_LEGAL.legalName} operates the online marketplace at{" "}
           <span className="font-medium text-ink">{COMPANY_LEGAL.siteDomain}</span>. Independent
           vendors and sellers provide the services and products listed on Servyn. Card payments and
-          vendor payouts are processed by Stripe. Protected payment is not an escrow service, and it
-          is not regulated as such.
+          vendor payouts are processed by Stripe. Protected payment is a Stripe-held payment
+          arrangement; Servyn never holds customer money in its own bank account.
         </p>
       </section>
 

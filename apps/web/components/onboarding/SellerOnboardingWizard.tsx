@@ -13,11 +13,12 @@ const PRODUCT_CATEGORIES = [
 
 export interface SellerOnboardingWizardProps {
   defaultStorefrontName: string;
-  hasMfa: boolean;
+  inviteToken?: string;
 }
 
 export function SellerOnboardingWizard({
   defaultStorefrontName,
+  inviteToken,
 }: SellerOnboardingWizardProps) {
   const [step, setStep] = React.useState<1 | 2 | 3>(1);
   const [storefrontName, setStorefrontName] = React.useState(defaultStorefrontName);
@@ -78,12 +79,12 @@ export function SellerOnboardingWizard({
         body: JSON.stringify({
           businessName: storefrontName.trim(),
           description: summary,
+          ...(inviteToken ? { inviteToken } : {}),
         }),
       });
 
       const data = (await res.json().catch(() => null)) as {
         ok: boolean;
-        requiresMfa?: boolean;
         error?: { message?: string };
       } | null;
 
@@ -238,7 +239,7 @@ export function SellerOnboardingWizard({
               </p>
               <p className="mt-0.5 text-mut">
                 You can list retail and bulk African products immediately under UK consumer-rights
-                compliance. Optional 2FA can be enabled anytime in Account Security.
+                compliance.
               </p>
             </div>
           </div>

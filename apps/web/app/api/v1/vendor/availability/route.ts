@@ -9,7 +9,7 @@ import { applyAvailabilityPatch } from "@/lib/availability-service";
 const logger = createLogger({ service: "web", module: "api.vendor.availability" });
 
 export async function PATCH(req: NextRequest): Promise<NextResponse> {
-  const gate = await requireRole("vendor", { requireMfa: false });
+  const gate = await requireRole("vendor", {});
   if (!gate.allowed) {
     return NextResponse.json({ ok: false, error: { code: "FORBIDDEN" } }, { status: 403 });
   }

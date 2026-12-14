@@ -30,9 +30,6 @@ const EXAMPLE_PROMPTS = [
   "Makeup artist for birthday party in Moss Side",
 ] as const;
 
-const AI_CONSENT_KEY = "sv_ai_consent";
-const AI_OPT_OUT_KEY = "sv_ai_opt_out";
-
 function formatPenceGBP(pence: number): string {
   return `£${(pence / 100).toFixed(2)}`;
 }
@@ -68,18 +65,6 @@ export function AiMatchClient() {
     let active = true;
 
     async function syncConsentState() {
-      const sessionOptOut =
-        typeof window !== "undefined" && window.sessionStorage.getItem(AI_OPT_OUT_KEY) === "1";
-      if (sessionOptOut) {
-        if (!active) return;
-        setOptedOut(true);
-        setConsentOpen(false);
-        return;
-      }
-
-      const localConsent =
-        typeof window !== "undefined" && window.localStorage.getItem(AI_CONSENT_KEY) === "1";
-
       if (isSignedIn) {
         try {
           const res = await fetch("/api/v1/me/consent");
@@ -92,19 +77,17 @@ export function AiMatchClient() {
             typeof (raw as { consent?: { ai_match?: unknown } }).consent?.ai_match === "boolean"
               ? (raw as { consent: { ai_match: boolean } }).consent.ai_match
               : false;
-          const granted = dbConsent || localConsent;
-          setHasConsent(granted);
-          setConsentOpen(!granted);
+          setHasConsent(dbConsent);
+          setConsentOpen(!dbConsent);
         } catch {
           if (!active) return;
-          setHasConsent(localConsent);
-          setConsentOpen(!localConsent);
+          setHasConsent(false);
+          setConsentOpen(true);
         }
       } else {
         await Promise.resolve();
         if (!active) return;
-        setHasConsent(localConsent);
-        setConsentOpen(!localConsent);
+        setConsentOpen(true);
       }
     }
 
@@ -126,19 +109,12 @@ export function AiMatchClient() {
         throw new Error(`Failed to persist consent (${res.status})`);
       }
     }
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(AI_CONSENT_KEY, "1");
-      window.sessionStorage.removeItem(AI_OPT_OUT_KEY);
-    }
     setHasConsent(true);
     setOptedOut(false);
     setConsentOpen(false);
   }
 
   function handleUseClassicSearch() {
-    if (typeof window !== "undefined") {
-      window.sessionStorage.setItem(AI_OPT_OUT_KEY, "1");
-    }
     setOptedOut(true);
     setConsentOpen(false);
     const dest = query.trim()
@@ -148,16 +124,10 @@ export function AiMatchClient() {
   }
 
   function handleSessionOptOut() {
-    if (typeof window !== "undefined") {
-      window.sessionStorage.setItem(AI_OPT_OUT_KEY, "1");
-    }
     setOptedOut(true);
   }
 
   function handleReenableAi() {
-    if (typeof window !== "undefined") {
-      window.sessionStorage.removeItem(AI_OPT_OUT_KEY);
-    }
     setOptedOut(false);
     if (!hasConsent) {
       setConsentOpen(true);

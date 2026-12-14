@@ -24,6 +24,7 @@ const POLICY: PolicyVersion = {
     customerLess24hPct: 0,
   },
   refundRules: { noShowRefundPct: 0 },
+  requireReacceptance: false,
   effectiveFrom: new Date("2026-01-01T00:00:00.000Z"),
   createdAt: new Date("2026-01-01T00:00:00.000Z"),
 };
@@ -45,6 +46,7 @@ function makeBooking(status: BookingStatus): Booking {
     paymentId: null,
     policyVersionId: POLICY.id,
     eventDetails: null,
+    childcareDetails: null,
     createdAt: NOW_BEFORE_48H,
     updatedAt: NOW_BEFORE_48H,
   };
@@ -203,6 +205,33 @@ describe("booking-fsm transition()", () => {
           expect(res.ok).toBe(false);
           if (!res.ok) expect(res.error.code).toBe("INVALID_STATE_TRANSITION");
         }
+      }
+    }
+  });
+
+  it("allows admin_override from any status to any valid BookingStatus", () => {
+    const allStatuses: BookingStatus[] = [
+      "requested",
+      "accepted",
+      "declined",
+      "confirmed",
+      "in_progress",
+      "vendor_complete",
+      "completed",
+      "cancelled",
+      "disputed",
+      "under_review",
+      "refunded",
+    ];
+    for (const from of allStatuses) {
+      for (const to of allStatuses) {
+        const res = transition(
+          makeBooking(from),
+          { type: "admin_override", targetStatus: to },
+          POLICY,
+        );
+        expect(res.ok).toBe(true);
+        if (res.ok) expect(res.value.status).toBe(to);
       }
     }
   });

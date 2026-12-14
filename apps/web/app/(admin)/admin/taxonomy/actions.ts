@@ -8,7 +8,7 @@ import { createAdminRepository } from "@servyn/domain-admin";
 import { createCatalogRepository, createCatalogService } from "@servyn/domain-catalog";
 import type { CategoryTint } from "@servyn/shared";
 import { createApiLogger } from "@/lib/api-guard";
-import { requireRole } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 
 const logger = createApiLogger("admin.taxonomy.actions");
 
@@ -34,7 +34,7 @@ function emptyToUndefined(value: FormDataEntryValue | null): string | undefined 
 }
 
 async function getAdminContext() {
-  const gate = await requireRole("admin", { requireMfa: true, returnTo: "/admin/taxonomy" });
+  const gate = await requireAdminPermission("admin.taxonomy.manage");
   if (!gate.allowed) {
     throw new Error("403");
   }

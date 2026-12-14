@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, lt, lte, or, sql } from "drizzle-orm";
 import {
   payments,
   transfers,
@@ -84,10 +84,10 @@ export interface Refund {
 
 export interface FeeWaiver {
   id: FeeWaiverId;
-  vendorId: VendorId;
+  vendorId: VendorId | null;
   kind: FeeWaiverKind;
   startsOn: Date;
-  endsOn: Date;
+  endsOn: Date; // null DB value mapped to far-future sentinel (2099-01-01)
   feeOverrideBps: number;
   promoCode: string | null;
   createdAt: Date;
@@ -141,10 +141,12 @@ export function mapRefund(row: RefundRow): Refund {
 export function mapFeeWaiver(row: FeeWaiverRow): FeeWaiver {
   return {
     id: asFeeWaiverId(row.id),
-    vendorId: asVendorId(row.vendorId),
+    vendorId: row.vendorId ? asVendorId(row.vendorId) : null,
     kind: row.kind,
     startsOn: row.startsOn,
-    endsOn: row.endsOn,
+    // null endsOn means open-ended; map to a far-future sentinel so existing
+    // `fw.endsOn >= asOf` comparisons in findActiveFeeWaiverForVendor still work
+    endsOn: row.endsOn ?? new Date("2099-01-01T00:00:00Z"),
     feeOverrideBps: row.feeOverrideBps,
     promoCode: row.promoCode ?? null,
     createdAt: row.createdAt,
@@ -322,11 +324,14 @@ export function createPaymentsRepository(executor: DbExecutor) {
       const rows = await executor
         .select()
         .from(feeWaivers)
-        .where(eq(feeWaivers.vendorId, vendorId));
+        .where(or(eq(feeWaivers.vendorId, vendorId), isNull(feeWaivers.vendorId)));
 
-      const active = rows.map(mapFeeWaiver).find((fw) => fw.startsOn <= asOf && fw.endsOn >= asOf);
+      const active = rows
+        .map(mapFeeWaiver)
+        .filter((fw) => fw.startsOn <= asOf && fw.endsOn >= asOf);
 
-      return active ?? null;
+      // Prefer vendor-specific waiver over platform-wide waiver
+      return active.find((fw) => fw.vendorId !== null) ?? active[0] ?? null;
     },
 
     // ── Vendor Earnings ─────────────────────────────────────────────────────
@@ -441,6 +446,163 @@ export function createPaymentsRepository(executor: DbExecutor) {
         : null;
 
       return { summary, transactions, nextCursor };
+    },
+
+    // ── Vendor Statements & Export (U22) ────────────────────────────────────
+
+    async getVendorStatements(vendorId: VendorId): Promise<
+      Array<{
+        periodLabel: string;
+        periodFrom: string;
+        periodTo: string;
+        releasedMinor: number;
+        platformFeesMinor: number;
+        netVendorMinor: number;
+        bookingCount: number;
+      }>
+    > {
+      const rows = await executor
+        .select({
+          month: sql<string>`TO_CHAR(DATE_TRUNC('month', ${payments.releasedAt}), 'YYYY-MM')`,
+          releasedMinor: sql<number>`COALESCE(SUM(${payments.vendorShareMinor}), 0)`,
+          platformFeesMinor: sql<number>`COALESCE(SUM(${payments.platformFeeMinor}), 0)`,
+          bookingCount: sql<number>`COUNT(*)`,
+        })
+        .from(payments)
+        .innerJoin(bookings, eq(payments.bookingId, bookings.id))
+        .where(and(eq(bookings.vendorId, vendorId), eq(payments.state, "released")))
+        .groupBy(sql`DATE_TRUNC('month', ${payments.releasedAt})`)
+        .orderBy(desc(sql`DATE_TRUNC('month', ${payments.releasedAt})`))
+        .limit(24);
+
+      return rows
+        .filter((r) => r.month != null)
+        .map((r) => {
+          const [year, mon] = (r.month ?? "").split("-");
+          const y = Number(year);
+          const m = Number(mon);
+          const periodFrom = new Date(Date.UTC(y, m - 1, 1));
+          const periodTo = new Date(Date.UTC(y, m, 0));
+          const releasedMinor = Number(r.releasedMinor);
+          const platformFeesMinor = Number(r.platformFeesMinor);
+          return {
+            periodLabel: periodFrom.toLocaleString("en-GB", {
+              month: "long",
+              year: "numeric",
+              timeZone: "UTC",
+            }),
+            periodFrom: periodFrom.toISOString().slice(0, 10),
+            periodTo: periodTo.toISOString().slice(0, 10),
+            releasedMinor,
+            platformFeesMinor,
+            netVendorMinor: releasedMinor,
+            bookingCount: Number(r.bookingCount),
+          };
+        });
+    },
+
+    async getVendorTransactionsForExport(
+      vendorId: VendorId,
+      rangeFrom: Date,
+      rangeTo: Date,
+    ): Promise<
+      Array<{
+        paymentId: string;
+        bookingId: string | null;
+        serviceTitle: string | null;
+        amountMinor: number;
+        vendorShareMinor: number;
+        platformFeeMinor: number;
+        state: string;
+        heldAt: Date | null;
+        releasedAt: Date | null;
+        releaseBasis: string | null;
+      }>
+    > {
+      const rows = await executor
+        .select({
+          id: payments.id,
+          bookingId: payments.bookingId,
+          serviceTitle: services.title,
+          amountMinor: payments.amountMinor,
+          vendorShareMinor: payments.vendorShareMinor,
+          platformFeeMinor: payments.platformFeeMinor,
+          state: payments.state,
+          heldAt: payments.heldAt,
+          releasedAt: payments.releasedAt,
+          releaseBasis: payments.releaseBasis,
+        })
+        .from(payments)
+        .innerJoin(bookings, eq(payments.bookingId, bookings.id))
+        .leftJoin(services, eq(bookings.serviceId, services.id))
+        .where(
+          and(
+            eq(bookings.vendorId, vendorId),
+            gte(payments.createdAt, rangeFrom),
+            lte(payments.createdAt, rangeTo),
+          ),
+        )
+        .orderBy(asc(payments.createdAt));
+
+      return rows.map((r) => ({
+        paymentId: r.id,
+        bookingId: r.bookingId ?? null,
+        serviceTitle: r.serviceTitle ?? null,
+        amountMinor: r.amountMinor,
+        vendorShareMinor: r.vendorShareMinor,
+        platformFeeMinor: r.platformFeeMinor,
+        state: r.state,
+        heldAt: r.heldAt ?? null,
+        releasedAt: r.releasedAt ?? null,
+        releaseBasis: r.releaseBasis ?? null,
+      }));
+    },
+
+    async getVendorTaxSummaryForExport(
+      vendorId: VendorId,
+      rangeFrom: Date,
+      rangeTo: Date,
+    ): Promise<
+      Array<{
+        month: string;
+        releasedMinor: number;
+        platformFeesMinor: number;
+        netVendorMinor: number;
+        bookingCount: number;
+      }>
+    > {
+      const rows = await executor
+        .select({
+          month: sql<string>`TO_CHAR(DATE_TRUNC('month', ${payments.releasedAt}), 'YYYY-MM')`,
+          releasedMinor: sql<number>`COALESCE(SUM(${payments.vendorShareMinor}), 0)`,
+          platformFeesMinor: sql<number>`COALESCE(SUM(${payments.platformFeeMinor}), 0)`,
+          bookingCount: sql<number>`COUNT(*)`,
+        })
+        .from(payments)
+        .innerJoin(bookings, eq(payments.bookingId, bookings.id))
+        .where(
+          and(
+            eq(bookings.vendorId, vendorId),
+            eq(payments.state, "released"),
+            gte(payments.releasedAt, rangeFrom),
+            lte(payments.releasedAt, rangeTo),
+          ),
+        )
+        .groupBy(sql`DATE_TRUNC('month', ${payments.releasedAt})`)
+        .orderBy(asc(sql`DATE_TRUNC('month', ${payments.releasedAt})`));
+
+      return rows
+        .filter((r) => r.month != null)
+        .map((r) => {
+          const releasedMinor = Number(r.releasedMinor);
+          return {
+            month: r.month ?? "",
+            releasedMinor,
+            platformFeesMinor: Number(r.platformFeesMinor),
+            netVendorMinor: releasedMinor,
+            bookingCount: Number(r.bookingCount),
+          };
+        });
     },
   };
 }

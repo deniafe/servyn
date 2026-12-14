@@ -7,7 +7,7 @@ import { appErrorResponse } from "@/lib/api-guard";
 
 export async function GET(): Promise<NextResponse> {
   try {
-    const gate = await requireRole("vendor", { requireMfa: true });
+    const gate = await requireRole("vendor", {});
     if (!gate.allowed) return NextResponse.json({ ok: false, error: { code: "FORBIDDEN", message: "Vendor role required." } }, { status: 403 });
 
     const vendorId = gate.session.identity.vendorProfile?.id as string;

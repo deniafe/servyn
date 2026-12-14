@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   index,
   integer,
@@ -74,6 +75,8 @@ export const policyVersions = pgTable(
     cancellationRules: jsonb("cancellation_rules").notNull(), // parsed at repo
     refundRules: jsonb("refund_rules").notNull(), // parsed at repo
     effectiveFrom: timestamp("effective_from", { withTimezone: true }).notNull(),
+    // U31: when true, an Inngest function fans out re-acceptance notifications to all active users
+    requireReacceptance: boolean("require_reacceptance").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("policy_versions_version_idx").on(t.version)],
@@ -156,6 +159,8 @@ export const bookings = pgTable(
       .notNull()
       .references(() => policyVersions.id),
     eventDetails: jsonb("event_details"), // parsed at repo
+    // U21 expand-only: childcare booking details (populated only for enhanced-tier services)
+    childcareDetails: jsonb("childcare_details"), // parsed with ChildcareDetailsSchema at repo
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

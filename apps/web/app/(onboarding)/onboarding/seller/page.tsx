@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { SellerOnboardingWizard } from "@/components/onboarding/SellerOnboardingWizard";
 import { requireAuth } from "@/lib/auth";
 
-async function SellerOnboardingContent() {
+async function SellerOnboardingContent({ inviteToken }: { inviteToken?: string }) {
   const session = await requireAuth();
   const existingName =
     session.identity.vendorProfile?.businessName ??
@@ -10,11 +10,21 @@ async function SellerOnboardingContent() {
     "";
 
   return (
-    <SellerOnboardingWizard defaultStorefrontName={existingName} hasMfa={session.hasMfa} />
+    <SellerOnboardingWizard
+      defaultStorefrontName={existingName}
+      inviteToken={inviteToken}
+    />
   );
 }
 
-export default function SellerOnboardingPage() {
+export default async function SellerOnboardingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ invite?: string }>;
+}) {
+  const params = await searchParams;
+  const inviteToken = params.invite?.trim() || undefined;
+
   return (
     <div className="mx-auto max-w-[640px] rounded-lg border border-line bg-surface p-6 shadow-soft sm:p-8">
       <span className="mb-3 inline-flex rounded-full border border-gold-300 bg-gold-100 px-3 py-1 text-[11.5px] font-bold text-butter-d">
@@ -28,7 +38,7 @@ export default function SellerOnboardingPage() {
       </p>
       <div className="mt-6">
         <Suspense fallback={<div className="h-72 rounded-md bg-surface-2" />}>
-          <SellerOnboardingContent />
+          <SellerOnboardingContent inviteToken={inviteToken} />
         </Suspense>
       </div>
     </div>

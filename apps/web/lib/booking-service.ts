@@ -31,22 +31,27 @@ import {
   type QuoteLines,
   type RebookResult,
 } from "@servyn/domain-booking";
-import { createVendorRepository, type VendorService } from "@servyn/domain-catalog";
-import { createIdentityRepository } from "@servyn/domain-identity";
+import { createVendorRepository, createCatalogRepository, type VendorService } from "@servyn/domain-catalog";
+import {
+  createIdentityRepository,
+  canPublishEnhancedListing,
+} from "@servyn/domain-identity";
 import {
   computeFee,
   createPaymentsRepository,
   transitionPayment,
   type PaymentState,
 } from "@servyn/domain-payments";
-import { createLogger, getFeatureFlag } from "@servyn/observability";
-import type {
-  BookingActionInput,
-  CreateBookingInput,
-  QuoteBuildInput,
-  QuoteCreateInput,
+import { createLogger, getFeatureFlag, isKillSwitchOpen } from "@servyn/observability";
+import {
+  ChildcareDetailsSchema,
+  type CreateBookingInput,
+  type QuoteBuildInput,
+  type QuoteCreateInput,
+  type BookingActionInput,
 } from "@servyn/shared";
-import { getFeeConfig } from "@/lib/fee-config";
+import { createAdminRepository } from "@servyn/domain-admin";
+import { getFeeConfigFromDb } from "@/lib/fee-config";
 import { emitBookingEvent } from "@/lib/booking-events";
 import { autoReleaseWindowMs } from "@/lib/release-rules";
 import { releaseHeldPayment } from "@/lib/release-service";
@@ -80,7 +85,7 @@ function toBookableService(svc: VendorService) {
       priceMinor: a.priceMinor,
     })),
     bookingModel: svc.bookingModel,
-    leadTimeMinutes: svc.leadTimeMinutes,
+    leadTimeMinutes: Math.max(svc.leadTimeMinutes, 24 * 60),
     bufferMinutes: svc.bufferMinutes,
   };
 }
@@ -136,7 +141,58 @@ export async function createBookingOrchestrated(
     if (!vendor || vendorUser?.status === "suspended") {
       throw new AppError("CONFLICT", "This vendor is not taking bookings right now.", 409);
     }
+
+    // U32: Block enforcement — prevent booking if either party has blocked the other
+    if (vendor.userId) {
+      const { createMessagingRepository: createMsgRepo } = await import("@servyn/domain-messaging");
+      const isBlocked = await createMsgRepo(getDb()).isBlockedBetween(
+        customerId,
+        vendor.userId,
+      );
+      if (isBlocked) {
+        throw new AppError("USER_BLOCKED", "You cannot book this vendor.", 403);
+      }
+    }
+
     const bookable = toBookableService(svc);
+
+    // ── U21: Enhanced-tier (childcare) guard ─────────────────────────────────
+    const catalogRepo = createCatalogRepository(getDb());
+    const category = svc.categoryId
+      ? await catalogRepo.findCategoryById(svc.categoryId as string)
+      : null;
+    const isEnhancedCategory = category?.trustTier === "enhanced";
+
+    if (isEnhancedCategory) {
+      if (!isKillSwitchOpen("childcare.enhanced")) {
+        throw new AppError(
+          "FORBIDDEN",
+          "Childcare enhanced booking is not yet active on this platform.",
+          403,
+        );
+      }
+      // Validate childcareDetails presence and shape
+      const cdParsed = ChildcareDetailsSchema.safeParse(input.childcareDetails);
+      if (!cdParsed.success) {
+        throw new AppError(
+          "VALIDATION_ERROR",
+          "Childcare details (guardian name, children, emergency contact, and parental consent) are required for this service.",
+          422,
+        );
+      }
+      // Verify vendor has all five enhanced verifications
+      const identityRepo = createIdentityRepository(getDb());
+      const verificationList = await identityRepo.findVerificationsByVendorId(vendor.id);
+      const vendorFull = await identityRepo.findVendorProfileByUserId(vendor.userId);
+      if (!vendorFull || !canPublishEnhancedListing(vendorFull, verificationList)) {
+        throw new AppError(
+          "FORBIDDEN",
+          "This vendor's enhanced verification is not complete. Childcare bookings cannot be accepted.",
+          403,
+        );
+      }
+    }
+    // ─────────────────────────────────────────────────────────────────────────
 
     const selected: Array<{ id: string; name: string; priceMinor: number; quantity: number }> = [];
     for (const sel of input.selectedAddOns) {
@@ -155,7 +211,7 @@ export async function createBookingOrchestrated(
     const gross = money(
       bookable.priceMinor + selected.reduce((sum, l) => sum + l.priceMinor * l.quantity, 0),
     );
-    const feeConfig = getFeeConfig();
+    const feeConfig = await getFeeConfigFromDb(createAdminRepository(getDb()));
     const waiver = await createPaymentsRepository(getDb()).findActiveFeeWaiverForVendor(
       asVendorId(svc.vendorId as string),
       new Date(),
@@ -180,6 +236,9 @@ export async function createBookingOrchestrated(
         fee: { gross, platformFee: fee.platformFee, vendorShare: fee.vendorShare },
         policyVersionId: policy.id,
         nowUtc: new Date(),
+        ...(isEnhancedCategory && input.childcareDetails
+          ? { childcareDetails: input.childcareDetails }
+          : {}),
       }),
     );
 
@@ -504,6 +563,23 @@ export async function performBookingAction(
         error: err instanceof Error ? err.message : String(err),
       });
     }
+
+    // U17: emit booking/completed for the review-invite Inngest function.
+    try {
+      const vendorRepo = createVendorRepository(db);
+      const svc = await vendorRepo.findServiceById(booking.serviceId as string);
+      await emitBookingEvent("booking/completed", {
+        bookingId: booking.id as string,
+        customerId: booking.customerId as string,
+        vendorId: booking.vendorId as string,
+        serviceTitle: svc?.title ?? "your booking",
+      });
+    } catch (reviewInviteErr) {
+      logger.warn("booking/completed emit failed", {
+        bookingId: booking.id,
+        error: reviewInviteErr instanceof Error ? reviewInviteErr.message : String(reviewInviteErr),
+      });
+    }
   }
 
   if (event.type === "open_dispute" && updated.status === "disputed" && dispute) {
@@ -720,7 +796,7 @@ export async function feePreview(
     if (match) addOnsMinor += match.priceMinor * sel.quantity;
   }
   const gross = money(svc.price.amountMinor + addOnsMinor);
-  const feeConfig = getFeeConfig();
+  const feeConfig = await getFeeConfigFromDb(createAdminRepository(getDb()));
   const waiver = await createPaymentsRepository(getDb()).findActiveFeeWaiverForVendor(
     asVendorId(svc.vendorId as string),
     new Date(),
@@ -832,7 +908,7 @@ export async function acceptQuoteOrchestrated(
   const svc = await loadActiveService(serviceId);
   const bookable = toBookableService(svc);
 
-  const feeConfig = getFeeConfig();
+  const feeConfig = await getFeeConfigFromDb(createAdminRepository(db));
   const waiver = await createPaymentsRepository(db).findActiveFeeWaiverForVendor(
     quote.vendorId,
     new Date(),

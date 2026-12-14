@@ -19,7 +19,7 @@ export const metadata: Metadata = {
  * NEXT_REDIRECT is never swallowed.
  */
 async function RefreshContent() {
-  const gate = await requireRole("vendor", { requireMfa: true, returnTo: "/vendor/connect" });
+  const gate = await requireRole("vendor", { returnTo: "/vendor/connect" });
   if (!gate.allowed) {
     return null;
   }

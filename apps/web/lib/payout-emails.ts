@@ -1,7 +1,5 @@
 import "server-only";
-import { createLogger } from "@servyn/observability";
-
-const log = createLogger({ service: "web", module: "payout-emails" });
+import { sendEmail } from "@/lib/email";
 
 export interface PayoutEmailPayload {
   to: string;
@@ -9,52 +7,11 @@ export interface PayoutEmailPayload {
   text: string;
 }
 
+/** @deprecated Use sendEmail() from @/lib/email directly. Kept for callers that import this. */
 export async function sendPayoutNotificationEmail(
   payload: PayoutEmailPayload,
 ): Promise<boolean> {
-  const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.RESEND_FROM_EMAIL || "Servyn <notifications@servyn.net>";
-
-  if (!apiKey) {
-    log.info("payout email logged (RESEND_API_KEY not configured)", {
-      to: payload.to,
-      subject: payload.subject,
-    });
-    return false;
-  }
-
-  try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from,
-        to: [payload.to],
-        subject: payload.subject,
-        text: payload.text,
-      }),
-    });
-
-    if (!res.ok) {
-      log.warn("resend email request failed", {
-        status: res.status,
-        subject: payload.subject,
-      });
-      return false;
-    }
-
-    log.info("payout email sent", { subject: payload.subject });
-    return true;
-  } catch (err) {
-    log.warn("payout email error", {
-      subject: payload.subject,
-      error: err instanceof Error ? err.message : String(err),
-    });
-    return false;
-  }
+  return sendEmail(payload);
 }
 
 export function buildFirstConfirmationEmail(input: {

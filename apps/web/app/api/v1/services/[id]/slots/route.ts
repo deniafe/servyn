@@ -72,7 +72,7 @@ export async function GET(
       id: service.id,
       vendorId: service.vendorId,
       durationMinutes: service.durationMinutes,
-      leadTimeMinutes: service.leadTimeMinutes,
+      leadTimeMinutes: Math.max(service.leadTimeMinutes, 24 * 60),
       bufferMinutes: service.bufferMinutes,
     });
 

@@ -17,7 +17,7 @@ import {
   Star,
   Store,
 } from "lucide-react";
-import { useCart } from "@/components/home/CartProvider";
+import { useCart, cartInputFromMarketProduct } from "@/components/home/CartProvider";
 import { MarketProductIllustration } from "@/components/market/MarketProductIllustration";
 import { startOrGetConversation, useDemoFlow } from "@/lib/demo-flow-store";
 import { formatGBP, type MarketProduct, type PricingMode } from "@/lib/mock-market";
@@ -54,7 +54,7 @@ export function MarketProductDetail({ product }: { product: MarketProduct }) {
       : 0;
 
   function handleAddToBasket() {
-    addToCart(product, pricingMode);
+    addToCart(cartInputFromMarketProduct(product, pricingMode));
     const extra = effectiveQty - minQty;
     if (extra > 0) {
       updateQuantity(`${product.id}:${pricingMode}`, extra);
@@ -308,7 +308,7 @@ export function MarketProductDetail({ product }: { product: MarketProduct }) {
           <div className="flex items-start gap-2 rounded-lg border border-line bg-surface-2 p-3 text-xs text-mut">
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-leaf-700" aria-hidden="true" />
             <span>
-              <strong className="text-ink">Protected payment (not escrow):</strong> Held in Stripe
+              <strong className="text-ink">Protected payment:</strong> Held in Stripe
               until you and the seller both confirm delivery, or 48 hours after one of you does.
             </span>
           </div>

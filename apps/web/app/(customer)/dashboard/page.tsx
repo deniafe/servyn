@@ -3,17 +3,16 @@ import { CustomerDashboardClient } from "@/components/demo/CustomerDashboardClie
 import { requireRole } from "@/lib/auth";
 
 async function CustomerDashboardContent() {
-  const gate = await requireRole("customer", { requireMfa: false, returnTo: "/dashboard" });
+  const gate = await requireRole("customer", { returnTo: "/dashboard" });
   if (!gate.allowed) return null;
 
-  const { identity, hasMfa } = gate.session;
+  const { identity } = gate.session;
   const displayName = identity.customerProfile?.displayName ?? "there";
 
   return (
     <CustomerDashboardClient
       displayName={displayName}
       email={identity.user.email}
-      hasMfa={hasMfa}
       isVendor={identity.roles.includes("vendor")}
       isSeller={identity.roles.includes("seller")}
     />

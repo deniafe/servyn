@@ -22,7 +22,7 @@ export async function vendorBookingAction(
   bookingId: string,
   action: BookingActionInput,
 ): Promise<VendorBookingActionResult> {
-  const gate = await requireRole("vendor", { requireMfa: false });
+  const gate = await requireRole("vendor", {});
   if (!gate.allowed || !gate.session.identity.vendorProfile) {
     return { ok: false, error: { code: "FORBIDDEN", message: "Vendor role required." } };
   }
@@ -72,7 +72,7 @@ export async function vendorQuoteAction(
   quoteId: string,
   input: QuoteBuildInput,
 ): Promise<{ readonly ok: boolean; readonly error?: { readonly code: string; readonly message: string } }> {
-  const gate = await requireRole("vendor", { requireMfa: false });
+  const gate = await requireRole("vendor", {});
   if (!gate.allowed || !gate.session.identity.vendorProfile) {
     return { ok: false, error: { code: "FORBIDDEN", message: "Vendor role required." } };
   }

@@ -1,7 +1,12 @@
-import "server-only";
-import { asc, eq, inArray, sql } from "drizzle-orm";
+﻿import "server-only";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { DbExecutor } from "@servyn/db";
 import { vendorProfiles, services, type VendorProfileRow, type ServiceRow } from "@servyn/db";
+import {
+  SellerStorefrontSchema,
+  type StorefrontUpdateInput,
+  type SellerStorefront,
+} from "@servyn/shared";
 import {
   asVendorId,
   asUserId,
@@ -15,6 +20,11 @@ import {
 } from "@servyn/core";
 import { pointWkt } from "./repository";
 import {
+  findActiveProductsBySeller,
+  listActiveProductSellerIds,
+  type ProductRecord,
+} from "./product-repository";
+import {
   VendorGallerySchema,
   VendorSocialLinksSchema,
   ServiceImagesSchema,
@@ -26,7 +36,7 @@ import {
   type ServiceAddOns,
 } from "./schema";
 
-// ─── Domain types ─────────────────────────────────────────────────────────────
+// â”€â”€â”€ Domain types â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export interface VendorProfile {
   id: VendorId;
@@ -45,14 +55,23 @@ export interface VendorProfile {
   connectPayoutsEnabled: boolean;
   connectDetailsSubmitted: boolean;
   isSeller: boolean;
+  /** U24: parsed seller storefront content (defaults when the jsonb is null). */
+  sellerStorefront: SellerStorefront;
   verificationStatus: "unverified" | "pending" | "verified" | "rejected";
-  /** Display value: ratingAvg raw stored integer divided by 100. e.g. 450 → 4.50 */
+  /** Display value: ratingAvg raw stored integer divided by 100. e.g. 450 â†’ 4.50 */
   ratingAvg: number;
   ratingCount: number;
+  /** U21: timestamp when vendor accepted the safeguarding policy (enhanced/childcare tier only) */
+  safeguardingPolicyAcceptedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
 
+/** U24: a seller storefront = its vendor profile + active products. */
+export interface StorefrontBundle {
+  vendor: VendorProfile;
+  products: ProductRecord[];
+}
 export interface VendorService {
   id: ServiceId;
   vendorId: VendorId;
@@ -67,18 +86,19 @@ export interface VendorService {
   depositMinor: number | null;
   serviceArea: string | null;
   bookingModel: "request" | "instant" | "quote";
-  listingStatus: "draft" | "active" | "paused" | "deleted";
+  listingStatus: "draft" | "active" | "paused" | "deleted" | "flagged" | "edit_requested";
   leadTimeMinutes: number;
   bufferMinutes: number;
   createdAt: Date;
   updatedAt: Date;
 }
 
-// ─── Mappers ──────────────────────────────────────────────────────────────────
+// â”€â”€â”€ Mappers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-type VendorProfileSelectRow = Omit<VendorProfileRow, "serviceArea"> & {
+type VendorProfileSelectRow = Omit<VendorProfileRow, "serviceArea" | "sellerStorefront"> & {
   lat: number | null;
   lng: number | null;
+  sellerStorefront?: unknown;
 };
 
 function vendorProfileColumns() {
@@ -95,6 +115,7 @@ function vendorProfileColumns() {
     connectPayoutsEnabled: vendorProfiles.connectPayoutsEnabled,
     connectDetailsSubmitted: vendorProfiles.connectDetailsSubmitted,
     isSeller: vendorProfiles.isSeller,
+    sellerStorefront: vendorProfiles.sellerStorefront,
     verificationStatus: vendorProfiles.verificationStatus,
     ratingAvg: vendorProfiles.ratingAvg,
     ratingCount: vendorProfiles.ratingCount,
@@ -103,6 +124,7 @@ function vendorProfileColumns() {
     policiesText: vendorProfiles.policiesText,
     bookingModel: vendorProfiles.bookingModel,
     categoryId: vendorProfiles.categoryId,
+    safeguardingPolicyAcceptedAt: vendorProfiles.safeguardingPolicyAcceptedAt,
     createdAt: vendorProfiles.createdAt,
     updatedAt: vendorProfiles.updatedAt,
   };
@@ -134,9 +156,11 @@ export function mapVendorProfile(row: VendorProfileSelectRow): VendorProfile {
     connectPayoutsEnabled: row.connectPayoutsEnabled ?? false,
     connectDetailsSubmitted: row.connectDetailsSubmitted ?? false,
     isSeller: row.isSeller,
+    sellerStorefront: SellerStorefrontSchema.parse(row.sellerStorefront ?? {}),
     verificationStatus: row.verificationStatus,
     ratingAvg: row.ratingAvg / 100,
     ratingCount: row.ratingCount,
+    safeguardingPolicyAcceptedAt: row.safeguardingPolicyAcceptedAt ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -167,11 +191,11 @@ export function mapVendorService(row: ServiceRow): VendorService {
   };
 }
 
-// ─── Repository factory ───────────────────────────────────────────────────────
+// â”€â”€â”€ Repository factory â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export function createVendorRepository(executor: DbExecutor) {
   return {
-    // ─── Vendor profiles ───────────────────────────────────────────────────
+    // â”€â”€â”€ Vendor profiles â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     async findVendorProfileBySlug(slug: string): Promise<VendorProfile | null> {
       const [row] = await executor
@@ -198,6 +222,58 @@ export function createVendorRepository(executor: DbExecutor) {
         .where(eq(vendorProfiles.id, id))
         .limit(1);
       return row ? mapVendorProfile(row) : null;
+    },
+    // â”€â”€â”€ U24: seller storefronts â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    async findSellerStorefrontBySlug(slug: string): Promise<StorefrontBundle | null> {
+      const [row] = await executor
+        .select(vendorProfileColumns())
+        .from(vendorProfiles)
+        .where(and(eq(vendorProfiles.slug, slug), sql`${vendorProfiles.isSeller} = true`))
+        .limit(1);
+      if (!row) return null;
+      const vendor = mapVendorProfile(row);
+      return { vendor, products: await findActiveProductsBySeller(executor, vendor.userId) };
+    },
+    async findSellerStorefrontByUserId(userId: string): Promise<StorefrontBundle | null> {
+      const [row] = await executor
+        .select(vendorProfileColumns())
+        .from(vendorProfiles)
+        .where(and(eq(vendorProfiles.userId, userId), sql`${vendorProfiles.isSeller} = true`))
+        .limit(1);
+      if (!row) return null;
+      const vendor = mapVendorProfile(row);
+      return { vendor, products: await findActiveProductsBySeller(executor, vendor.userId) };
+    },
+    async listSellerStorefrontSlugsWithActiveProducts(): Promise<string[]> {
+      const sellerUserIds = await listActiveProductSellerIds(executor);
+      if (sellerUserIds.length === 0) return [];
+      const rows = await executor
+        .select({ slug: vendorProfiles.slug })
+        .from(vendorProfiles)
+        .where(
+          and(
+            sql`${vendorProfiles.isSeller} = true`,
+            inArray(vendorProfiles.userId, sellerUserIds),
+          ),
+        );
+      return rows.map((r) => r.slug);
+    },
+    async updateSellerStorefront(
+      id: string,
+      patch: StorefrontUpdateInput,
+    ): Promise<VendorProfile | null> {
+      const set: Record<string, unknown> = {};
+      if (patch.businessName !== undefined) set["businessName"] = patch.businessName;
+      if (patch.description !== undefined) set["description"] = patch.description;
+      if (patch.storefront !== undefined) set["sellerStorefront"] = patch.storefront;
+      set["updatedAt"] = new Date();
+      const rows = await executor
+        .update(vendorProfiles)
+        .set(set)
+        .where(eq(vendorProfiles.id, id))
+        .returning({ id: vendorProfiles.id });
+      if (rows.length === 0) return null;
+      return this.findVendorProfileById(id);
     },
 
     async listAllVendorSlugs(): Promise<string[]> {
@@ -283,7 +359,7 @@ export function createVendorRepository(executor: DbExecutor) {
       return this.findVendorProfileById(id);
     },
 
-    // ─── Vendor services ───────────────────────────────────────────────────
+    // â”€â”€â”€ Vendor services â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     async findServicesByVendorId(vendorId: string): Promise<VendorService[]> {
       const rows = await executor
@@ -358,7 +434,7 @@ export function createVendorRepository(executor: DbExecutor) {
         bufferMinutes: number;
         images: ServiceImages;
         categoryId: string;
-        listingStatus: "draft" | "active" | "paused" | "deleted";
+        listingStatus: "draft" | "active" | "paused" | "deleted" | "flagged" | "edit_requested";
       }>,
     ): Promise<VendorService | null> {
       const set: Record<string, unknown> = {};
@@ -382,7 +458,7 @@ export function createVendorRepository(executor: DbExecutor) {
 
     async setServiceStatus(
       id: string,
-      status: "draft" | "active" | "paused" | "deleted",
+      status: "draft" | "active" | "paused" | "deleted" | "flagged" | "edit_requested",
     ): Promise<VendorService | null> {
       const [row] = await executor
         .update(services)
@@ -392,7 +468,7 @@ export function createVendorRepository(executor: DbExecutor) {
       return row ? mapVendorService(row) : null;
     },
 
-    // ─── Stripe Connect ────────────────────────────────────────────────────
+    // â”€â”€â”€ Stripe Connect â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     async updateVendorStripeAccountId(
       id: string,
@@ -436,7 +512,7 @@ export function createVendorRepository(executor: DbExecutor) {
 
 export type VendorRepository = ReturnType<typeof createVendorRepository>;
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// â”€â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 function slugifyService(title: string): string {
   return (
@@ -447,3 +523,4 @@ function slugifyService(title: string): string {
       .slice(0, 44) || "service"
   );
 }
+

@@ -8,3 +8,4 @@ export * from "./cancellation";
 export * from "./create-booking";
 export * from "./quotes";
 export * from "./rebook";
+export * from "./favourites-repository";

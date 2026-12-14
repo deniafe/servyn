@@ -69,6 +69,9 @@ function createFakeProvider(opts: {
         usage: { totalTokens: opts.rankTokens ?? 120 },
       });
     },
+    generateText() {
+      return Promise.resolve({ text: "ok", usage: { totalTokens: 10 } });
+    },
     embed() {
       if (opts.embedError) return Promise.reject(opts.embedError);
       return Promise.resolve([Array.from({ length: 1536 }, () => 0.01)]);

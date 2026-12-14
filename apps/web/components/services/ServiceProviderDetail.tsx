@@ -28,6 +28,8 @@ import {
 import { StripeCheckoutDialog } from "@/components/demo/StripeCheckoutDialog";
 import { QuoteRequestFormDialog } from "@/components/booking/QuoteRequestFormDialog";
 import { LeafletServiceMap } from "@/components/services/LeafletServiceMap";
+import { SignInPromptDialog } from "@/components/auth/SignInPromptDialog";
+import { useFavourite } from "@/hooks/use-favourite";
 import {
   createInvoiceAndSend,
   startOrGetConversation,
@@ -120,8 +122,14 @@ function getDiscountedOfferingPrice(
 
 export function ServiceProviderDetail({
   provider,
+  initialSaved = false,
+  vendorProfileId,
 }: {
   provider: ServiceProvider;
+  /** Whether the signed-in customer has already saved this vendor (server-hydrated). */
+  initialSaved?: boolean;
+  /** The DB vendor profile ID used for the favourites API. Undefined for mock/demo vendors. */
+  vendorProfileId?: string;
 }) {
   const router = useRouter();
   const { user } = useUser();
@@ -225,9 +233,13 @@ export function ServiceProviderDetail({
     effectiveAvailability[0]?.id ??
     "";
 
-  const [isSaved, setIsSaved] = React.useState<boolean>(
-    Boolean(provider.defaultSaved),
-  );
+  // U18: wire heart button to real favourites API when a vendorProfileId is provided.
+  const {
+    saved: isSaved,
+    loading: savingLoading,
+    toggle: toggleFavourite,
+  } = useFavourite(vendorProfileId ?? "", initialSaved || Boolean(provider.defaultSaved));
+  const [signInPromptOpen, setSignInPromptOpen] = React.useState(false);
   const [selectedOfferingId, setSelectedOfferingId] = React.useState<
     string | null
   >(null);
@@ -509,7 +521,14 @@ export function ServiceProviderDetail({
                   ? `Remove ${provider.name} from saved`
                   : `Save ${provider.name}`
               }
-              onClick={() => setIsSaved((prev) => !prev)}
+              onClick={() => {
+                if (!user) {
+                  setSignInPromptOpen(true);
+                  return;
+                }
+                void toggleFavourite();
+              }}
+              disabled={savingLoading}
               className={cn(
                 "flex size-10 cursor-pointer items-center justify-center rounded-full border transition-colors",
                 isSaved
@@ -1095,6 +1114,19 @@ export function ServiceProviderDetail({
                     <p className="mt-1 text-[13.5px] leading-relaxed text-ink-2">
                       {review.comment}
                     </p>
+                    {review.vendorReply && (
+                      <div className="ml-12 mt-2 rounded-md border border-line bg-surface-2 px-3 py-2.5">
+                        <p className="text-[11.5px] font-semibold not-italic text-leaf-700">
+                          Response from {provider.name}
+                          {review.vendorRepliedAt && (
+                            <span className="ml-1 font-normal text-mut">
+                              · {new Date(review.vendorRepliedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                            </span>
+                          )}
+                        </p>
+                        <p className="mt-1 text-[13px] italic text-ink-2">{review.vendorReply}</p>
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}
@@ -1345,7 +1377,7 @@ export function ServiceProviderDetail({
               />
               <span>
                 <strong className="font-semibold text-cream">
-                  Protected payment (not escrow).
+                  Protected payment.
                 </strong>{" "}
                 Held in Stripe and released when you and your provider both confirm, or 48 hours
                 after one of you does.{" "}
@@ -1365,7 +1397,8 @@ export function ServiceProviderDetail({
                 aria-hidden="true"
               />
               <span>
-                Free cancellation up to 48h before.{" "}
+                14-day statutory cancellation right (early-start confirmed at checkout) and free
+                cancellation up to 48h before.{" "}
                 <Link
                   href="/refunds"
                   className="font-semibold text-gold-300 underline decoration-gold-300/60 underline-offset-2 hover:text-gold-400"
@@ -1383,6 +1416,13 @@ export function ServiceProviderDetail({
         open={checkoutOpen}
         onOpenChange={setCheckoutOpen}
         onPaid={() => setBookingConfirmed(true)}
+      />
+
+      {/* U18: sign-in prompt for unauthenticated users clicking the heart */}
+      <SignInPromptDialog
+        open={signInPromptOpen}
+        onOpenChange={setSignInPromptOpen}
+        redirectUrl={`/services/${encodeURIComponent(provider.id)}`}
       />
     </div>
   );

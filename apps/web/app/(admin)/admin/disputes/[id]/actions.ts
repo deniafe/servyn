@@ -5,7 +5,7 @@ import { getDb } from "@servyn/db";
 import { asDisputeId, asUserId, AppError, type PaymentId } from "@servyn/core";
 import { createDisputesService } from "@servyn/domain-disputes";
 import { createPaymentsRepository, transitionPayment, type PaymentState } from "@servyn/domain-payments";
-import { requireRole } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 import type { AdminResolveInput } from "@servyn/shared";
 import { emitBookingEvent } from "@/lib/booking-events";
 
@@ -16,7 +16,7 @@ export async function escalateDisputeAction(
   disputeId: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    const gate = await requireRole("admin", { requireMfa: true });
+    const gate = await requireAdminPermission("admin.disputes.resolve");
     if (!gate.allowed) return { ok: false, error: "Admin access required." };
 
     const db = getDb();
@@ -39,7 +39,7 @@ export async function resolveDisputeAction(
   input: AdminResolveInput,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    const gate = await requireRole("admin", { requireMfa: true });
+    const gate = await requireAdminPermission("admin.disputes.resolve");
     if (!gate.allowed) return { ok: false, error: "Admin access required." };
 
     const db = getDb();

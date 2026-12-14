@@ -2,17 +2,29 @@ import { Suspense } from "react";
 import { VendorOnboardingWizard } from "@/components/onboarding/VendorOnboardingWizard";
 import { requireAuth } from "@/lib/auth";
 
-async function VendorOnboardingContent() {
+async function VendorOnboardingContent({ inviteToken }: { inviteToken?: string }) {
   const session = await requireAuth();
   const existingName =
     session.identity.vendorProfile?.businessName ??
     session.identity.customerProfile?.displayName ??
     "";
 
-  return <VendorOnboardingWizard defaultBusinessName={existingName} hasMfa={session.hasMfa} />;
+  return (
+    <VendorOnboardingWizard
+      defaultBusinessName={existingName}
+      inviteToken={inviteToken}
+    />
+  );
 }
 
-export default function VendorOnboardingPage() {
+export default async function VendorOnboardingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ invite?: string }>;
+}) {
+  const params = await searchParams;
+  const inviteToken = params.invite?.trim() || undefined;
+
   return (
     <div className="mx-auto max-w-[640px] rounded-lg border border-line bg-surface p-6 shadow-soft sm:p-8">
       <span className="mb-3 inline-flex rounded-full border border-gold-300 bg-gold-100 px-3 py-1 text-[11.5px] font-bold text-butter-d">
@@ -26,7 +38,7 @@ export default function VendorOnboardingPage() {
       </p>
       <div className="mt-6">
         <Suspense fallback={<div className="h-72 rounded-md bg-surface-2" />}>
-          <VendorOnboardingContent />
+          <VendorOnboardingContent inviteToken={inviteToken} />
         </Suspense>
       </div>
     </div>

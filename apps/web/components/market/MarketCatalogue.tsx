@@ -21,7 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useCart } from "@/components/home/CartProvider";
+import { useCart, cartInputFromMarketProduct } from "@/components/home/CartProvider";
 import { MarketProductIllustration } from "@/components/market/MarketProductIllustration";
 import { startOrGetConversation, useDemoFlow } from "@/lib/demo-flow-store";
 import {
@@ -52,6 +52,7 @@ interface MarketCatalogueProps {
   initialQuery: string;
   initialCategory: "All" | MarketCategory;
   initialMode: PricingMode;
+  showCategoryFilter?: boolean;
 }
 
 export function MarketCatalogue({
@@ -60,6 +61,7 @@ export function MarketCatalogue({
   initialQuery,
   initialCategory,
   initialMode,
+  showCategoryFilter = true,
 }: MarketCatalogueProps) {
   const router = useRouter();
   const { user } = useUser();
@@ -99,7 +101,7 @@ export function MarketCatalogue({
   const {
     items,
     cartCount,
-    subtotal,
+    subtotalMinor,
     openCart,
     addToCart,
     updateQuantity,
@@ -122,7 +124,7 @@ export function MarketCatalogue({
   }, []);
 
   function handleQuickAdd(product: MarketProduct) {
-    addToCart(product, pricingMode);
+    addToCart(cartInputFromMarketProduct(product, pricingMode));
     setAddedId(product.id);
     window.clearTimeout(timerRef.current);
     timerRef.current = window.setTimeout(() => {
@@ -165,7 +167,7 @@ export function MarketCatalogue({
 
   const remainingForFreeDelivery = Math.max(
     0,
-    FREE_DELIVERY_THRESHOLD - subtotal,
+    FREE_DELIVERY_THRESHOLD - subtotalMinor / 100,
   );
   const hasActiveFilter = selectedCategory !== "All" || trimmedQuery.length > 0;
 
@@ -314,50 +316,52 @@ export function MarketCatalogue({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            {allCategories.map((category) => {
-              const isSelected = selectedCategory === category;
-              const count =
-                category === "All"
-                  ? queryMatching.length
-                  : queryMatching.filter((p) => p.category === category).length;
+          {showCategoryFilter && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {allCategories.map((category) => {
+                const isSelected = selectedCategory === category;
+                const count =
+                  category === "All"
+                    ? queryMatching.length
+                    : queryMatching.filter((p) => p.category === category).length;
 
-              return (
-                <motion.button
-                  key={category}
-                  type="button"
-                  aria-pressed={isSelected}
-                  whileTap={{ scale: 0.96 }}
-                  onClick={() => setSelectedCategory(category)}
-                  className={cn(
-                    "relative z-[1] inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors",
-                    isSelected
-                      ? "border-transparent text-cream"
-                      : "border-line-2 bg-surface text-ink-2 hover:border-leaf-700",
-                  )}
-                >
-                  {isSelected && (
-                    <motion.span
-                      layoutId="market-category-pill"
-                      transition={APPLE_SPRING_SNAPPY}
-                      className="absolute inset-0 -z-[1] rounded-full bg-leaf-900 shadow-xs"
-                    />
-                  )}
-                  <span>{category}</span>
-                  <span
+                return (
+                  <motion.button
+                    key={category}
+                    type="button"
+                    aria-pressed={isSelected}
+                    whileTap={{ scale: 0.96 }}
+                    onClick={() => setSelectedCategory(category)}
                     className={cn(
-                      "rounded-full px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums",
+                      "relative z-[1] inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors",
                       isSelected
-                        ? "bg-cream/15 text-cream"
-                        : "bg-surface-2 text-mut",
+                        ? "border-transparent text-cream"
+                        : "border-line-2 bg-surface text-ink-2 hover:border-leaf-700",
                     )}
                   >
-                    {count}
-                  </span>
-                </motion.button>
-              );
-            })}
-          </div>
+                    {isSelected && (
+                      <motion.span
+                        layoutId="market-category-pill"
+                        transition={APPLE_SPRING_SNAPPY}
+                        className="absolute inset-0 -z-[1] rounded-full bg-leaf-900 shadow-xs"
+                      />
+                    )}
+                    <span>{category}</span>
+                    <span
+                      className={cn(
+                        "rounded-full px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums",
+                        isSelected
+                          ? "bg-cream/15 text-cream"
+                          : "bg-surface-2 text-mut",
+                      )}
+                    >
+                      {count}
+                    </span>
+                  </motion.button>
+                );
+              })}
+            </div>
+          )}
 
           <div className="relative">
             <select
@@ -511,7 +515,7 @@ export function MarketCatalogue({
                 >
                   {/* Editorial Product Plinth */}
                   <Link
-                    href={`/market/${encodeURIComponent(product.slug ?? product.id)}`}
+                    href={product.categorySlug && product.slug ? `/market/${encodeURIComponent(product.categorySlug)}/${encodeURIComponent(product.slug)}` : `/market`}
                     className="relative flex aspect-[4/3.35] items-center justify-center overflow-hidden border-b border-line/70 bg-linear-to-b from-surface-2 via-gold-50/70 to-butter/55 p-5"
                   >
                     {pricingMode === "bulk" ? (
@@ -558,7 +562,7 @@ export function MarketCatalogue({
                     </p>
 
                     <Link
-                      href={`/market/${encodeURIComponent(product.slug ?? product.id)}`}
+                      href={product.categorySlug && product.slug ? `/market/${encodeURIComponent(product.categorySlug)}/${encodeURIComponent(product.slug)}` : `/market`}
                       className="mt-1 block font-serif text-[16px] leading-snug font-semibold text-ink hover:text-leaf-700"
                     >
                       {product.name}

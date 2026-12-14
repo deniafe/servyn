@@ -55,6 +55,8 @@ export interface CreateBookingInput {
   readonly policyVersionId: PolicyVersionId;
   readonly quoteId?: QuoteId;
   readonly nowUtc: Date;
+  // U21: opaque JSON for enhanced-tier (childcare) bookings
+  readonly childcareDetails?: unknown;
 }
 
 /** Gross price = service price + Σ add-on line (price × quantity), integer pence. */
@@ -164,6 +166,7 @@ export async function createBookingWithEvent(
     paymentId: null,
     policyVersionId: input.policyVersionId,
     ...(input.eventDetails ? { eventDetails: input.eventDetails } : {}),
+    ...(input.childcareDetails ? { childcareDetails: input.childcareDetails } : {}),
   });
 
   await repo.insertBookingEvent({

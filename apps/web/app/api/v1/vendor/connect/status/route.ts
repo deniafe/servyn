@@ -10,7 +10,7 @@ import { createConnectService } from "@/lib/connect-service";
 const logger = createLogger({ service: "web", module: "api.vendor.connect.status" });
 
 export async function GET(): Promise<NextResponse> {
-  const gate = await requireRole("vendor", { requireMfa: true, returnTo: "/vendor/connect" });
+  const gate = await requireRole("vendor", { returnTo: "/vendor/connect" });
   if (!gate.allowed) {
     return NextResponse.json(
       { ok: false, error: { code: "FORBIDDEN", message: "Vendor role required." } },

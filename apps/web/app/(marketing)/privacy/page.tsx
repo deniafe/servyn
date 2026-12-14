@@ -520,8 +520,7 @@ export default function PrivacyPolicyPage() {
         <ul className="mt-3 list-disc space-y-1.5 pl-5">
           <li>All traffic to Servyn is encrypted in transit using HTTPS.</li>
           <li>
-            Access to personal information is limited to people who need it for their role, with
-            multi-factor authentication on administrative accounts.
+            Access to personal information is limited to people who need it for their role, with a separate sign-in and role checks for administrative accounts.
           </li>
           <li>Card payments are handled by Stripe, which is certified to PCI DSS Level 1.</li>
           <li>Precise addresses and verification documents are never sent to public web pages.</li>

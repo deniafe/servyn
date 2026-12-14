@@ -7,8 +7,8 @@ import { CartProvider } from "@/components/home/CartProvider";
 import { CookieNotice } from "@/components/home/CookieNotice";
 import { MotionProvider } from "@/components/home/MotionProvider";
 import { PostHogProvider } from "@/components/observability/PostHogProvider";
-import { ReferralCapture } from "@/components/demo/ReferralCapture";
 import { servynClerkAppearance } from "@/lib/clerk-appearance";
+import { Toaster } from "sonner";
 import "./globals.css";
 
 const inter = Inter({
@@ -50,9 +50,19 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                   {children}
                   <CartDrawer />
                   <CookieNotice />
-                  <Suspense fallback={null}>
-                    <ReferralCapture />
-                  </Suspense>
+                  <Toaster
+                    position="bottom-right"
+                    richColors
+                    toastOptions={{
+                      style: {
+                        fontFamily: "var(--font-sans)",
+                        borderRadius: "var(--sv-r-md)",
+                        border: "1px solid var(--sv-line)",
+                        background: "var(--sv-surface)",
+                        color: "var(--sv-ink)",
+                      },
+                    }}
+                  />
                 </CartProvider>
               </MotionProvider>
             </PostHogProvider>

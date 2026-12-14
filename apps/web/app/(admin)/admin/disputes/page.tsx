@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { requireRole } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
+import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 import { getDb } from "@servyn/db";
 import { createDisputesRepository } from "@servyn/domain-disputes";
 import { AdminDisputeListClient } from "@/components/admin/disputes/AdminDisputeListClient";
@@ -11,8 +12,8 @@ export const metadata: Metadata = {
 };
 
 async function AdminDisputesContent() {
-  const gate = await requireRole("admin", { requireMfa: true, returnTo: "/admin/disputes" });
-  if (!gate.allowed) return null;
+  const gate = await requireAdminPermission("admin.disputes.resolve");
+  if (!gate.allowed) return <AdminForbiddenCard />;
 
   const db = getDb();
   const repo = createDisputesRepository(db);

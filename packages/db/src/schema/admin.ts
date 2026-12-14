@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, check, index, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { bigint, check, index, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { users } from "./identity";
 
 // ── support_tickets ───────────────────────────────────────────────────────────
@@ -18,7 +18,11 @@ export const supportTickets = pgTable(
     queue: text("queue")
       .notNull()
       .default("general")
-      .$type<"general" | "payments" | "disputes" | "safety" | "technical">(),
+      .$type<
+        "general" | "payments" | "disputes" | "safety" | "technical" | "listing_reports"
+      >(),
+    body: text("body"), // optional detailed description (U29)
+    notes: jsonb("notes"), // admin-only internal notes array (U29)
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -32,7 +36,7 @@ export const supportTickets = pgTable(
     ),
     check(
       "support_tickets_queue_check",
-      sql`${t.queue} IN ('general', 'payments', 'disputes', 'safety', 'technical')`,
+      sql`${t.queue} IN ('general', 'payments', 'disputes', 'safety', 'technical', 'listing_reports')`,
     ),
   ],
 );
@@ -48,7 +52,7 @@ export const exportJobs = pgTable(
     vendorId: text("vendor_id")
       .notNull()
       .references(() => users.id), // FK to users; vendors are users
-    kind: text("kind").notNull().$type<"transactions" | "bookings" | "tax_summary">(),
+    kind: text("kind").notNull().$type<"transactions" | "bookings" | "tax_summary" | "gdpr_export" | "audit_log">(),
     format: text("format").notNull().$type<"csv" | "pdf">(),
     state: text("state")
       .notNull()
@@ -63,7 +67,7 @@ export const exportJobs = pgTable(
   (t) => [
     index("export_jobs_vendor_id_idx").on(t.vendorId),
     index("export_jobs_state_idx").on(t.state),
-    check("export_jobs_kind_check", sql`${t.kind} IN ('transactions', 'bookings', 'tax_summary')`),
+    check("export_jobs_kind_check", sql`${t.kind} IN ('transactions', 'bookings', 'tax_summary', 'gdpr_export', 'audit_log')`),
     check("export_jobs_format_check", sql`${t.format} IN ('csv', 'pdf')`),
     check(
       "export_jobs_state_check",
@@ -99,3 +103,31 @@ export const auditLog = pgTable(
 
 export type AuditLogRow = typeof auditLog.$inferSelect;
 export type NewAuditLogRow = typeof auditLog.$inferInsert;
+
+// ── fee_config ────────────────────────────────────────────────────────────────
+// Singleton row (id = 'singleton') — the platform fee configuration (AD-32).
+// U34 (AD-49): sellerOnboardingMode added as a nullable column; defaults to 'open' in Zod.
+export const feeConfig = pgTable(
+  "fee_config",
+  {
+    id: text("id").primaryKey().default("singleton"),
+    model: text("model").notNull().$type<"on_top" | "taken_out">(),
+    pctBps: integer("pct_bps").notNull(),
+    // U34: curated seller onboarding mode — null treated as 'open' at app layer
+    sellerOnboardingMode: text("seller_onboarding_mode")
+      .$type<"open" | "invite_only" | "approval_only">(),
+    updatedBy: text("updated_by").references(() => users.id),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("fee_config_model_check", sql`${t.model} IN ('on_top', 'taken_out')`),
+    check("fee_config_pct_bps_check", sql`${t.pctBps} >= 0 AND ${t.pctBps} <= 10000`),
+    check(
+      "fee_config_seller_onboarding_mode_check",
+      sql`${t.sellerOnboardingMode} IS NULL OR ${t.sellerOnboardingMode} IN ('open', 'invite_only', 'approval_only')`,
+    ),
+  ],
+);
+
+export type FeeConfigRow = typeof feeConfig.$inferSelect;
+export type NewFeeConfigRow = typeof feeConfig.$inferInsert;

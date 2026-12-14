@@ -105,7 +105,7 @@ export interface ServiceEmbeddingSourceRow {
   title: string;
   description: string | null;
   categoryName: string;
-  listingStatus: "draft" | "active" | "paused" | "deleted";
+  listingStatus: "draft" | "active" | "paused" | "deleted" | "flagged" | "edit_requested";
   vendorLat: number | null;
   vendorLng: number | null;
 }

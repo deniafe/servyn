@@ -1,5 +1,5 @@
 import "server-only";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, gte, lte } from "drizzle-orm";
 import type { DbExecutor } from "@servyn/db";
 import {
   disputes,
@@ -75,6 +75,10 @@ export interface DisputeWithBooking extends Dispute {
 
 export interface AdminDisputeFilters {
   state?: DisputeState | "all";
+  /** Inclusive lower bound on `disputes.opened_at` (U16 spec: date-range filter). */
+  openedFrom?: Date;
+  /** Inclusive upper bound on `disputes.opened_at` (U16 spec: date-range filter). */
+  openedTo?: Date;
 }
 
 export interface AuditLogEntry {
@@ -285,9 +289,13 @@ export function createDisputesRepository(executor: DbExecutor) {
         .leftJoin(customerProfiles, eq(bookings.customerId, customerProfiles.userId))
         .leftJoin(payments, eq(payments.bookingId, bookings.id))
         .where(
-          filters.state && filters.state !== "all"
-            ? eq(disputes.state, filters.state)
-            : undefined,
+          and(
+            filters.state && filters.state !== "all"
+              ? eq(disputes.state, filters.state)
+              : undefined,
+            filters.openedFrom ? gte(disputes.openedAt, filters.openedFrom) : undefined,
+            filters.openedTo ? lte(disputes.openedAt, filters.openedTo) : undefined,
+          ),
         )
         .orderBy(desc(disputes.openedAt));
 
@@ -369,9 +377,10 @@ export function createDisputesRepository(executor: DbExecutor) {
       };
     },
 
-    async insertAuditLog(entry: AuditLogEntry): Promise<void> {
+    async insertAuditLog(entry: AuditLogEntry): Promise<string> {
+      const id = newUlid();
       await executor.insert(auditLog).values({
-        id: newUlid(),
+        id,
         actorId: entry.actorId as string,
         action: entry.action,
         resourceType: entry.resourceType,
@@ -379,6 +388,7 @@ export function createDisputesRepository(executor: DbExecutor) {
         metadata: entry.metadata ?? null,
         at: Date.now(),
       });
+      return id;
     },
   };
 }

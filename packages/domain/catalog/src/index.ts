@@ -6,3 +6,4 @@ export * from "./locations";
 export * from "./service";
 export * from "./vendor-repository";
 export * from "./search";
+export * from "./product-repository";

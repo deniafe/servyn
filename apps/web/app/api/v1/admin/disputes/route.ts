@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@servyn/db";
 import { createDisputesRepository } from "@servyn/domain-disputes";
-import { requireRole } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 import { appErrorResponse } from "@/lib/api-guard";
 import type { DisputeState } from "@servyn/shared";
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
   try {
-    const gate = await requireRole("admin", { requireMfa: true });
+    const gate = await requireAdminPermission("admin.disputes.resolve");
     if (!gate.allowed) return NextResponse.json({ ok: false, error: { code: "FORBIDDEN", message: "Admin access required." } }, { status: 403 });
 
     const url = new URL(req.url);

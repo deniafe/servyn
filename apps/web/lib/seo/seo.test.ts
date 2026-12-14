@@ -117,14 +117,37 @@ describe("JSON-LD builders", () => {
       retailPrice: 12.5,
       currency: "GBP",
       availability: "InStock",
+      images: ["https://cdn.example.com/shea-1.jpg"],
+      reviewCount: 12,
+      ratingValue: 4.8,
     });
     expect(product).toMatchObject({
       "@type": "Product",
+      image: ["https://cdn.example.com/shea-1.jpg"],
+      aggregateRating: {
+        "@type": "AggregateRating",
+        ratingValue: "4.8",
+        reviewCount: 12,
+      },
       offers: {
         price: "12.50",
         availability: "https://schema.org/InStock",
       },
     });
+    expect(
+      buildProductSchema({
+        name: "Raw Shea Butter",
+        description: "Unrefined Ghanaian shea butter",
+        url: `${SITE_URL}/market/shea`,
+        seller: "Nana's Naturals",
+        retailPrice: 12.5,
+        currency: "GBP",
+        availability: "OutOfStock",
+        images: [],
+        reviewCount: 2,
+        ratingValue: 4.8,
+      }),
+    ).not.toHaveProperty("aggregateRating");
 
     expect(
       buildBreadcrumbSchema([

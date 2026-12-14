@@ -28,7 +28,6 @@ export async function GET(): Promise<NextResponse> {
     vendorProfile: current.identity.vendorProfile,
     roles: current.identity.roles,
     activeRole: current.activeRole,
-    hasMfa: current.hasMfa,
   });
 }
 

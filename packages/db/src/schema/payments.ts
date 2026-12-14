@@ -8,11 +8,10 @@ export const feeWaivers = pgTable(
   {
     id: text("id").primaryKey(), // ULID
     vendorId: text("vendor_id")
-      .notNull()
       .references(() => vendorProfiles.id),
     kind: text("kind").notNull().$type<"early_adopter" | "promo">(),
     startsOn: timestamp("starts_on", { withTimezone: true }).notNull(),
-    endsOn: timestamp("ends_on", { withTimezone: true }).notNull(),
+    endsOn: timestamp("ends_on", { withTimezone: true }), // nullable — null means open-ended
     feeOverrideBps: integer("fee_override_bps").notNull(), // basis points; 0 = fee-free
     promoCode: text("promo_code"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

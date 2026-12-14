@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 };
 
 async function EarningsContent() {
-  const gate = await requireRole("vendor", { requireMfa: true, returnTo: "/vendor/earnings" });
+  const gate = await requireRole("vendor", { returnTo: "/vendor/earnings" });
   if (!gate.allowed) return null;
 
   const { session } = gate;

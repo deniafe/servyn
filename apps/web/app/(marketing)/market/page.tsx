@@ -66,6 +66,8 @@ async function loadLiveMarketProducts(
     ]);
 
     const labelById = new Map(taxonomyRows.map((row) => [row.id as string, row.name]));
+    const slugById = new Map(taxonomyRows.map((row) => [row.id as string, row.slug]));
+    const slugByLabel = new Map(taxonomyRows.map((row) => [row.name, row.slug]));
     const statsMap = await loadMarketplaceStatsMap(rows);
 
     return rows.map((row, idx) => {
@@ -83,6 +85,7 @@ async function loadLiveMarketProducts(
       return {
         id: row.id as MarketProductId,
         slug: row.slug,
+        categorySlug: (row.categoryId ? slugById.get(row.categoryId) : undefined) ?? slugByLabel.get(row.category) ?? undefined,
         ownerUserId: row.ownerUserId,
         photos: Array.isArray(row.photos) ? row.photos : [],
         stock: row.stock ?? 20,

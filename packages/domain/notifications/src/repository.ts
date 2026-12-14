@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, lt, desc } from "drizzle-orm";
 import type { DbExecutor } from "@servyn/db";
 import { notifications, type NotificationRow, type NewNotificationRow } from "@servyn/db";
 import {
@@ -14,7 +14,7 @@ import {
   NotificationPayloadSchema,
   type NotificationChannel,
   type NotificationPayload,
-} from "./schema.js";
+} from "./schema";
 
 export interface Notification {
   id: NotificationId;
@@ -60,6 +60,24 @@ export function createNotificationsRepository(executor: DbExecutor) {
       return rows.map(mapNotification);
     },
 
+    async findPagedByUserId(
+      userId: UserId,
+      opts: { limit: number; before?: string },
+    ): Promise<Notification[]> {
+      const cap = Math.min(opts.limit, 50);
+      const conditions = [eq(notifications.userId, userId)];
+      if (opts.before) {
+        conditions.push(lt(notifications.createdAt, new Date(opts.before)));
+      }
+      const rows = await executor
+        .select()
+        .from(notifications)
+        .where(and(...conditions))
+        .orderBy(desc(notifications.createdAt))
+        .limit(cap);
+      return rows.map(mapNotification);
+    },
+
     async markAsRead(id: NotificationId): Promise<Notification> {
       const [row] = await executor
         .update(notifications)
@@ -68,6 +86,29 @@ export function createNotificationsRepository(executor: DbExecutor) {
         .returning();
       if (!row) throw new Error("Mark notification read returned no row");
       return mapNotification(row);
+    },
+
+    async markAllReadForUser(userId: UserId): Promise<void> {
+      await executor
+        .update(notifications)
+        .set({ readAt: new Date() })
+        .where(and(eq(notifications.userId, userId), isNull(notifications.readAt)));
+    },
+
+    /**
+     * Find a single notification by its ID, verifying it belongs to the given
+     * user. Returns null if not found or the notification belongs to another user.
+     */
+    async findByIdForUser(
+      id: NotificationId,
+      userId: UserId,
+    ): Promise<Notification | null> {
+      const [row] = await executor
+        .select()
+        .from(notifications)
+        .where(and(eq(notifications.id, id), eq(notifications.userId, userId)))
+        .limit(1);
+      return row ? mapNotification(row) : null;
     },
   };
 }

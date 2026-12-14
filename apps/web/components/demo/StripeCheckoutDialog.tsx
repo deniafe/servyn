@@ -4,9 +4,10 @@ import * as React from "react";
 import Link from "next/link";
 import { useAuth } from "@clerk/nextjs";
 import { loadStripe, type Stripe, type StripeCardElement } from "@stripe/stripe-js";
-import { Check, CheckCircle2, Copy, CreditCard, Gift, Lock, ShieldCheck } from "lucide-react";
+import { Check, CheckCircle2, Copy, CreditCard, Lock, ShieldCheck, X } from "lucide-react";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -17,7 +18,6 @@ import {
   computeServynFeeMinor,
   formatMinorGBP,
   markInvoicePaidHeld,
-  useDemoFlow,
   type DemoInvoice,
 } from "@/lib/demo-flow-store";
 
@@ -47,13 +47,12 @@ export function StripeCheckoutDialog({
   onPaid,
 }: StripeCheckoutDialogProps) {
   const { isSignedIn } = useAuth();
-  const { referralCreditActive } = useDemoFlow();
-  const [applyReferral, setApplyReferral] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [paidDone, setPaidDone] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [cardReady, setCardReady] = React.useState(false);
   const [copiedCard, setCopiedCard] = React.useState(false);
+  const [earlyStartAccepted, setEarlyStartAccepted] = React.useState(false);
 
   const cardMountRef = React.useRef<HTMLDivElement | null>(null);
   const stripeRef = React.useRef<Stripe | null>(null);
@@ -110,15 +109,14 @@ export function StripeCheckoutDialog({
       setPaidDone(false);
       setError(null);
       setLoading(false);
-      setApplyReferral(false);
+      setEarlyStartAccepted(false);
     }
     onOpenChange(nextOpen);
   }
 
   if (!invoice) return null;
 
-  const useReferral = referralCreditActive && applyReferral;
-  const effectiveFeeMinor = computeServynFeeMinor(invoice.subtotalMinor, useReferral);
+  const effectiveFeeMinor = computeServynFeeMinor(invoice.subtotalMinor, false);
   const effectiveTotalMinor = invoice.subtotalMinor + effectiveFeeMinor;
 
   async function handlePay() {
@@ -172,7 +170,7 @@ export function StripeCheckoutDialog({
         return;
       }
 
-      markInvoicePaidHeld(invoice.id, data.sessionId, useReferral);
+      markInvoicePaidHeld(invoice.id, data.sessionId, false);
       setPaidDone(true);
       setLoading(false);
       onPaid?.(invoice.id);
@@ -184,17 +182,33 @@ export function StripeCheckoutDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto overscroll-contain border-line bg-surface p-4 sm:p-6">
-        <DialogHeader>
-          <DialogTitle className="font-serif text-xl text-ink">
-            {paidDone ? "Payment protected by Servyn" : "Stripe Protected Checkout"}
-          </DialogTitle>
-          <DialogDescription className="text-xs text-mut">
-            {paidDone
-              ? "Your payment succeeded. Funds are held in Stripe (not escrow) until you and your provider both confirm, or 48 hours after one of you does."
-              : "Processed and held in Stripe (not escrow) until you and your provider both confirm, or 48 hours after one of you does."}
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent
+        showCloseButton={false}
+        className="flex max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-md flex-col gap-0 overflow-hidden border-line bg-surface p-0 sm:gap-0 sm:p-0"
+      >
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-6">
+          <DialogHeader className="gap-1">
+            <DialogTitle className="font-serif text-xl text-ink">
+              {paidDone ? "Payment protected by Servyn" : "Stripe Protected Checkout"}
+            </DialogTitle>
+            <DialogDescription className="text-xs text-mut">
+              {paidDone
+                ? "Your payment succeeded. Funds are held in Stripe (never in Servyn's bank account) until you and your provider both confirm, or 48 hours after one of you does."
+                : "Processed and held in Stripe (never in Servyn's bank account) until you and your provider both confirm, or 48 hours after one of you does."}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogClose asChild>
+            <button
+              type="button"
+              aria-label="Close"
+              className="mt-0.5 inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-mut transition-colors hover:bg-surface-2 hover:text-ink"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </button>
+          </DialogClose>
+        </div>
+
+        <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
 
         {!isSignedIn ? (
           <div className="space-y-4 py-2">
@@ -269,30 +283,13 @@ export function StripeCheckoutDialog({
                 </p>
               ) : null}
 
-              {referralCreditActive ? (
-                <label className="mt-3 flex cursor-pointer items-center justify-between rounded-md border border-leaf-200 bg-mint/40 px-3 py-2 text-[11.5px] font-semibold text-mint-d">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Gift className="size-3.5" aria-hidden="true" />
-                    <span>Apply 5% referral fee discount</span>
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={applyReferral}
-                    onChange={(e) => setApplyReferral(e.target.checked)}
-                    className="size-3.5 accent-leaf-700"
-                  />
-                </label>
-              ) : null}
-
               <div className="mt-3 space-y-1.5 border-t border-line pt-3">
                 <div className="flex justify-between text-ink-2">
                   <span>Agreed price (100% to provider)</span>
                   <span className="tabular-nums">{formatMinorGBP(invoice.subtotalMinor)}</span>
                 </div>
                 <div className="flex justify-between text-mut">
-                  <span>
-                    Servyn protected payment fee ({useReferral ? "5% referral rate" : "10%"})
-                  </span>
+                  <span>Servyn protected payment fee (10%)</span>
                   <span className="tabular-nums">{formatMinorGBP(effectiveFeeMinor)}</span>
                 </div>
                 <div className="flex justify-between border-t border-line pt-1.5 font-serif text-base font-semibold text-ink">
@@ -360,10 +357,27 @@ export function StripeCheckoutDialog({
             <div className="flex items-start gap-2 rounded-md border border-gold-300 bg-gold-50 p-3 text-[11.5px] text-ink-2">
               <ShieldCheck className="mt-0.5 size-4 shrink-0 text-gold-600" aria-hidden="true" />
               <span>
-                <strong>Protected payment (not escrow):</strong> Held in Stripe until you and your
+                <strong>Protected payment:</strong> Held in Stripe (never in Servyn&apos;s bank account) until you and your
                 provider both confirm, or 48 hours after one of you does.
               </span>
             </div>
+
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-md border border-line bg-surface-2 p-3 text-[11.5px] leading-relaxed text-ink-2">
+              <input
+                type="checkbox"
+                checked={earlyStartAccepted}
+                onChange={(e) => setEarlyStartAccepted(e.target.checked)}
+                className="mt-0.5 size-4 shrink-0 accent-leaf-600"
+              />
+              <span>
+                I understand my{" "}
+                <Link href="/refunds" className="font-semibold text-leaf-700 underline">
+                  14-day statutory right to cancel
+                </Link>{" "}
+                and expressly request the service/order to start within 14 days (once a service is
+                fully provided, the 14-day right ends).
+              </span>
+            </label>
 
             {error ? (
               <p
@@ -384,7 +398,7 @@ export function StripeCheckoutDialog({
               </button>
               <button
                 type="button"
-                disabled={loading || (hasStripeKey && !cardReady)}
+                disabled={loading || !earlyStartAccepted || (hasStripeKey && !cardReady)}
                 onClick={() => void handlePay()}
                 className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-linear-to-b from-grad-gold-1 to-grad-gold-2 px-6 py-2.5 text-sm font-semibold text-gold-ink shadow-gold transition-all hover:brightness-105 disabled:opacity-60"
               >
@@ -398,6 +412,7 @@ export function StripeCheckoutDialog({
             </DialogFooter>
           </div>
         )}
+        </div>
       </DialogContent>
     </Dialog>
   );

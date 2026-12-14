@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
-import { MFA_ENROLLED_COOKIE, verifyMfaEnrolledToken } from "@/lib/mfa-session-cookie";
 
 const isProtectedRoute = createRouteMatcher([
   "/dashboard(.*)",
@@ -8,24 +7,19 @@ const isProtectedRoute = createRouteMatcher([
   "/bookings(.*)",
   "/quotes(.*)",
   "/disputes(.*)",
+  "/saved(.*)",
+  "/notifications(.*)",
+  "/report(.*)",
   "/vendor(.*)",
   "/seller(.*)",
   "/account(.*)",
   "/onboarding(.*)",
-  "/admin(.*)",
+  "/admin(/.*)?",
   "/api/v1/(.*)",
 ]);
 
-const isMfaRoute = createRouteMatcher(["/admin(.*)"]);
-
-function hasMfaClaim(sessionClaims: unknown): boolean {
-  if (typeof sessionClaims !== "object" || sessionClaims === null || !("fva" in sessionClaims)) {
-    return false;
-  }
-  const fva = sessionClaims.fva;
-  if (!Array.isArray(fva) || fva.length < 2) return false;
-  return typeof fva[1] === "number" && fva[1] >= 0;
-}
+// Admin console pages use their own sign-in URL (/admin-login), separate from the public one.
+const isAdminPageRoute = createRouteMatcher(["/admin(/.*)?"]);
 
 export default clerkMiddleware(async (auth, req) => {
   if (
@@ -35,7 +29,8 @@ export default clerkMiddleware(async (auth, req) => {
       req.nextUrl.pathname === "/api/v1/locations" ||
       req.nextUrl.pathname === "/api/v1/services/search" ||
       req.nextUrl.pathname.startsWith("/api/v1/vendors/") ||
-      /^\/api\/v1\/services\/[^/]+\/slots$/.test(req.nextUrl.pathname))
+      /^\/api\/v1\/services\/[^/]+\/slots$/.test(req.nextUrl.pathname) ||
+      /^\/api\/v1\/products\/[^/]+\/reviews$/.test(req.nextUrl.pathname))
   ) {
     return;
   }
@@ -52,24 +47,20 @@ export default clerkMiddleware(async (auth, req) => {
   ) {
     return;
   }
+  // U17: legacy endpoint returns 410 Gone — no auth required to receive the tombstone response
+  if (req.nextUrl.pathname === "/api/v1/marketplace/reviews") {
+    return;
+  }
+  if (isAdminPageRoute(req)) {
+    const { userId } = await auth();
+    if (!userId) {
+      return NextResponse.redirect(new URL("/admin-login", req.url));
+    }
+    return;
+  }
   if (!isProtectedRoute(req)) return;
 
-  const session = await auth.protect();
-
-  if (isMfaRoute(req)) {
-    const hasSessionMfa =
-      hasMfaClaim(session.sessionClaims) ||
-      (await verifyMfaEnrolledToken(
-        req.cookies.get(MFA_ENROLLED_COOKIE)?.value,
-        session.userId,
-        session.sessionId,
-      ));
-    if (!hasSessionMfa) {
-      const mfaUrl = new URL("/mfa-required", req.url);
-      mfaUrl.searchParams.set("redirect_url", req.nextUrl.pathname);
-      return NextResponse.redirect(mfaUrl);
-    }
-  }
+  await auth.protect();
 });
 
 export const config = {

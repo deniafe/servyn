@@ -29,7 +29,7 @@ describe("aiMatch", () => {
   it("skips provider and returns classic results when hasConsent is false", async () => {
     const generateObject = vi.fn();
     const embed = vi.fn();
-    const provider: LlmProvider = { generateObject, embed };
+    const provider: LlmProvider = { generateObject, generateText: vi.fn(), embed };
     const classicSearch = vi.fn(() => Promise.resolve([CLASSIC_ROW]));
 
     const res = await aiMatch({
@@ -53,6 +53,7 @@ describe("aiMatch", () => {
   it("falls back to classic search when AI pipeline fails", async () => {
     const provider: LlmProvider = {
       generateObject: vi.fn(() => Promise.reject(new Error("LLM unavailable"))),
+      generateText: vi.fn(),
       embed: vi.fn(() => Promise.resolve([])),
     };
     const classicSearch = vi.fn(() => Promise.resolve([CLASSIC_ROW]));
@@ -99,6 +100,7 @@ describe("aiMatch", () => {
           usage: { totalTokens: 90 },
         });
       },
+      generateText: vi.fn(),
       embed: vi.fn(() => Promise.resolve([Array.from({ length: 1536 }, () => 0.02)])),
     };
 

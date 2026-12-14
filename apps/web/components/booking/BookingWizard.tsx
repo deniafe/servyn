@@ -16,6 +16,9 @@ import { PolicyAcknowledgementDialog } from "./PolicyAcknowledgementDialog";
 import { SlotTakenDialog } from "./SlotTakenDialog";
 import { PaymentFailedDialog } from "./PaymentFailedDialog";
 import { ProtectedPaymentPopover } from "./ProtectedPaymentPopover";
+import { ChildcareDetailsStep } from "./ChildcareDetailsStep";
+import { ParentalConsentDialog } from "./ParentalConsentDialog";
+import type { ChildcareDetails } from "@servyn/shared";
 import {
   createBookingAction,
   feePreviewAction,
@@ -37,12 +40,15 @@ export interface BookingWizardProps {
   testPaymentsEnabled: boolean;
   rebookAddOns: ReadonlyArray<{ id: string; quantity: number }>;
   rebookNotes: string | null;
+  /** True when the service category has trust_tier = "enhanced" and the flag is on */
+  isEnhancedTier?: boolean;
 }
 
-const stepNamesFor = (isRequest: boolean): string[] => [
+const stepNamesFor = (isRequest: boolean, isEnhanced: boolean): string[] => [
   "Add-ons",
   "Date & time",
   "Details",
+  ...(isEnhanced ? ["Child details"] : []),
   "Review",
   isRequest ? "Send request" : "Pay",
 ];
@@ -54,6 +60,7 @@ function pence(minor: number): string {
 export function BookingWizard(props: BookingWizardProps) {
   const router = useRouter();
   const isRequestModel = props.bookingModel === "request";
+  const isEnhanced = props.isEnhancedTier === true;
 
   const [step, setStep] = React.useState(1);
   const [selectedAddOns, setSelectedAddOns] = React.useState<SelectedAddOnState[]>(() =>
@@ -72,6 +79,17 @@ export function BookingWizard(props: BookingWizardProps) {
     notes: props.rebookNotes ?? "",
     extras: { deliveryOption: "delivery", setUpPackDown: "", guestCount: "" },
   });
+  const [childcareDetails, setChildcareDetails] = React.useState<ChildcareDetails | null>(null);
+  const [childcareFormReady, setChildcareFormReady] = React.useState(false);
+  const childcareSnapshotRef = React.useRef<
+    | (() => {
+        guardianName: string;
+        children: { firstName: string; ageYears: number }[];
+        ec: { name: string; phone: string } | null;
+      })
+    | null
+  >(null);
+  const [consentOpen, setConsentOpen] = React.useState(false);
   const [breakdown, setBreakdown] = React.useState<FeePreviewDto | null>(null);
   const [breakdownOpen, setBreakdownOpen] = React.useState(false);
   const [policyOpen, setPolicyOpen] = React.useState(false);
@@ -86,9 +104,22 @@ export function BookingWizard(props: BookingWizardProps) {
       (globalThis.crypto?.randomUUID?.() ?? `wiz-${Date.now()}-${Math.random()}`) as string,
   );
 
-  const stepNames = stepNamesFor(isRequestModel);
+  // Step mapping: when enhanced, childcare step is step 4; review is step 5; pay is step 6
+  // When standard: review is step 4; pay is step 5
+  const CHILDCARE_STEP = 4; // only used when isEnhanced
+  const REVIEW_STEP = isEnhanced ? 5 : 4;
+  const PAY_STEP = isEnhanced ? 6 : 5;
 
-  // Recompute the server-side fee preview whenever the add-on selection changes.
+  const stepNames = stepNamesFor(isRequestModel, isEnhanced);
+
+  // canContinue: for the childcare step, also require the form itself to be valid
+  const canContinue =
+    (step === 1 && true) ||
+    (step === 2 && slot !== null) ||
+    (step === 3 && details.address !== null) ||
+    (isEnhanced && step === CHILDCARE_STEP && childcareDetails?.parentalConsentGiven === true && childcareFormReady) ||
+    (step === REVIEW_STEP && policyAcked) ||
+    step === PAY_STEP;
   React.useEffect(() => {
     let cancelled = false;
     feePreviewAction(
@@ -111,13 +142,6 @@ export function BookingWizard(props: BookingWizardProps) {
   const totalMinor =
     breakdown?.customerTotalMinor ?? props.servicePriceMinor + addOnsMinor;
 
-  const canContinue =
-    (step === 1 && true) ||
-    (step === 2 && slot !== null) ||
-    (step === 3 && details.address !== null) ||
-    (step === 4 && policyAcked) ||
-    step === 5;
-
   async function submit() {
     if (!slot) return;
     setPending(true);
@@ -139,6 +163,7 @@ export function BookingWizard(props: BookingWizardProps) {
           deliveryOption: details.extras.deliveryOption,
           ...(details.extras.setUpPackDown ? { setUpPackDown: details.extras.setUpPackDown } : {}),
         },
+        ...(isEnhanced && childcareDetails ? { childcareDetails } : {}),
       },
       idempotencyKey,
     );
@@ -261,7 +286,37 @@ export function BookingWizard(props: BookingWizardProps) {
           </div>
         ) : null}
 
-        {step === 4 ? (
+        {isEnhanced && step === CHILDCARE_STEP ? (
+          <div>
+            <h2 className="font-serif text-[1.35rem] font-semibold leading-tight text-ink">
+              Child details
+            </h2>
+            <p className="mt-1 mb-5 text-[13px] text-mut">
+              Required for childcare bookings. Parental consent is collected before you review.
+            </p>
+            <ChildcareDetailsStep
+              value={childcareDetails}
+              onChange={setChildcareDetails}
+              vendorName={props.vendorName}
+              onValidityChange={setChildcareFormReady}
+              snapshotRef={childcareSnapshotRef}
+            />
+            {!childcareDetails?.parentalConsentGiven && (
+              <button
+                type="button"
+                disabled={!childcareFormReady}
+                onClick={() => setConsentOpen(true)}
+                className="mt-5 w-full rounded-full bg-linear-to-b from-grad-gold-1 to-grad-gold-2 px-5 py-2.5 text-[13.5px] font-semibold text-gold-ink shadow-gold active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {childcareFormReady
+                  ? "Confirm consent and continue"
+                  : "Complete the form above to continue"}
+              </button>
+            )}
+          </div>
+        ) : null}
+
+        {step === REVIEW_STEP ? (
           <div>
             <h2 className="font-serif text-[1.35rem] font-semibold leading-tight text-ink">
               Review your booking
@@ -316,7 +371,7 @@ export function BookingWizard(props: BookingWizardProps) {
           </div>
         ) : null}
 
-        {step === 5 ? (
+        {step === PAY_STEP ? (
           <div>
             <h2 className="font-serif text-[1.35rem] font-semibold leading-tight text-ink">
               {isRequestModel
@@ -372,7 +427,7 @@ export function BookingWizard(props: BookingWizardProps) {
             <span />
           )}
 
-          {step < 5 ? (
+          {step < PAY_STEP ? (
             <button
               type="button"
               disabled={!canContinue}
@@ -384,7 +439,7 @@ export function BookingWizard(props: BookingWizardProps) {
           ) : (
             <button
               type="button"
-              disabled={pending || (step === 5 && !slot)}
+              disabled={pending || (step === PAY_STEP && !slot)}
               onClick={submit}
               className="rounded-full bg-linear-to-b from-grad-gold-1 to-grad-gold-2 px-6 py-2.5 text-[13.5px] font-semibold text-gold-ink shadow-gold active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -427,6 +482,32 @@ export function BookingWizard(props: BookingWizardProps) {
           setPolicyOpen(false);
         }}
       />
+
+      {isEnhanced && (
+        <ParentalConsentDialog
+          open={consentOpen}
+          onOpenChange={setConsentOpen}
+          vendorName={props.vendorName}
+          onConfirm={(consentGivenAt) => {
+            // Build the complete childcareDetails from the form snapshot so we
+            // never advance with blank guardian/children/emergency contact.
+            const snap = childcareSnapshotRef.current?.();
+            if (!snap || !snap.guardianName || snap.children.length === 0 || !snap.ec) return;
+            setChildcareDetails({
+              guardianName: snap.guardianName,
+              emergencyContactName: snap.ec.name,
+              emergencyContactPhone: snap.ec.phone,
+              children: snap.children,
+              parentalConsentGiven: true,
+              consentGivenAt,
+            });
+            // Auto-advance past childcare step once consent is given with valid data
+            if (step === CHILDCARE_STEP) {
+              setStep(REVIEW_STEP);
+            }
+          }}
+        />
+      )}
 
       <SlotTakenDialog
         open={slotTakenOpen}

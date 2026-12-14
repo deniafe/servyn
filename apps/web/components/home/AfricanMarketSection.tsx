@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Plus, Star, Store } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useCart } from "@/components/home/CartProvider";
+import { useCart, cartInputFromMarketProduct } from "@/components/home/CartProvider";
 import { MarketProductIllustration } from "@/components/market/MarketProductIllustration";
 import { ScrollReveal, useStaggerMotion } from "@/components/ui/motion";
 import {
@@ -31,7 +31,7 @@ export function AfricanMarketSection({
   }, []);
 
   function handleQuickAdd(product: MarketProduct) {
-    addToCart(product, "retail");
+    addToCart(cartInputFromMarketProduct(product, "retail"));
     setAddedId(product.id);
     window.clearTimeout(timerRef.current);
     timerRef.current = window.setTimeout(() => {

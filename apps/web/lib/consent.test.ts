@@ -40,4 +40,13 @@ describe("parseConsent", () => {
       version: 1,
     });
   });
+
+  it("parses compact sv_consent cookie payloads", () => {
+    const compact = parseConsent(JSON.stringify({ a: 1, mp: 1, m: 0, v: 1 }));
+    expect(compact?.essential).toBe(true);
+    expect(compact?.analytics).toBe(true);
+    expect(compact?.maps).toBe(true);
+    expect(compact?.marketing).toBe(false);
+    expect(compact?.version).toBe(1);
+  });
 });

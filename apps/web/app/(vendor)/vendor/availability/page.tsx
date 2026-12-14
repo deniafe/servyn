@@ -21,7 +21,6 @@ const DAY_MS = 86_400_000;
 
 async function AvailabilityContent() {
   const gate = await requireRole("vendor", {
-    requireMfa: false,
     returnTo: "/vendor/availability",
   });
   if (!gate.allowed) return null;

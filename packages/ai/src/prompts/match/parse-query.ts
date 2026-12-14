@@ -1,18 +1,12 @@
 import "server-only";
-
-const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
-const PHONE_RE = /(?:\+?\d[\d\s\-().]{8,}\d)/g;
-const CARD_DIGITS_RE = /\b(?:\d[ -]*?){13,19}\b/g;
+import { sanitizeTextForLlm } from "../../sanitize";
 
 /**
  * Strip PII-like patterns (emails, phone numbers, card-like digit sequences)
  * from free-text queries before sending to an external LLM.
  */
 export function sanitizeQueryForLlm(raw: string): string {
-  return raw
-    .replace(EMAIL_RE, "[redacted]")
-    .replace(CARD_DIGITS_RE, "[redacted]")
-    .replace(PHONE_RE, "[redacted]");
+  return sanitizeTextForLlm(raw);
 }
 
 /**

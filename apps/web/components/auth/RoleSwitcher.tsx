@@ -1,9 +1,8 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ChevronDown, MessageSquare, Plus } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import type { RoleContext } from "@servyn/shared";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -132,27 +131,6 @@ export function RoleSwitcher({ roles, activeRole }: RoleSwitcherProps) {
                 </button>
               );
             })}
-          </div>
-
-          <div className="my-1.5 h-px bg-line" />
-
-          <div className="flex flex-col gap-0.5">
-            <Link
-              href="/messages"
-              onClick={() => setOpen(false)}
-              className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-[13.5px] font-medium text-ink transition-colors hover:bg-surface-2"
-            >
-              <MessageSquare className="size-4 text-leaf-700" aria-hidden="true" />
-              <span>Messages</span>
-            </Link>
-            <Link
-              href="/list"
-              onClick={() => setOpen(false)}
-              className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-[13.5px] font-medium text-ink transition-colors hover:bg-surface-2"
-            >
-              <Plus className="size-4 text-leaf-700" aria-hidden="true" />
-              <span>List a service or product</span>
-            </Link>
           </div>
         </PopoverContent>
       </Popover>

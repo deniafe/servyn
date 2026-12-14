@@ -37,7 +37,7 @@ export function PostHogProvider({ children }: { children: React.ReactNode }) {
         api_host: host,
         person_profiles: "identified_only",
         capture_pageview: true,
-        persistence: "localStorage+cookie",
+        persistence: "cookie",
       });
       initializedRef.current = true;
     } else {

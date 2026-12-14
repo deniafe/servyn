@@ -17,11 +17,24 @@ vi.mock("@servyn/observability", () => ({
 }));
 vi.mock("@/lib/release-rules", () => ({ halfWindowDuration: () => "24h" }));
 vi.mock("@/lib/release-service", () => ({ releaseHeldPayment: vi.fn() }));
+vi.mock("@/lib/booking-events", () => ({ emitBookingEvent: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/payout-emails", () => ({
   buildCompletionActionEmail: vi.fn(() => ({ subject: "Action", text: "Action" })),
   buildAutoReleaseWarningEmail: vi.fn(() => ({ subject: "Warn", text: "Warn" })),
   buildPayoutReleasedEmail: vi.fn(() => ({ subject: "Released", text: "Released" })),
-  sendPayoutNotificationEmail: vi.fn().mockResolvedValue(true),
+}));
+// Mock the inngest client so inngest.send() doesn't attempt a real API call.
+// vi.hoisted ensures the spy is created before vi.mock factories run.
+const { mockInngestSend } = vi.hoisted(() => ({
+  mockInngestSend: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("./client", () => ({
+  inngest: {
+    createFunction: vi.fn((_opts: unknown, _trigger: unknown, handler: unknown) => ({
+      fn: handler,
+    })),
+    send: mockInngestSend,
+  },
 }));
 
 import { getDb } from "@servyn/db";
@@ -31,7 +44,6 @@ import { createDisputesRepository } from "@servyn/domain-disputes";
 import { createIdentityRepository } from "@servyn/domain-identity";
 import { createPaymentsRepository } from "@servyn/domain-payments";
 import { releaseHeldPayment } from "@/lib/release-service";
-import { sendPayoutNotificationEmail } from "@/lib/payout-emails";
 import { bookingAutoRelease } from "./auto-release";
 
 const AUTO_RELEASE_ISO = "2027-07-03T10:00:00.000Z";
@@ -115,7 +127,10 @@ async function runAutoRelease() {
 }
 
 describe("bookingAutoRelease (U15)", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockInngestSend.mockResolvedValue(undefined);
+  });
 
   it("skips send-warning when payment is not held, dispute is open, or autoReleaseAt changed", async () => {
     setupContext({ paymentState: "released" });
@@ -153,7 +168,10 @@ describe("bookingAutoRelease (U15)", () => {
         event: { type: "auto_release_complete" },
       }),
     );
-    expect(sendPayoutNotificationEmail).toHaveBeenCalled();
+    // Payout-released notification is now routed through inngest.send (fan-out).
+    expect(mockInngestSend).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "notification/send" }),
+    );
     expect(finalResult).toEqual({
       released: true,
       bookingId: "01JBOOKING000000000001",

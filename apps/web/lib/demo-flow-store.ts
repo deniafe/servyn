@@ -124,58 +124,6 @@ export interface DemoReview {
   createdAt: string;
 }
 
-export interface WorkingDayHours {
-  open: boolean;
-  from: string;
-  to: string;
-}
-
-export interface VendorAvailability {
-  workingDays: Record<string, WorkingDayHours>;
-  blockedDates: string[];
-}
-
-export interface DemoCommunityComment {
-  id: string;
-  authorName: string;
-  text: string;
-  at: string;
-}
-
-export interface DemoCommunityPost {
-  id: string;
-  authorName: string;
-  authorArea: string;
-  tag: string;
-  body: string;
-  likes: number;
-  likedByMe: boolean;
-  comments: DemoCommunityComment[];
-  createdAt: string;
-}
-
-export type DemoPendingVendorStatus =
-  | "pending"
-  | "approved"
-  | "changes_requested"
-  | "rejected";
-
-export interface DemoPendingVendor {
-  id: string;
-  businessName: string;
-  category: string;
-  area: string;
-  email: string;
-  status: DemoPendingVendorStatus;
-  submittedAt: string;
-}
-
-export interface DemoPortfolioPhoto {
-  id: string;
-  dataUrl: string;
-  caption: string;
-}
-
 export interface DemoFlowState {
   currentUserId: string | null;
   customServices: DemoServiceListing[];
@@ -183,15 +131,8 @@ export interface DemoFlowState {
   conversations: DemoConversation[];
   invoices: DemoInvoice[];
   reviews: DemoReview[];
-  referralCreditActive: boolean;
-  vendorAvailability: VendorAvailability;
-  communityPosts: DemoCommunityPost[];
-  pendingVendors: DemoPendingVendor[];
-  savedVendorSlugs: string[];
-  vendorPortfolioPhotos: DemoPortfolioPhoto[];
 }
 
-const STORAGE_KEY = "servyn_demo_flow_v1";
 const CHANGE_EVENT = "servyn-demo-flow-change";
 
 export function computeServynFeeMinor(subtotalMinor: number, referralApplied = false): number {
@@ -208,292 +149,42 @@ function makeRefId(seed?: string): string {
   return `SRV-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
 }
 
-const DEFAULT_WORKING_DAYS: Record<string, WorkingDayHours> = {
-  Monday: { open: true, from: "09:00", to: "18:00" },
-  Tuesday: { open: true, from: "09:00", to: "18:00" },
-  Wednesday: { open: true, from: "09:00", to: "18:00" },
-  Thursday: { open: true, from: "09:00", to: "19:00" },
-  Friday: { open: true, from: "09:00", to: "19:00" },
-  Saturday: { open: true, from: "09:30", to: "17:30" },
-  Sunday: { open: false, from: "10:00", to: "16:00" },
-};
-
-const SEED_COMMUNITY_POSTS: DemoCommunityPost[] = [
-  {
-    id: "post-seed-1",
-    authorName: "Adaeze N.",
-    authorArea: "Hulme",
-    tag: "#braids",
-    body: "Just left Amara Hair & Beauty in Hulme — neatest medium knotless braids I have had in Manchester and my payment stayed protected until we finished.",
-    likes: 18,
-    likedByMe: false,
-    comments: [
-      {
-        id: "cmt-1",
-        authorName: "Chidi O.",
-        text: "Good to know! Booking my sister in for Saturday.",
-        at: "2026-11-25T14:20:00.000Z",
-      },
-    ],
-    createdAt: "2026-11-25T12:10:00.000Z",
-  },
-  {
-    id: "post-seed-2",
-    authorName: "Kwame B.",
-    authorArea: "Moss Side",
-    tag: "#ManchesterFood",
-    body: "Anyone tried Kofi's Kitchen bulk Jollof spice kits for a 40-person birthday? Agreed a bundle discount right inside Servyn chat.",
-    likes: 11,
-    likedByMe: false,
-    comments: [],
-    createdAt: "2026-11-24T18:30:00.000Z",
-  },
-  {
-    id: "post-seed-3",
-    authorName: "Tasha M.",
-    authorArea: "Salford",
-    tag: "#ManchesterEvents",
-    body: "Looking for recommendations for an Afro-Caribbean DJ + small chops caterer in Salford for mid-December. Any favourites on Servyn?",
-    likes: 9,
-    likedByMe: false,
-    comments: [
-      {
-        id: "cmt-2",
-        authorName: "Mama Efe's Kitchen",
-        text: "Happy to send a custom small chops quote via chat!",
-        at: "2026-11-24T10:05:00.000Z",
-      },
-    ],
-    createdAt: "2026-11-24T09:15:00.000Z",
-  },
-];
-
-const SEED_PENDING_VENDORS: DemoPendingVendor[] = [
-  {
-    id: "pv-1",
-    businessName: "Zuri Locs & Natural Care",
-    category: "Hair & Beauty",
-    area: "Chorlton",
-    email: "hello@zurilocs.co.uk",
-    status: "pending",
-    submittedAt: "2026-11-25T11:20:00.000Z",
-  },
-  {
-    id: "pv-2",
-    businessName: "Naija Small Chops Manchester",
-    category: "Catering & Food",
-    area: "Levenshulme",
-    email: "orders@naijasmallchops.co.uk",
-    status: "pending",
-    submittedAt: "2026-11-24T16:45:00.000Z",
-  },
-  {
-    id: "pv-3",
-    businessName: "King's Fade Studio",
-    category: "Barbering & Grooming",
-    area: "Salford",
-    email: "bookings@kingsfade.uk",
-    status: "approved",
-    submittedAt: "2026-11-22T09:10:00.000Z",
-  },
-];
-
-const SEED_STATE: DemoFlowState = {
+const EMPTY_STATE: DemoFlowState = {
   currentUserId: null,
   customServices: [],
   customProducts: [],
-  referralCreditActive: false,
-  vendorAvailability: {
-    workingDays: DEFAULT_WORKING_DAYS,
-    blockedDates: [],
-  },
-  communityPosts: SEED_COMMUNITY_POSTS,
-  pendingVendors: SEED_PENDING_VENDORS,
-  savedVendorSlugs: ["mama-efes-kitchen"],
-  vendorPortfolioPhotos: [],
-  reviews: [
-    {
-      id: "rev-seed-1",
-      invoiceId: "inv-demo-released-1",
-      providerName: "Kofi's Kitchen",
-      title: "Raw Unrefined Shea Butter · 500g (x3)",
-      rating: 5,
-      comment: "Super fresh Grade A shea, quick Manchester dispatch and great bundle discount.",
-      authorName: "Adaeze N.",
-      createdAt: "2026-11-21T19:00:00.000Z",
-    },
-  ],
-  conversations: [
-    {
-      id: "conv-amara-braids",
-      kind: "service",
-      providerName: "Amara Hair & Beauty",
-      providerSlug: "amara-hair-beauty",
-      listingTitle: "Medium Knotless Braids",
-      area: "Hulme",
-      customerName: "Adaeze N.",
-      updatedAt: "2026-11-26T09:15:00.000Z",
-      messages: [
-        {
-          id: "msg-1",
-          sender: "customer",
-          text: "Hi Amara! Could we book Medium Knotless Braids this Saturday at 10:30 in Hulme? Happy to bring my own braiding hair.",
-          at: "2026-11-26T09:10:00.000Z",
-        },
-        {
-          id: "msg-2",
-          sender: "provider",
-          text: "Yes, Saturday 10:30 in Hulme works! With your own hair I can do £75.00 instead of £85.00. Let me know and I will send the invoice.",
-          at: "2026-11-26T09:15:00.000Z",
-        },
-      ],
-    },
-    {
-      id: "conv-kofi-jollof",
-      kind: "product",
-      providerName: "Kofi's Kitchen",
-      providerSlug: "kofis-kitchen",
-      listingTitle: "Smoky Jollof Spice Kit (Bulk)",
-      area: "Moss Side",
-      customerName: "Adaeze N.",
-      updatedAt: "2026-11-26T08:45:00.000Z",
-      messages: [
-        {
-          id: "msg-3",
-          sender: "customer",
-          text: "Hello! Ordering 10 spice kits for a Manchester community event — can we agree a bulk discount?",
-          at: "2026-11-26T08:40:00.000Z",
-        },
-        {
-          id: "msg-4",
-          sender: "provider",
-          text: "Of course! For 10 kits I can offer £9.50 per kit (£95.00 total, down from £120.00 retail). Ready to send your invoice whenever you confirm.",
-          at: "2026-11-26T08:45:00.000Z",
-        },
-      ],
-    },
-  ],
-  invoices: [
-    {
-      id: "inv-demo-held-1",
-      refId: "SRV-8K2M4P",
-      conversationId: "conv-amara-braids",
-      kind: "service",
-      providerName: "Amara Hair & Beauty",
-      customerName: "Adaeze N.",
-      title: "Silk Press & Trim",
-      agreedDate: "Sat 29 Nov · 14:00",
-      agreedLocation: "Hulme Studio, M15",
-      subtotalMinor: 4500,
-      feeMinor: 450,
-      totalMinor: 4950,
-      status: "paid_held",
-      stripeSessionId: "cs_test_servyn_held_01",
-      paidAt: "2026-11-25T16:00:00.000Z",
-      createdAt: "2026-11-25T15:50:00.000Z",
-    },
-    {
-      id: "inv-demo-released-1",
-      refId: "SRV-4R9T1W",
-      conversationId: "conv-kofi-jollof",
-      kind: "product",
-      providerName: "Kofi's Kitchen",
-      customerName: "Adaeze N.",
-      title: "Raw Unrefined Shea Butter · 500g (x3)",
-      originalAmountMinor: 4200,
-      discountNote: "Bundle discount (-£6.00)",
-      subtotalMinor: 3600,
-      feeMinor: 360,
-      totalMinor: 3960,
-      status: "released",
-      stripeSessionId: "cs_test_servyn_rel_02",
-      paidAt: "2026-11-20T10:00:00.000Z",
-      deliveredAt: "2026-11-21T14:00:00.000Z",
-      releasedAt: "2026-11-21T18:30:00.000Z",
-      createdAt: "2026-11-20T09:45:00.000Z",
-    },
-  ],
+  reviews: [],
+  conversations: [],
+  invoices: [],
 };
 
-function readRaw(): string {
-  if (typeof window === "undefined") return "__SSR__";
-  try {
-    return window.localStorage.getItem(STORAGE_KEY) ?? "__SEED__";
-  } catch {
-    return "__SEED__";
-  }
+let memoryState: DemoFlowState = EMPTY_STATE;
+
+function getSnapshot(): DemoFlowState {
+  return memoryState;
 }
 
-function getServerSnapshot(): string {
-  return "__SSR__";
+function getServerSnapshot(): DemoFlowState {
+  return EMPTY_STATE;
 }
 
 function subscribe(callback: () => void): () => void {
   if (typeof window === "undefined") return () => {};
-  window.addEventListener("storage", callback);
   window.addEventListener(CHANGE_EVENT, callback);
   return () => {
-    window.removeEventListener("storage", callback);
     window.removeEventListener(CHANGE_EVENT, callback);
   };
 }
 
-function parseState(raw: string): DemoFlowState {
-  if (raw === "__SSR__" || raw === "__SEED__") return SEED_STATE;
-  try {
-    const parsed = JSON.parse(raw) as Partial<DemoFlowState>;
-    const rawInvoices = Array.isArray(parsed.invoices) ? parsed.invoices : SEED_STATE.invoices;
-    const normalizedInvoices: DemoInvoice[] = rawInvoices.map((inv, idx) => ({
-      ...inv,
-      refId: inv.refId || `SRV-${String(100000 + idx).slice(-6)}`,
-    }));
-    return {
-      currentUserId: typeof parsed.currentUserId === "string" ? parsed.currentUserId : null,
-      customServices: Array.isArray(parsed.customServices) ? parsed.customServices : [],
-      customProducts: Array.isArray(parsed.customProducts) ? parsed.customProducts : [],
-      conversations: Array.isArray(parsed.conversations)
-        ? parsed.conversations
-        : SEED_STATE.conversations,
-      invoices: normalizedInvoices,
-      reviews: Array.isArray(parsed.reviews) ? parsed.reviews : SEED_STATE.reviews,
-      referralCreditActive:
-        typeof parsed.referralCreditActive === "boolean"
-          ? parsed.referralCreditActive
-          : SEED_STATE.referralCreditActive,
-      vendorAvailability: parsed.vendorAvailability?.workingDays
-        ? parsed.vendorAvailability
-        : SEED_STATE.vendorAvailability,
-      communityPosts: Array.isArray(parsed.communityPosts)
-        ? parsed.communityPosts
-        : SEED_COMMUNITY_POSTS,
-      pendingVendors: Array.isArray(parsed.pendingVendors)
-        ? parsed.pendingVendors
-        : SEED_PENDING_VENDORS,
-      savedVendorSlugs: Array.isArray(parsed.savedVendorSlugs)
-        ? parsed.savedVendorSlugs
-        : SEED_STATE.savedVendorSlugs,
-      vendorPortfolioPhotos: Array.isArray(parsed.vendorPortfolioPhotos)
-        ? parsed.vendorPortfolioPhotos
-        : [],
-    };
-  } catch {
-    return SEED_STATE;
-  }
-}
-
 function writeState(next: DemoFlowState): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  memoryState = next;
+  if (typeof window !== "undefined") {
     window.dispatchEvent(new Event(CHANGE_EVENT));
-  } catch {
-    // Ignore storage write issues in restricted contexts.
   }
 }
 
 function updateState(updater: (prev: DemoFlowState) => DemoFlowState): DemoFlowState {
-  const prev = parseState(readRaw());
-  const next = updater(prev);
+  const next = updater(memoryState);
   writeState(next);
   return next;
 }
@@ -1124,7 +815,6 @@ export function markInvoicePaidHeld(
   const now = new Date().toISOString();
   updateState((prev) => ({
     ...prev,
-    referralCreditActive: referralApplied ? false : prev.referralCreditActive,
     invoices: prev.invoices.map((inv) => {
       if (inv.id !== invoiceId) return inv;
       const feeMinor = referralApplied
@@ -1251,49 +941,6 @@ export function submitVerifiedReview(input: {
   return review;
 }
 
-export function activateReferralDiscount(): void {
-  updateState((prev) => ({
-    ...prev,
-    referralCreditActive: true,
-  }));
-}
-
-export function toggleWorkingDay(day: string, patch: Partial<WorkingDayHours>): void {
-  updateState((prev) => {
-    const existing = prev.vendorAvailability.workingDays[day] ?? {
-      open: true,
-      from: "09:00",
-      to: "18:00",
-    };
-    return {
-      ...prev,
-      vendorAvailability: {
-        ...prev.vendorAvailability,
-        workingDays: {
-          ...prev.vendorAvailability.workingDays,
-          [day]: { ...existing, ...patch },
-        },
-      },
-    };
-  });
-}
-
-export function toggleBlockedDate(dateStr: string): void {
-  updateState((prev) => {
-    const exists = prev.vendorAvailability.blockedDates.includes(dateStr);
-    const nextBlocked = exists
-      ? prev.vendorAvailability.blockedDates.filter((d) => d !== dateStr)
-      : [...prev.vendorAvailability.blockedDates, dateStr];
-    return {
-      ...prev,
-      vendorAvailability: {
-        ...prev.vendorAvailability,
-        blockedDates: nextBlocked,
-      },
-    };
-  });
-}
-
 export function resolveDisputeInvoice(
   invoiceId: string,
   resolution: "release" | "refund",
@@ -1324,119 +971,8 @@ export function resolveDisputeInvoice(
   syncInvoiceAction(invoiceId, { action: "resolve_dispute", resolution });
 }
 
-export function addCommunityPost(input: {
-  authorName: string;
-  authorArea: string;
-  tag: string;
-  body: string;
-}): void {
-  const body = input.body.trim();
-  if (!body) return;
-  const post: DemoCommunityPost = {
-    id: `post-${Date.now()}`,
-    authorName: input.authorName.trim() || "Adaeze N.",
-    authorArea: input.authorArea.trim() || "Manchester",
-    tag: input.tag.trim() || "#communityFinds",
-    body,
-    likes: 0,
-    likedByMe: false,
-    comments: [],
-    createdAt: new Date().toISOString(),
-  };
-  updateState((prev) => ({
-    ...prev,
-    communityPosts: [post, ...prev.communityPosts],
-  }));
-}
-
-export function toggleLikePost(postId: string): void {
-  updateState((prev) => ({
-    ...prev,
-    communityPosts: prev.communityPosts.map((p) => {
-      if (p.id !== postId) return p;
-      const nextLiked = !p.likedByMe;
-      return {
-        ...p,
-        likedByMe: nextLiked,
-        likes: Math.max(0, p.likes + (nextLiked ? 1 : -1)),
-      };
-    }),
-  }));
-}
-
-export function addPostComment(postId: string, authorName: string, text: string): void {
-  const trimmed = text.trim();
-  if (!trimmed) return;
-  const comment: DemoCommunityComment = {
-    id: `cmt-${Date.now()}`,
-    authorName: authorName.trim() || "Adaeze N.",
-    text: trimmed,
-    at: new Date().toISOString(),
-  };
-  updateState((prev) => ({
-    ...prev,
-    communityPosts: prev.communityPosts.map((p) =>
-      p.id === postId ? { ...p, comments: [...p.comments, comment] } : p,
-    ),
-  }));
-}
-
-export function updatePendingVendorStatus(
-  vendorId: string,
-  status: DemoPendingVendorStatus,
-): void {
-  updateState((prev) => ({
-    ...prev,
-    pendingVendors: prev.pendingVendors.map((v) =>
-      v.id === vendorId ? { ...v, status } : v,
-    ),
-  }));
-}
-
-export function toggleSavedVendor(slug: string): void {
-  updateState((prev) => {
-    const exists = prev.savedVendorSlugs.includes(slug);
-    return {
-      ...prev,
-      savedVendorSlugs: exists
-        ? prev.savedVendorSlugs.filter((s) => s !== slug)
-        : [slug, ...prev.savedVendorSlugs],
-    };
-  });
-}
-
-export function addVendorPortfolioPhoto(dataUrl: string, caption: string): void {
-  const photo: DemoPortfolioPhoto = {
-    id: `photo-${Date.now()}`,
-    dataUrl,
-    caption: caption.trim() || "Portfolio work",
-  };
-  updateState((prev) => ({
-    ...prev,
-    vendorPortfolioPhotos: [photo, ...prev.vendorPortfolioPhotos].slice(0, 8),
-  }));
-}
-
-export function removeVendorPortfolioPhoto(id: string): void {
-  updateState((prev) => ({
-    ...prev,
-    vendorPortfolioPhotos: prev.vendorPortfolioPhotos.filter((p) => p.id !== id),
-  }));
-}
-
-export function resetDemoFlow(): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.removeItem(STORAGE_KEY);
-    window.dispatchEvent(new Event(CHANGE_EVENT));
-  } catch {
-    // Ignore storage errors.
-  }
-}
-
 export function useDemoFlow() {
-  const raw = React.useSyncExternalStore(subscribe, readRaw, getServerSnapshot);
-  const state = React.useMemo(() => parseState(raw), [raw]);
+  const state = React.useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
   React.useEffect(() => {
     void syncPublicListings();
@@ -1466,17 +1002,6 @@ export function useDemoFlow() {
     reportProblemAndPausePayout,
     confirmSatisfactionAndRelease,
     submitVerifiedReview,
-    activateReferralDiscount,
-    toggleWorkingDay,
-    toggleBlockedDate,
     resolveDisputeInvoice,
-    addCommunityPost,
-    toggleLikePost,
-    addPostComment,
-    updatePendingVendorStatus,
-    toggleSavedVendor,
-    addVendorPortfolioPhoto,
-    removeVendorPortfolioPhoto,
-    resetDemoFlow,
   };
 }

@@ -20,6 +20,8 @@ export interface MarketProduct {
   unit?: string;
   vendor: string;
   vendorArea: string;
+  /** U24: canonical product-category slug used to build nested product URLs. */
+  categorySlug?: string;
   title: string;
   name: string;
   packSize: string;
@@ -55,9 +57,10 @@ export const MARKET_CATEGORIES: ReadonlyArray<"All" | MarketCategory> = [
 export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
   {
     id: "soap",
+    categorySlug: "beauty-hair-care",
     vendor: "Zuri Glow Skin Studio",
     vendorArea: "Chorlton",
-    title: "African Black Soap · 3 bars",
+    title: "African Black Soap Â· 3 bars",
     name: "African Black Soap",
     packSize: "3 hand-cut bars",
     originNote: "Traditional roasted cocoa-pod ash & raw shea base",
@@ -71,9 +74,10 @@ export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
   },
   {
     id: "shea",
+    categorySlug: "beauty-hair-care",
     vendor: "Zuri Glow Skin Studio",
     vendorArea: "Chorlton",
-    title: "Raw Unrefined Shea Butter · 500g",
+    title: "Raw Unrefined Shea Butter Â· 500g",
     name: "Raw Unrefined Shea Butter",
     packSize: "500g jar",
     originNote: "Small-batch cold-pressed Grade A Ghanaian ivory shea",
@@ -87,9 +91,10 @@ export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
   },
   {
     id: "plantain",
+    categorySlug: "food-pantry",
     vendor: "Kofi's Kitchen",
     vendorArea: "Moss Side",
-    title: "Roasted Plantain Chips · 12-pack",
+    title: "Roasted Plantain Chips Â· 12-pack",
     name: "Roasted Plantain Chips",
     packSize: "12-pack",
     originNote: "Crisp thinly sliced sweet plantain with sea salt",
@@ -103,9 +108,10 @@ export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
   },
   {
     id: "ankara",
+    categorySlug: "fabrics-fashion",
     vendor: "Adunni Fashion House",
     vendorArea: "Cheetham Hill",
-    title: "Premium Ankara Wax Fabric · 6 yards",
+    title: "Premium Ankara Wax Fabric Â· 6 yards",
     name: "Premium Ankara Wax Fabric",
     packSize: "6 yards",
     originNote: "100% heavyweight combed cotton in double-sided print",
@@ -119,9 +125,10 @@ export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
   },
   {
     id: "bonnet",
+    categorySlug: "fabrics-fashion",
     vendor: "Amara Hair & Beauty",
     vendorArea: "Hulme",
-    title: "Satin Braid Bonnet · Forest Green",
+    title: "Satin Braid Bonnet Â· Forest Green",
     name: "Satin Braid Bonnet",
     packSize: "Forest Green",
     originNote: "Extra-long double-lined charmeuse for box braids & locs",
@@ -135,6 +142,7 @@ export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
   },
   {
     id: "jollof",
+    categorySlug: "food-pantry",
     vendor: "Kofi's Kitchen",
     vendorArea: "Moss Side",
     title: "Smoky Jollof Spice Kit",
@@ -151,9 +159,10 @@ export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
   },
   {
     id: "oil",
+    categorySlug: "beauty-hair-care",
     vendor: "Amara Hair & Beauty",
     vendorArea: "Hulme",
-    title: "Amara's Braid Care Oil · 100ml",
+    title: "Amara's Braid Care Oil Â· 100ml",
     name: "Amara's Braid Care Oil",
     packSize: "100ml dropper",
     originNote: "Black castor, rosemary & cooling peppermint scalp serum",
@@ -167,6 +176,7 @@ export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
   },
   {
     id: "beads",
+    categorySlug: "fabrics-fashion",
     vendor: "Adunni Fashion House",
     vendorArea: "Cheetham Hill",
     title: "Krobo Glass Bead Necklace",
@@ -185,5 +195,13 @@ export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
 ];
 
 export function formatGBP(amount: number): string {
-  return `£${amount.toFixed(2)}`;
+  return `Â£${amount.toFixed(2)}`;
 }
+
+export const PRODUCT_CATEGORY_SLUG_BY_LABEL: Record<string, string> = {
+  "Fashion & Textiles": "fabrics-fashion",
+  "Beauty & Care": "beauty-hair-care",
+  "Food & Pantry": "food-pantry",
+  "Home & Living": "crafts-homeware",
+  "Arts & Crafts": "crafts-homeware",
+};

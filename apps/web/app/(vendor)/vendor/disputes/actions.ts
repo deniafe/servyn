@@ -14,7 +14,7 @@ export async function submitVendorEvidenceAction(
   body: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    const gate = await requireRole("vendor", { requireMfa: true });
+    const gate = await requireRole("vendor", {});
     if (!gate.allowed) return { ok: false, error: "Vendor role required." };
 
     const db = getDb();

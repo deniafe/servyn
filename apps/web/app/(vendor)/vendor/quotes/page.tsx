@@ -12,7 +12,6 @@ export const metadata: Metadata = {
 
 async function VendorQuotesContent() {
   const gate = await requireRole("vendor", {
-    requireMfa: false,
     returnTo: "/vendor/quotes",
   });
   if (!gate.allowed || !gate.session.identity.vendorProfile) return null;

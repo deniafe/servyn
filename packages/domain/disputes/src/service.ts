@@ -48,6 +48,8 @@ export interface ResolveOutcome {
   dispute: Dispute;
   refundMinor: number;
   transferMinor: number;
+  /** U16: id of the `audit_log` row written for this resolution. */
+  auditLogId: string;
 }
 
 // ── Service factory ───────────────────────────────────────────────────────────
@@ -88,6 +90,20 @@ export function createDisputesService(dbOrRepo: DbExecutor | DisputesRepository)
         throw new AppError(
           "VALIDATION_ERROR",
           "Evidence must include either a text body or a file.",
+          422,
+        );
+      }
+      if (input.kind === "text" && !input.body?.trim()) {
+        throw new AppError(
+          "VALIDATION_ERROR",
+          "Text evidence requires a body.",
+          422,
+        );
+      }
+      if (input.kind !== "text" && !input.objectKey) {
+        throw new AppError(
+          "VALIDATION_ERROR",
+          "File evidence requires an uploaded object key.",
           422,
         );
       }
@@ -216,7 +232,7 @@ export function createDisputesService(dbOrRepo: DbExecutor | DisputesRepository)
           ? ("resolved_vendor" as const)
           : ("resolved_customer" as const);
 
-      const [resolved] = await Promise.all([
+      const [resolved, auditLogId] = await Promise.all([
         repo.updateDisputeState(input.disputeId, disputeState, {
           resolvedAt: new Date(),
           reasonCode: input.reasonCode,
@@ -240,7 +256,7 @@ export function createDisputesService(dbOrRepo: DbExecutor | DisputesRepository)
         }),
       ]);
 
-      return { dispute: resolved, refundMinor, transferMinor };
+      return { dispute: resolved, refundMinor, transferMinor, auditLogId };
     },
   };
 }

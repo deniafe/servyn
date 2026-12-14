@@ -2,7 +2,17 @@ import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 import { createLogger } from "./logger";
 
-export type RateLimitBucket = "auth" | "api" | "search" | "aiMatch" | "report";
+export type RateLimitBucket =
+  | "auth"
+  | "api"
+  | "search"
+  | "aiMatch"
+  | "report"
+  | "safeguardingReport"
+  | "stockAlert"
+  | "bulkEnquiry"
+  | "uploadPresign"
+  | "storefrontUpdate";
 
 export interface RateLimitConfig {
   limit: number;
@@ -15,7 +25,12 @@ export const RATE_LIMIT_BUCKETS: Record<RateLimitBucket, RateLimitConfig> = {
   api: { limit: 60, windowMs: 60_000, upstashWindow: "1 m" },
   search: { limit: 60, windowMs: 60_000, upstashWindow: "1 m" },
   aiMatch: { limit: 10, windowMs: 60_000, upstashWindow: "1 m" },
-  report: { limit: 10, windowMs: 600_000, upstashWindow: "10 m" },
+  report: { limit: 10, windowMs: 3_600_000, upstashWindow: "1 h" },
+  safeguardingReport: { limit: 5, windowMs: 3_600_000, upstashWindow: "1 h" },
+  stockAlert: { limit: 10, windowMs: 3_600_000, upstashWindow: "1 h" },
+  bulkEnquiry: { limit: 5, windowMs: 3_600_000, upstashWindow: "1 h" },
+  uploadPresign: { limit: 30, windowMs: 600_000, upstashWindow: "10 m" },
+  storefrontUpdate: { limit: 20, windowMs: 3_600_000, upstashWindow: "1 h" },
 };
 
 export interface RateLimitResult {

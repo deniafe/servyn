@@ -14,6 +14,7 @@ export type PaymentFsmEvent =
   | { readonly type: "admin_review" }
   | { readonly type: "dispute_resolved_release" }
   | { readonly type: "dispute_resolved_refund" }
+  | { readonly type: "dispute_withdrawn" }
   | { readonly type: "payment_failed" };
 
 // ── Allowed transitions ───────────────────────────────────────────────────────
@@ -40,16 +41,25 @@ const TRANSITIONS: Readonly<
   },
   releasable: {
     transfer_completed: "released",
+    refund_initiated: "refund_pending",
   },
   refund_pending: {
     refund_completed: "refunded",
   },
   disputed: {
     admin_review: "under_review",
+    // U16: resolutions are legal directly from `disputed` (e.g. a vendor
+    // accepts a refund before an admin escalates). Release routes through
+    // `releasable` so the existing transfer machinery applies; refunds route
+    // through `refund_pending` so the Stripe webhook settles them.
+    dispute_resolved_release: "releasable",
+    dispute_resolved_refund: "refund_pending",
+    dispute_withdrawn: "held",
   },
   under_review: {
-    dispute_resolved_release: "released",
-    dispute_resolved_refund: "refunded",
+    dispute_resolved_release: "releasable",
+    dispute_resolved_refund: "refund_pending",
+    dispute_withdrawn: "held",
   },
 };
 

@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import { useAuth, UserButton } from "@clerk/nextjs";
 import type { RoleContext } from "@servyn/shared";
 import { RoleSwitcher } from "@/components/auth/RoleSwitcher";
-import { NotificationsMenu } from "@/components/home/NotificationsMenu";
 import { servynClerkAppearance } from "@/lib/clerk-appearance";
 
 interface MeSummary {
@@ -52,12 +51,6 @@ export function HeaderAuthSlot() {
     return (
       <div className="flex shrink-0 items-center gap-1.5">
         <Link
-          href="/list"
-          className="hidden shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[13.5px] font-medium text-cream-75 transition-colors hover:bg-cream/10 hover:text-cream xl:inline-flex"
-        >
-          List a service
-        </Link>
-        <Link
           href="/sign-in"
           className="shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[13.5px] font-medium text-cream-85 transition-colors hover:bg-cream/10 hover:text-cream"
         >
@@ -78,7 +71,6 @@ export function HeaderAuthSlot() {
       className="flex items-center gap-1.5 sm:gap-2"
       data-auth-degraded={syncDegraded ? "true" : undefined}
     >
-      <NotificationsMenu />
       <div className="hidden sm:block">
         <RoleSwitcher roles={roles} activeRole={activeRole} />
       </div>

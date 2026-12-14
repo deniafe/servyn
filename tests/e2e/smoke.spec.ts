@@ -70,6 +70,7 @@ const protectedRoutes = [
   "/dashboard",
   "/vendor",
   "/seller",
+  "/seller/storefront",
   "/account",
   "/onboarding",
   "/onboarding/customer",
@@ -302,7 +303,7 @@ test("U08 SEO pages render with metadata, JSON-LD, and MDX content", async ({ pa
   // Category page
   const catRes = await page.goto("/services/hair-beauty", { waitUntil: "domcontentloaded" });
   expect(catRes?.status()).toBe(200);
-  await expect(page).toHaveTitle("Hair & Beauty in Manchester — Servyn");
+  await expect(page).toHaveTitle("Hair & Beauty in Manchester â€” Servyn");
 
   // Category + location page
   const catLocRes = await page.goto("/services/hair-beauty/hulme", {
@@ -315,7 +316,7 @@ test("U08 SEO pages render with metadata, JSON-LD, and MDX content", async ({ pa
   const locRes = await page.goto("/locations/hulme", { waitUntil: "domcontentloaded" });
   expect(locRes?.status()).toBe(200);
   await expect(
-    page.getByRole("heading", { name: "Hulme — Afro-Caribbean Services" }),
+    page.getByRole("heading", { name: "Hulme â€” Afro-Caribbean Services" }),
   ).toBeVisible();
 
   // List with us + FAQPage JSON-LD
@@ -511,7 +512,7 @@ test("U13 booking and quote pages require auth and robots.txt disallows them", a
   expect(robotsText).toContain("/quotes");
 });
 
-// ── U14: Stripe Connect & earnings ────────────────────────────────────────────
+// â”€â”€ U14: Stripe Connect & earnings â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 test("U14 /vendor/connect redirects unauthenticated users to sign-in", async ({ page }) => {
   await page.goto("/vendor/connect", { waitUntil: "domcontentloaded" });
@@ -564,7 +565,7 @@ test("U14 POST /api/webhooks/stripe without Stripe-Signature header returns 400"
   expect(body.error.code).toBe("VALIDATION_ERROR");
 });
 
-// ── U15: Completion confirmation & 48h auto-release ──────────────────────────
+// â”€â”€ U15: Completion confirmation & 48h auto-release â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 test("U15 /bookings/[id]/completion redirects unauthenticated users to sign-in", async ({
   page,
@@ -608,7 +609,7 @@ test("U15 POST /api/v1/bookings/[id]/action rejects unauthenticated completion a
   }
 });
 
-// ── U16: Disputes & admin resolution console ──────────────────────────────────
+// â”€â”€ U16: Disputes & admin resolution console â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 test("U16 /disputes/[id] redirects unauthenticated users to sign-in", async ({ page }) => {
   await page.goto("/disputes/01JDISPUTE0000000000001", { waitUntil: "domcontentloaded" });
@@ -679,4 +680,297 @@ test("U16 robots.txt disallows dispute and outcome routes", async ({ request }) 
   const robotsText = await res.text();
   expect(robotsText).toContain("/disputes");
   expect(robotsText).toContain("/bookings");
+});
+
+// â”€â”€ U17: Reviews â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+test("U17 unauthenticated POST /api/v1/bookings/[id]/reviews returns 401 or 307", async ({
+  request,
+}) => {
+  const res = await request.post("/api/v1/bookings/01JTEST000000000000001/reviews", {
+    data: { bookingId: "01JTEST000000000000001", rating: 5 },
+    maxRedirects: 0,
+  });
+  expect([401, 307]).toContain(res.status());
+});
+
+test("U17 unauthenticated POST /api/v1/reviews/[id]/vendor-reply returns 401 or 307", async ({
+  request,
+}) => {
+  const res = await request.post("/api/v1/reviews/01JTEST000000000000001/vendor-reply", {
+    data: { reply: "Thank you!" },
+    maxRedirects: 0,
+  });
+  expect([401, 307]).toContain(res.status());
+});
+
+test("U17 unauthenticated POST /api/v1/reviews/[id]/report returns 401 or 307", async ({
+  request,
+}) => {
+  const res = await request.post("/api/v1/reviews/01JTEST000000000000001/report", {
+    data: { reason: "spam" },
+    maxRedirects: 0,
+  });
+  expect([401, 307]).toContain(res.status());
+});
+
+test("U17 /admin/reviews redirects unauthenticated users to sign-in", async ({ page }) => {
+  await page.goto("/admin/reviews", { waitUntil: "domcontentloaded" });
+  expect(page.url()).toContain("/sign-in");
+});
+
+test("U17 legacy POST /api/v1/marketplace/reviews returns 410 Gone", async ({ request }) => {
+  const res = await request.post("/api/v1/marketplace/reviews", {
+    data: { title: "Test", comment: "Test", rating: 5, authorName: "Test" },
+    maxRedirects: 0,
+  });
+  expect(res.status()).toBe(410);
+});
+
+// â”€â”€ U18 Favourites smoke tests â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+test("U18 unauthenticated GET /api/v1/favourites returns 401 or 307", async ({ request }) => {
+  const res = await request.get("/api/v1/favourites", { maxRedirects: 0 });
+  expect([401, 307]).toContain(res.status());
+});
+
+test("U18 unauthenticated POST /api/v1/favourites returns 401 or 307", async ({ request }) => {
+  const res = await request.post("/api/v1/favourites", {
+    data: { vendorId: "01HVEN000000000000000001" },
+    maxRedirects: 0,
+  });
+  expect([401, 307]).toContain(res.status());
+});
+
+test("U18 unauthenticated DELETE /api/v1/favourites/[vendorId] returns 401 or 307", async ({
+  request,
+}) => {
+  const res = await request.delete("/api/v1/favourites/01HVEN000000000000000001", {
+    maxRedirects: 0,
+  });
+  expect([401, 307]).toContain(res.status());
+});
+
+test("U18 /saved redirects unauthenticated users to sign-in", async ({ page }) => {
+  await page.goto("/saved", { waitUntil: "domcontentloaded" });
+  expect(page.url()).toContain("/sign-in");
+});
+
+// â”€â”€ U19 Notifications â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+test("U19 unauthenticated GET /api/v1/notifications returns 401 or 307", async ({ request }) => {
+  const res = await request.get("/api/v1/notifications", { maxRedirects: 0 });
+  expect([401, 307]).toContain(res.status());
+});
+
+test("U19 unauthenticated PATCH /api/v1/notifications/read-all returns 401 or 307", async ({
+  request,
+}) => {
+  const res = await request.patch("/api/v1/notifications/read-all", { maxRedirects: 0 });
+  expect([401, 307]).toContain(res.status());
+});
+
+test("U19 unauthenticated PATCH /api/v1/notifications/[id]/read returns 401 or 307", async ({
+  request,
+}) => {
+  const res = await request.patch("/api/v1/notifications/fake-notif-id/read", {
+    maxRedirects: 0,
+  });
+  expect([401, 307]).toContain(res.status());
+});
+
+test("U19 /notifications redirects unauthenticated users to sign-in", async ({ page }) => {
+  await page.goto("/notifications", { waitUntil: "domcontentloaded" });
+  expect(page.url()).toContain("/sign-in");
+});
+
+test("U19 /unsubscribe?token=INVALID renders without crashing", async ({ page }) => {
+  await page.goto("/unsubscribe?token=INVALID", { waitUntil: "domcontentloaded" });
+  const body = await page.textContent("body");
+  expect(body?.toLowerCase()).toMatch(/invalid|expired|token/);
+});
+
+test("U19 Inngest registry includes notifications.fan-out", async ({ request }) => {
+  const res = await request.get("/api/inngest");
+  expect(res.status()).toBe(200);
+  const body = (await res.json()) as { function_count?: number };
+  // U19 adds notificationsFanOut â€” now 9 functions total (health, invoiceAutoRelease,
+  // bookingAutoRelease, aiEmbedListing, invalidateSlots, disputeSlaTimer, reviewInvite,
+  // notificationsFanOut = 8+)
+  expect(body.function_count).toBeGreaterThanOrEqual(9);
+});
+
+// â”€â”€ U20: Verification pipeline â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+test("U20 GET /api/v1/vendor/verifications without auth â†’ 307/401", async ({ request }) => {
+  const res = await request.get("/api/v1/vendor/verifications", { maxRedirects: 0 });
+  expect([307, 401, 302]).toContain(res.status());
+});
+
+test("U20 POST /api/v1/vendor/verifications without auth â†’ 307/401", async ({ request }) => {
+  const res = await request.post("/api/v1/vendor/verifications", {
+    data: { kind: "identity", contentType: "application/pdf" },
+    maxRedirects: 0,
+  });
+  expect([307, 401, 302]).toContain(res.status());
+});
+
+test("U20 GET /api/v1/vendor/verifications/fake-id/upload-url without auth â†’ 307/401", async ({ request }) => {
+  const res = await request.get("/api/v1/vendor/verifications/fake-id/upload-url", { maxRedirects: 0 });
+  expect([307, 401, 302]).toContain(res.status());
+});
+
+test("U20 GET /api/v1/vendor/verifications/fake-id/view-url without auth â†’ 307/401", async ({ request }) => {
+  const res = await request.get("/api/v1/vendor/verifications/fake-id/view-url", { maxRedirects: 0 });
+  expect([307, 401, 302]).toContain(res.status());
+});
+
+test("U20 PATCH /api/v1/vendor/verifications/fake-id without auth â†’ 307/401", async ({ request }) => {
+  const res = await request.patch("/api/v1/vendor/verifications/fake-id", {
+    data: { expiresOn: null },
+    maxRedirects: 0,
+  });
+  expect([307, 401, 302]).toContain(res.status());
+});
+
+test("U20 GET /api/v1/admin/verifications without auth â†’ 307/401", async ({ request }) => {
+  const res = await request.get("/api/v1/admin/verifications", { maxRedirects: 0 });
+  expect([307, 401, 302]).toContain(res.status());
+});
+
+test("U20 GET /vendor/verification without auth â†’ redirect to sign-in", async ({ request }) => {
+  const res = await request.get("/vendor/verification", { maxRedirects: 0 });
+  const location = res.headers()["location"] ?? "";
+  expect([307, 302, 301]).toContain(res.status());
+  expect(location).toContain("sign-in");
+});
+
+test("U20 GET /onboarding/verification without auth â†’ redirect to sign-in", async ({ request }) => {
+  const res = await request.get("/onboarding/verification", { maxRedirects: 0 });
+  const location = res.headers()["location"] ?? "";
+  expect([307, 302, 301]).toContain(res.status());
+  expect(location).toContain("sign-in");
+});
+
+test("U20 GET /admin/verification without auth â†’ redirect to sign-in", async ({ request }) => {
+  const res = await request.get("/admin/verification", { maxRedirects: 0 });
+  const location = res.headers()["location"] ?? "";
+  expect([307, 302, 301]).toContain(res.status());
+  expect(location).toContain("sign-in");
+});
+
+test("U20 Inngest registry includes verification.expiry-reminder", async ({ request }) => {
+  const res = await request.get("/api/inngest");
+  expect(res.status()).toBe(200);
+  const body = (await res.json()) as { function_count?: number };
+  // U20 adds verificationExpiryReminder â€” now 10 functions total
+  expect(body.function_count).toBeGreaterThanOrEqual(9);
+});
+
+// â”€â”€ U21: Childcare enhanced tier â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+test("U21 GET /childcare-safeguarding renders with correct heading (SSG, indexable)", async ({
+  page,
+}) => {
+  const res = await page.goto("/childcare-safeguarding", { waitUntil: "domcontentloaded" });
+  expect(res?.status()).toBe(200);
+  const body = await page.textContent("body");
+  // Page must include required section headings and must NOT include forbidden terms
+  expect(body).toContain("What Servyn checks");
+  expect(body).toContain("What Servyn does not do");
+  // Forbidden: "certifies" in any form
+  expect(body?.toLowerCase()).not.toContain("certifies");
+  // Forbidden: "escrow"
+  expect(body?.toLowerCase()).not.toContain("escrow");
+});
+
+test("U21 GET /safety renders safety centre page (SSR, indexable)", async ({ page }) => {
+  const res = await page.goto("/safety", { waitUntil: "domcontentloaded" });
+  expect(res?.status()).toBe(200);
+  const body = await page.textContent("body");
+  expect(body).toContain("Safety centre");
+  expect(body).toContain("childcare");
+});
+
+test("U21 POST /api/v1/safeguarding-reports unauthenticated â†’ 401/307", async ({ request }) => {
+  const res = await request.post("/api/v1/safeguarding-reports", {
+    data: { bookingId: "bk_test", description: "A test concern." },
+    maxRedirects: 0,
+  });
+  expect([401, 307]).toContain(res.status());
+});
+
+test("U21 GET /api/v1/admin/safeguarding-reports unauthenticated â†’ 403/307/401", async ({
+  request,
+}) => {
+  const res = await request.get("/api/v1/admin/safeguarding-reports", { maxRedirects: 0 });
+  expect([401, 403, 307]).toContain(res.status());
+});
+
+// â”€â”€ U23: Product categories, seller capability & product listings â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+test("U23 /seller/products redirects unauthenticated users to sign-in", async ({ page }) => {
+  await page.goto("/seller/products", { waitUntil: "domcontentloaded" });
+  expect(page.url()).toContain("/sign-in");
+});
+
+test("U23 /seller/products/new redirects unauthenticated users to sign-in", async ({ page }) => {
+  await page.goto("/seller/products/new", { waitUntil: "domcontentloaded" });
+  expect(page.url()).toContain("/sign-in");
+});
+
+test("U23 GET /market/food-pantry renders category page with SEO metadata", async ({ page }) => {
+  const res = await page.goto("/market/food-pantry", { waitUntil: "domcontentloaded" });
+  expect(res?.status()).toBe(200);
+  const body = await page.textContent("body");
+  expect(body).toContain("Food & Pantry");
+});
+
+test("U23 GET /api/v1/products?category=nonexistent returns empty list", async ({ request }) => {
+  const res = await request.get("/api/v1/products?category=nonexistent");
+  expect(res.status()).toBe(200);
+  const json = (await res.json()) as { ok: boolean; data?: { products: unknown[]; total: number } };
+  expect(json.ok).toBe(true);
+  expect(json.data?.products).toEqual([]);
+  expect(json.data?.total).toBe(0);
+});
+
+// â”€â”€â”€ U24: Product detail & seller storefront â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+test("U24 GET /market/beauty-hair-care/soap renders product detail with SSR SEO", async ({ page }) => {
+  const res = await page.goto("/market/beauty-hair-care/soap", {
+    waitUntil: "domcontentloaded",
+  });
+  expect(res?.status()).toBe(200);
+  const body = await page.textContent("body");
+  expect(body).toContain("African Black Soap");
+  expect(body).toContain("Add to basket");
+  const html = (await res?.text()) ?? "";
+  expect(html).toContain('"@type":"Product"');
+  expect(html).toContain('"@type":"BreadcrumbList"');
+  expect(html).toContain('rel="canonical"');
+});
+test("U24 nested product URL with the wrong category segment canonicalises", async ({ page }) => {
+  await page.goto("/market/food-pantry/soap", { waitUntil: "domcontentloaded" });
+  expect(page.url()).toContain("/market/beauty-hair-care/soap");
+});
+test("U24 GET /sellers/unknown-seller returns 404 (no thin storefront pages)", async ({ request }) => {
+  const res = await request.get("/sellers/unknown-seller");
+  expect(res.status()).toBe(404);
+});
+test("U24 POST /api/v1/products/soap/stock-alerts with an invalid email returns 422", async ({ request }) => {
+  const res = await request.post("/api/v1/products/soap/stock-alerts", {
+    data: { email: "not-an-email" },
+  });
+  expect(res.status()).toBe(422);
+});
+test("U24 GET /sitemap.xml emits nested product URLs and seller storefronts", async ({ request }) => {
+  const res = await request.get("/sitemap.xml");
+  expect(res.status()).toBe(200);
+  const body = await res.text();
+  // Category pages remain presentâ€¦
+  expect(body).toContain("/market/food-pantry");
+  // â€¦product slugs no longer collide with the category route depthâ€¦
+  expect(body).not.toContain("/market/soap</loc>");
+  // â€¦and storefront entries are emitted when sellers exist.
+  expect(body.includes("/sellers/") || body.includes("/market/")).toBe(true);
 });

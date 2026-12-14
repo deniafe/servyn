@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 import type { DbExecutor } from "@servyn/db";
 import {
   bookings,
@@ -9,6 +9,11 @@ import {
   availabilityRules,
   availabilityExceptions,
   favourites,
+  services,
+  payments,
+  customerProfiles,
+  conversations,
+  disputes,
   type BookingRow,
   type NewBookingRow,
   type BookingEventRow,
@@ -85,6 +90,8 @@ export interface Booking {
   paymentId: PaymentId | null;
   policyVersionId: PolicyVersionId;
   eventDetails: EventDetails | null;
+  // U21: populated only for enhanced-tier (childcare) bookings; opaque at domain layer
+  childcareDetails: unknown;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -117,6 +124,8 @@ export interface PolicyVersion {
   cancellationRules: CancellationRule;
   refundRules: RefundRule;
   effectiveFrom: Date;
+  // U31: when true, users must re-accept before continuing
+  requireReacceptance: boolean;
   createdAt: Date;
 }
 
@@ -189,6 +198,7 @@ export function mapBooking(row: BookingRow): Booking {
       row.eventDetails !== null && row.eventDetails !== undefined
         ? EventDetailsSchema.parse(row.eventDetails)
         : null,
+    childcareDetails: row.childcareDetails ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -234,6 +244,7 @@ export function mapPolicyVersion(row: PolicyVersionRow): PolicyVersion {
     cancellationRules: CancellationRuleSchema.parse(row.cancellationRules),
     refundRules: RefundRuleSchema.parse(row.refundRules),
     effectiveFrom: row.effectiveFrom,
+    requireReacceptance: row.requireReacceptance ?? false,
     createdAt: row.createdAt,
   };
 }
@@ -287,12 +298,13 @@ export function createBookingRepository(executor: DbExecutor) {
     async insertBooking(
       data: Omit<
         NewBookingRow,
-        "id" | "grossPriceMinor" | "vendorShareMinor" | "platformFeeMinor" | "eventDetails"
+        "id" | "grossPriceMinor" | "vendorShareMinor" | "platformFeeMinor" | "eventDetails" | "childcareDetails"
       > & {
         grossPrice: Money;
         vendorShare: Money;
         platformFee: Money;
         eventDetails?: EventDetails;
+        childcareDetails?: unknown;
       },
     ): Promise<Booking> {
       const id = newUlid();
@@ -305,6 +317,7 @@ export function createBookingRepository(executor: DbExecutor) {
           vendorShareMinor: data.vendorShare.amountMinor,
           platformFeeMinor: data.platformFee.amountMinor,
           eventDetails: data.eventDetails ?? null,
+          childcareDetails: data.childcareDetails ?? null,
         })
         .returning();
       if (!row) throw new Error("Insert booking returned no row");
@@ -406,11 +419,22 @@ export function createBookingRepository(executor: DbExecutor) {
       return mapPolicyVersion(row);
     },
 
-    async findLatestPolicyVersion(): Promise<PolicyVersion | null> {
+    async findLatestPolicyVersion(asOf: Date = new Date()): Promise<PolicyVersion | null> {
       const rows = await executor
         .select()
         .from(policyVersions)
-        .orderBy(desc(policyVersions.effectiveFrom))
+        .where(lte(policyVersions.effectiveFrom, asOf))
+        .orderBy(desc(policyVersions.effectiveFrom), desc(policyVersions.createdAt))
+        .limit(1);
+      return rows[0] ? mapPolicyVersion(rows[0]) : null;
+    },
+
+    async findLatestReacceptancePolicyVersion(): Promise<PolicyVersion | null> {
+      const rows = await executor
+        .select()
+        .from(policyVersions)
+        .where(eq(policyVersions.requireReacceptance, true))
+        .orderBy(desc(policyVersions.effectiveFrom), desc(policyVersions.createdAt))
         .limit(1);
       return rows[0] ? mapPolicyVersion(rows[0]) : null;
     },
@@ -890,8 +914,261 @@ export function createBookingRepository(executor: DbExecutor) {
         .orderBy(desc(quotes.updatedAt));
       return rows.map(mapQuote);
     },
+
+    // ── Vendor bookings list (U22) ───────────────────────────────────────────
+
+    async listBookingsForVendor(
+      vendorId: VendorId,
+      opts: {
+        status?: string;
+        from?: Date;
+        to?: Date;
+        limit?: number;
+        cursor?: string;
+      },
+    ): Promise<{
+      items: Array<{
+        id: string;
+        status: string;
+        serviceTitle: string;
+        customerDisplayName: string;
+        scheduledAt: Date;
+        durationMinutes: number;
+        grossMinor: number;
+        platformFeeMinor: number;
+        vendorShareMinor: number;
+        paymentState: string | null;
+        autoReleaseAt: Date | null;
+        notes: string | null;
+        conversationId: string | null;
+        hasChildcareDetails: boolean;
+        disputeId: string | null;
+      }>;
+      nextCursor: string | null;
+    }> {
+      const pageSize = Math.min(Math.max(opts.limit ?? 50, 1), 100);
+
+      const conditions: ReturnType<typeof eq>[] = [eq(bookings.vendorId, vendorId)];
+      if (opts.status && opts.status !== "all") {
+        if (opts.status === "upcoming") {
+          conditions.push(inArray(bookings.status, ["accepted", "confirmed"]));
+        } else {
+          // Cast through sql to bypass strict union type check
+          conditions.push(eq(bookings.status, sql`${opts.status}::text` as unknown as typeof bookings.status));
+        }
+      }
+      if (opts.from) {
+        conditions.push(gte(bookings.scheduledAt, opts.from));
+      }
+      if (opts.to) {
+        conditions.push(lte(bookings.scheduledAt, opts.to));
+      }
+      if (opts.cursor) {
+        conditions.push(lt(bookings.id, opts.cursor));
+      }
+
+      const rows = await executor
+        .select({
+          id: bookings.id,
+          status: bookings.status,
+          scheduledAt: bookings.scheduledAt,
+          durationMinutes: bookings.durationMinutes,
+          grossMinor: bookings.grossPriceMinor,
+          platformFeeMinor: bookings.platformFeeMinor,
+          vendorShareMinor: bookings.vendorShareMinor,
+          notes: sql<string | null>`${bookings.eventDetails}->>'notes'`,
+          childcareDetails: bookings.childcareDetails,
+          serviceTitle: services.title,
+          customerDisplayName: customerProfiles.displayName,
+          paymentState: payments.state,
+          autoReleaseAt: payments.autoReleaseAt,
+          conversationId: conversations.id,
+          disputeId: disputes.id,
+        })
+        .from(bookings)
+        .leftJoin(services, eq(bookings.serviceId, services.id))
+        .leftJoin(customerProfiles, eq(bookings.customerId, customerProfiles.userId))
+        .leftJoin(payments, eq(bookings.paymentId, payments.id))
+        .leftJoin(conversations, eq(conversations.bookingId, bookings.id))
+        .leftJoin(disputes, eq(disputes.bookingId, bookings.id))
+        .where(and(...conditions))
+        .orderBy(desc(bookings.id))
+        .limit(pageSize + 1);
+
+      const hasMore = rows.length > pageSize;
+      const pageRows = hasMore ? rows.slice(0, pageSize) : rows;
+
+      const items = pageRows.map((r) => {
+        const rawName = r.customerDisplayName ?? "Customer";
+        const parts = rawName.trim().split(/\s+/);
+        const firstName = parts[0] ?? "Customer";
+        const lastInitial = parts.length > 1 ? ` ${parts[parts.length - 1]!.charAt(0)}.` : "";
+
+        return {
+          id: r.id,
+          status: r.status,
+          serviceTitle: r.serviceTitle ?? "Service",
+          customerDisplayName: `${firstName}${lastInitial}`,
+          scheduledAt: r.scheduledAt,
+          durationMinutes: r.durationMinutes,
+          grossMinor: r.grossMinor,
+          platformFeeMinor: r.platformFeeMinor,
+          vendorShareMinor: r.vendorShareMinor,
+          paymentState: r.paymentState ?? null,
+          autoReleaseAt: r.autoReleaseAt ?? null,
+          notes: r.notes ?? null,
+          conversationId: r.conversationId ?? null,
+          hasChildcareDetails: r.childcareDetails != null,
+          disputeId: r.disputeId ?? null,
+        };
+      });
+
+      const nextCursor =
+        hasMore && pageRows.length > 0 ? (pageRows[pageRows.length - 1]?.id ?? null) : null;
+
+      return { items, nextCursor };
+    },
+
+    async getBookingForVendor(
+      vendorId: VendorId,
+      bookingId: BookingId,
+    ): Promise<{
+      id: string;
+      customerId: string;
+      status: string;
+      serviceTitle: string;
+      customerDisplayName: string;
+      scheduledAt: Date;
+      durationMinutes: number;
+      grossMinor: number;
+      platformFeeMinor: number;
+      vendorShareMinor: number;
+      paymentState: string | null;
+      autoReleaseAt: Date | null;
+      notes: string | null;
+      conversationId: string | null;
+      hasChildcareDetails: boolean;
+      disputeId: string | null;
+    } | null> {
+      const [r] = await executor
+        .select({
+          id: bookings.id,
+          customerId: bookings.customerId,
+          status: bookings.status,
+          scheduledAt: bookings.scheduledAt,
+          durationMinutes: bookings.durationMinutes,
+          grossMinor: bookings.grossPriceMinor,
+          platformFeeMinor: bookings.platformFeeMinor,
+          vendorShareMinor: bookings.vendorShareMinor,
+          notes: sql<string | null>`${bookings.eventDetails}->>'notes'`,
+          childcareDetails: bookings.childcareDetails,
+          serviceTitle: services.title,
+          customerDisplayName: customerProfiles.displayName,
+          paymentState: payments.state,
+          autoReleaseAt: payments.autoReleaseAt,
+          conversationId: conversations.id,
+          disputeId: disputes.id,
+        })
+        .from(bookings)
+        .leftJoin(services, eq(bookings.serviceId, services.id))
+        .leftJoin(customerProfiles, eq(bookings.customerId, customerProfiles.userId))
+        .leftJoin(payments, eq(bookings.paymentId, payments.id))
+        .leftJoin(conversations, eq(conversations.bookingId, bookings.id))
+        .leftJoin(disputes, eq(disputes.bookingId, bookings.id))
+        .where(and(eq(bookings.vendorId, vendorId), eq(bookings.id, bookingId)))
+        .limit(1);
+
+      if (!r) return null;
+
+      const rawName = r.customerDisplayName ?? "Customer";
+      const parts = rawName.trim().split(/\s+/);
+      const firstName = parts[0] ?? "Customer";
+      const lastInitial = parts.length > 1 ? ` ${parts[parts.length - 1]!.charAt(0)}.` : "";
+
+      return {
+        id: r.id,
+        customerId: r.customerId,
+        status: r.status,
+        serviceTitle: r.serviceTitle ?? "Service",
+        customerDisplayName: `${firstName}${lastInitial}`,
+        scheduledAt: r.scheduledAt,
+        durationMinutes: r.durationMinutes,
+        grossMinor: r.grossMinor,
+        platformFeeMinor: r.platformFeeMinor,
+        vendorShareMinor: r.vendorShareMinor,
+        paymentState: r.paymentState ?? null,
+        autoReleaseAt: r.autoReleaseAt ?? null,
+        notes: r.notes ?? null,
+        conversationId: r.conversationId ?? null,
+        hasChildcareDetails: r.childcareDetails != null,
+        disputeId: r.disputeId ?? null,
+      };
+    },
+
+    async getVendorBookingsForExport(
+      vendorId: VendorId,
+      rangeFrom: Date,
+      rangeTo: Date,
+    ): Promise<
+      Array<{
+        bookingId: string;
+        serviceTitle: string;
+        customerName: string;
+        scheduledAt: Date;
+        durationMinutes: number;
+        grossMinor: number;
+        platformFeeMinor: number;
+        vendorShareMinor: number;
+        status: string;
+        paymentState: string | null;
+      }>
+    > {
+      const rows = await executor
+        .select({
+          id: bookings.id,
+          status: bookings.status,
+          scheduledAt: bookings.scheduledAt,
+          durationMinutes: bookings.durationMinutes,
+          grossMinor: bookings.grossPriceMinor,
+          platformFeeMinor: bookings.platformFeeMinor,
+          vendorShareMinor: bookings.vendorShareMinor,
+          serviceTitle: services.title,
+          customerDisplayName: customerProfiles.displayName,
+          paymentState: payments.state,
+        })
+        .from(bookings)
+        .leftJoin(services, eq(bookings.serviceId, services.id))
+        .leftJoin(customerProfiles, eq(bookings.customerId, customerProfiles.userId))
+        .leftJoin(payments, eq(bookings.paymentId, payments.id))
+        .where(
+          and(
+            eq(bookings.vendorId, vendorId),
+            gte(bookings.scheduledAt, rangeFrom),
+            lte(bookings.scheduledAt, rangeTo),
+          ),
+        )
+        .orderBy(asc(bookings.scheduledAt));
+
+      return rows.map((r) => {
+        const rawName = r.customerDisplayName ?? "Customer";
+        const parts = rawName.trim().split(/\s+/);
+        const firstName = parts[0] ?? "Customer";
+        const lastInitial = parts.length > 1 ? ` ${parts[parts.length - 1]!.charAt(0)}.` : "";
+        return {
+          bookingId: r.id,
+          serviceTitle: r.serviceTitle ?? "Service",
+          customerName: `${firstName}${lastInitial}`,
+          scheduledAt: r.scheduledAt,
+          durationMinutes: r.durationMinutes,
+          grossMinor: r.grossMinor,
+          platformFeeMinor: r.platformFeeMinor,
+          vendorShareMinor: r.vendorShareMinor,
+          status: r.status,
+          paymentState: r.paymentState ?? null,
+        };
+      });
+    },
   };
 }
-
 export type BookingRepository = ReturnType<typeof createBookingRepository>;
 

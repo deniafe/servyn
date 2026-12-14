@@ -191,8 +191,8 @@ export default function TermsPage() {
             <li>
               <strong>6.1</strong> When a customer pays for a booking or order, the payment is
               processed by Stripe and held in Stripe until the job is complete. Servyn does not hold
-              customer money in its own bank account. Protected payment is not an escrow service,
-              and it is not regulated as such.
+              customer money in its own bank account. Protected payment is a Stripe-processed
+              payment arrangement where funds remain held in Stripe until release.
             </li>
             <li>
               <strong>6.2</strong> The vendor appoints Servyn as its limited agent to collect

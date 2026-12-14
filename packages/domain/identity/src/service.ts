@@ -19,7 +19,7 @@ export type AuthzDecision =
   | { allowed: true }
   | {
       allowed: false;
-      reason: "suspended" | "mfa_required" | "missing_role" | "forbidden";
+      reason: "suspended" | "missing_role" | "forbidden";
       redirectTo?: string;
       httpStatus: 403 | 307;
     };
@@ -56,11 +56,6 @@ export function resolveRoles(
 export function authorizeRole(
   identity: ResolvedIdentity,
   requiredRole: RoleContext,
-  options: {
-    requireMfa: boolean;
-    hasMfa: boolean;
-    returnTo?: string;
-  },
 ): AuthzDecision {
   if (identity.user.status !== "active") {
     return {
@@ -84,16 +79,6 @@ export function authorizeRole(
       allowed: false,
       reason: "forbidden",
       httpStatus: 403,
-    };
-  }
-
-  if (options.requireMfa && !options.hasMfa) {
-    const query = options.returnTo ? `?redirect_url=${encodeURIComponent(options.returnTo)}` : "";
-    return {
-      allowed: false,
-      reason: "mfa_required",
-      redirectTo: `/mfa-required${query}`,
-      httpStatus: 307,
     };
   }
 

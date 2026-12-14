@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { auth } from "@clerk/nextjs/server";
 import { CircleCheck, MapPin, ShieldCheck } from "lucide-react";
 import { AfricanMarketSection } from "@/components/home/AfricanMarketSection";
 import { CategorySection } from "@/components/home/CategorySection";
@@ -19,6 +20,9 @@ import { buildWebSiteSchema, buildOrganizationSchema } from "@/lib/seo/json-ld";
 import { buildMetadata, SITE_URL } from "@/lib/seo/metadata";
 import { getCategoryCounts, getFeaturedProviders } from "@/lib/data/services";
 import { getFeaturedMarketProducts, getMarketProductCount } from "@/lib/data/market";
+import { getDb } from "@servyn/db";
+import { createFavouritesRepository } from "@servyn/domain-booking";
+import { asUserId } from "@servyn/core";
 
 export const metadata: Metadata = buildMetadata({
   title: "Servyn — Find your people. Book your services. Shop your culture.",
@@ -40,10 +44,25 @@ async function HomeCatalogueSections() {
       getMarketProductCount(),
     ]);
 
+  // U18: pre-fetch saved vendor IDs for the signed-in user so the community
+  // section hearts are hydrated server-side. Guests get an empty set.
+  let initialSavedIds: string[] = [];
+  try {
+    const session = await auth();
+    if (session.userId) {
+      const db = getDb();
+      const favRepo = createFavouritesRepository(db);
+      const items = await favRepo.listFavourites(asUserId(session.userId));
+      initialSavedIds = items.map((item) => item.vendorId);
+    }
+  } catch {
+    // Degrade gracefully — hearts start unsaved for guests
+  }
+
   return (
     <>
       <CategorySection categoryCounts={categoryCounts} marketProductCount={marketProductCount} />
-      <CommunityFavouritesSection providers={featuredProviders} />
+      <CommunityFavouritesSection providers={featuredProviders} initialSavedIds={initialSavedIds} />
       <AfricanMarketSection products={featuredProducts} />
     </>
   );

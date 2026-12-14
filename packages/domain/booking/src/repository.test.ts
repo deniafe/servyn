@@ -241,6 +241,7 @@ describe("Booking mappers", () => {
       paymentId: "01J00000000000000000000005",
       policyVersionId: "01J00000000000000000000006",
       eventDetails: { guestCount: 25, venue: "Manchester" },
+      childcareDetails: null,
       createdAt: now,
       updatedAt: now,
     });
@@ -262,10 +263,77 @@ describe("Booking mappers", () => {
         customerLess24hPct: 0,
       },
       refundRules: { noShowRefundPct: 0 },
+      requireReacceptance: false,
       effectiveFrom: now,
       createdAt: now,
     });
     expect(policy.cancellationRules.customer24to48hPct).toBe(50);
     expect(policy.refundRules.noShowRefundPct).toBe(0);
+  });
+});
+
+describe("createBookingRepository vendor booking queries", () => {
+  it("masks customer surname to last initial and surfaces conversationId/disputeId", async () => {
+    const { vi } = await import("vitest");
+    const { asVendorId } = await import("@servyn/core");
+    const { createBookingRepository } = await import("./repository.js");
+
+    const now = new Date("2026-12-12T10:00:00.000Z");
+    const limitMock = vi.fn().mockResolvedValue([
+      {
+        id: "bk-1",
+        status: "confirmed",
+        scheduledAt: now,
+        durationMinutes: 60,
+        grossMinor: 5000,
+        platformFeeMinor: 500,
+        vendorShareMinor: 4500,
+        notes: "Bring clips",
+        childcareDetails: null,
+        serviceTitle: "Silk Press",
+        customerDisplayName: "Amara Mensah",
+        paymentState: "held",
+        autoReleaseAt: now,
+        conversationId: "conv-1",
+        disputeId: null,
+      },
+    ]);
+    const orderByMock = vi.fn().mockReturnValue({ limit: limitMock });
+    const whereMock = vi.fn().mockReturnValue({ orderBy: orderByMock });
+    const chain = {
+      leftJoin: vi.fn(),
+      where: whereMock,
+    };
+    chain.leftJoin.mockReturnValue(chain);
+    const fromMock = vi.fn().mockReturnValue(chain);
+    const selectMock = vi.fn().mockReturnValue({ from: fromMock });
+
+    const repo = createBookingRepository({ select: selectMock } as never);
+    const result = await repo.listBookingsForVendor(asVendorId("vendor-1"), { limit: 10 });
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]?.customerDisplayName).toBe("Amara M.");
+    expect(result.items[0]?.conversationId).toBe("conv-1");
+    expect(result.nextCursor).toBeNull();
+  });
+
+  it("getBookingForVendor returns null when booking is not found", async () => {
+    const { vi } = await import("vitest");
+    const { asVendorId, asBookingId } = await import("@servyn/core");
+    const { createBookingRepository } = await import("./repository.js");
+
+    const limitMock = vi.fn().mockResolvedValue([]);
+    const whereMock = vi.fn().mockReturnValue({ limit: limitMock });
+    const chain = {
+      leftJoin: vi.fn(),
+      where: whereMock,
+    };
+    chain.leftJoin.mockReturnValue(chain);
+    const fromMock = vi.fn().mockReturnValue(chain);
+    const selectMock = vi.fn().mockReturnValue({ from: fromMock });
+
+    const repo = createBookingRepository({ select: selectMock } as never);
+    const found = await repo.getBookingForVendor(asVendorId("vendor-1"), asBookingId("bk-missing"));
+    expect(found).toBeNull();
   });
 });

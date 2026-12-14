@@ -28,6 +28,20 @@ export async function POST(request: Request): Promise<NextResponse> {
   const origin = new URL(request.url).origin;
 
   if (!stripeKey) {
+    if (process.env["NODE_ENV"] === "production") {
+      logger.error("stripe_secret_key_missing", { invoiceId: parsed.data.invoiceId });
+      return NextResponse.json(
+        {
+          ok: false,
+          error: {
+            code: "STRIPE_UNAVAILABLE",
+            message: "Stripe checkout is not configured.",
+          },
+        },
+        { status: 503 },
+      );
+    }
+
     const sessionId = `cs_test_servyn_${Date.now()}`;
     logger.info("demo_stripe_test_checkout", {
       invoiceId: parsed.data.invoiceId,
@@ -89,15 +103,22 @@ export async function POST(request: Request): Promise<NextResponse> {
     };
 
     if (!stripeRes.ok || !stripeJson.url || !stripeJson.id) {
-      logger.warn("stripe_checkout_fallback", {
+      logger.warn("stripe_checkout_failed", {
         invoiceId: parsed.data.invoiceId,
         status: stripeRes.status,
       });
-      return NextResponse.json({
-        ok: true,
-        mode: "test_checkout",
-        sessionId: `cs_test_servyn_${Date.now()}`,
-      });
+      return NextResponse.json(
+        {
+          ok: false,
+          error: {
+            code: "STRIPE_ERROR",
+            message:
+              stripeJson.error?.message ??
+              "Stripe checkout could not be started. Please try again.",
+          },
+        },
+        { status: 502 },
+      );
     }
 
     logger.info("stripe_checkout_created", {
@@ -115,10 +136,15 @@ export async function POST(request: Request): Promise<NextResponse> {
     logger.error("stripe_checkout_error", {
       error: err instanceof Error ? err.message : String(err),
     });
-    return NextResponse.json({
-      ok: true,
-      mode: "test_checkout",
-      sessionId: `cs_test_servyn_${Date.now()}`,
-    });
+    return NextResponse.json(
+      {
+        ok: false,
+        error: {
+          code: "STRIPE_ERROR",
+          message: "Unable to reach Stripe checkout. Please try again.",
+        },
+      },
+      { status: 502 },
+    );
   }
 }

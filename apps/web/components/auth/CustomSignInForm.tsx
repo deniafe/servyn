@@ -8,6 +8,8 @@ import { ArrowRight, Lock } from "lucide-react";
 
 export interface CustomSignInFormProps {
   redirectUrl?: string;
+  /** Hide the "Create an account" link (used by the admin login). */
+  hideSignUpLink?: boolean;
 }
 
 type SecondFactorStrategy = "totp" | "phone_code" | "backup_code";
@@ -45,7 +47,7 @@ function extractSecondFactors(
 
 const DEFAULT_SECOND_FACTORS: SecondFactorStrategy[] = ["totp"];
 
-export function CustomSignInForm({ redirectUrl = "/dashboard" }: CustomSignInFormProps) {
+export function CustomSignInForm({ redirectUrl = "/dashboard", hideSignUpLink = false }: CustomSignInFormProps) {
   const { isLoaded: isAuthLoaded, isSignedIn } = useAuth();
   const { isLoaded, signIn, setActive } = useSignIn();
 
@@ -254,12 +256,14 @@ export function CustomSignInForm({ redirectUrl = "/dashboard" }: CustomSignInFor
         </p>
       ) : null}
 
-      <p className="pt-1 text-center text-xs text-mut">
-        New to Servyn?{" "}
-        <Link href="/sign-up" className="font-semibold text-leaf-600 hover:text-leaf-700">
-          Create an account
-        </Link>
-      </p>
+      {hideSignUpLink ? null : (
+        <p className="pt-1 text-center text-xs text-mut">
+          New to Servyn?{" "}
+          <Link href="/sign-up" className="font-semibold text-leaf-600 hover:text-leaf-700">
+            Create an account
+          </Link>
+        </p>
+      )}
     </div>
   );
 }

@@ -14,7 +14,6 @@ import {
   buildAutoReleaseWarningEmail,
   buildCompletionActionEmail,
   buildPayoutReleasedEmail,
-  sendPayoutNotificationEmail,
 } from "@/lib/payout-emails";
 import { inngest } from "./client";
 
@@ -121,16 +120,27 @@ export const bookingAutoRelease = inngest.createFunction(
       if (!ctx || ctx.booking.status !== "vendor_complete" || !ctx.customerEmail) {
         return { sent: false, reason: "not_pending" };
       }
-      await sendPayoutNotificationEmail({
-        to: ctx.customerEmail,
-        ...buildCompletionActionEmail({
-          recipientName: ctx.customerName,
-          vendorName: ctx.vendorName,
-          serviceTitle: ctx.serviceTitle,
-          bookingId,
-          amountLabel: ctx.amountLabel,
-          confirmationUrl: ctx.confirmationUrl,
-        }),
+      const emailContent = buildCompletionActionEmail({
+        recipientName: ctx.customerName,
+        vendorName: ctx.vendorName,
+        serviceTitle: ctx.serviceTitle,
+        bookingId,
+        amountLabel: ctx.amountLabel,
+        confirmationUrl: ctx.confirmationUrl,
+      });
+      await inngest.send({
+        name: "notification/send",
+        data: {
+          userId: customerId,
+          eventType: "booking_completed",
+          channels: ["email", "in_app"],
+          email: { to: ctx.customerEmail, ...emailContent },
+          inApp: {
+            title: "Action needed: confirm your booking is complete",
+            body: `${ctx.vendorName} has marked "${ctx.serviceTitle}" as complete. Confirm or report a problem.`,
+            url: ctx.confirmationUrl,
+          },
+        },
       });
       return { sent: true };
     });
@@ -151,15 +161,26 @@ export const bookingAutoRelease = inngest.createFunction(
       ) {
         return { sent: false, reason: "not_pending" };
       }
-      await sendPayoutNotificationEmail({
-        to: ctx.customerEmail,
-        ...buildAutoReleaseWarningEmail({
-          recipientName: ctx.customerName,
-          serviceTitle: ctx.serviceTitle,
-          bookingId,
-          amountLabel: ctx.amountLabel,
-          confirmationUrl: ctx.confirmationUrl,
-        }),
+      const emailContent = buildAutoReleaseWarningEmail({
+        recipientName: ctx.customerName,
+        serviceTitle: ctx.serviceTitle,
+        bookingId,
+        amountLabel: ctx.amountLabel,
+        confirmationUrl: ctx.confirmationUrl,
+      });
+      await inngest.send({
+        name: "notification/send",
+        data: {
+          userId: customerId,
+          eventType: "auto_release_warning",
+          channels: ["email", "in_app"],
+          email: { to: ctx.customerEmail, ...emailContent },
+          inApp: {
+            title: "24 hours left to confirm",
+            body: `The protected payment for "${ctx.serviceTitle}" releases automatically in ~24 hours.`,
+            url: ctx.confirmationUrl,
+          },
+        },
       });
       return { sent: true };
     });
@@ -203,21 +224,49 @@ export const bookingAutoRelease = inngest.createFunction(
         });
       }
 
-      // Payout-released email to the vendor (best-effort).
-      if (ctx.vendorEmail) {
-        await sendPayoutNotificationEmail({
-          to: ctx.vendorEmail,
-          ...buildPayoutReleasedEmail({
-            vendorName: ctx.vendorName,
-            serviceTitle: ctx.serviceTitle,
-            bookingId,
-            vendorShareLabel: ctx.vendorShareLabel,
-            releasedByCustomerConfirmation: false,
-          }),
+      // Payout-released email to the vendor (best-effort via fan-out).
+      if (ctx.vendorEmail && ctx.vendorUserId) {
+        const emailContent = buildPayoutReleasedEmail({
+          vendorName: ctx.vendorName,
+          serviceTitle: ctx.serviceTitle,
+          bookingId,
+          vendorShareLabel: ctx.vendorShareLabel,
+          releasedByCustomerConfirmation: false,
+        });
+        await inngest.send({
+          name: "notification/send",
+          data: {
+            userId: ctx.vendorUserId,
+            eventType: "payout_released",
+            channels: ["email", "in_app"],
+            email: { to: ctx.vendorEmail, ...emailContent },
+            inApp: {
+              title: "Payout released",
+              body: `${ctx.vendorShareLabel} for "${ctx.serviceTitle}" has been released to your Stripe account.`,
+              url: "/vendor/earnings",
+            },
+          },
         });
       }
 
       logger.info("auto-release completed", { bookingId, paymentId: outcome.paymentId });
+
+      // U17: emit booking/completed so the review-invite function fires.
+      try {
+        const { emitBookingEvent } = await import("@/lib/booking-events");
+        await emitBookingEvent("booking/completed", {
+          bookingId,
+          customerId,
+          vendorId,
+          serviceTitle: ctx.serviceTitle,
+        });
+      } catch (emitErr) {
+        logger.warn("auto-release booking/completed emit failed", {
+          bookingId,
+          error: emitErr instanceof Error ? emitErr.message : String(emitErr),
+        });
+      }
+
       return { released: true, bookingId, paymentId: outcome.paymentId };
     });
   },

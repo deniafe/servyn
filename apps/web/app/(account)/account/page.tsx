@@ -1,13 +1,13 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { SignOutButton } from "@clerk/nextjs";
-import { CheckCircle2, FileText, Lock, ShieldCheck, Users } from "lucide-react";
+import { CheckCircle2, Bell, FileText, ShieldCheck, Users } from "lucide-react";
 import { CookiePreferencesTrigger } from "@/components/home/CookiePreferencesTrigger";
 import { requireAuth } from "@/lib/auth";
 
 async function AccountContent() {
   const session = await requireAuth();
-  const { identity, hasMfa } = session;
+  const { identity } = session;
   const displayName = identity.customerProfile?.displayName ?? "Servyn Member";
   const initials =
     displayName
@@ -80,29 +80,6 @@ async function AccountContent() {
               </span>
             </div>
 
-            <div className="flex items-center justify-between rounded-md border border-line bg-surface-2 p-3.5">
-              <div className="flex items-center gap-3">
-                <Lock className="size-4 text-gold-600" aria-hidden="true" />
-                <div>
-                  <p className="text-sm font-semibold text-ink">Two-factor authentication</p>
-                  <p className="text-xs text-mut">
-                    Optional for customers, vendors &amp; sellers; required for admin
-                  </p>
-                </div>
-              </div>
-              {hasMfa ? (
-                <span className="rounded-full bg-mint px-2.5 py-0.5 text-[11.5px] font-bold text-mint-d">
-                  Active
-                </span>
-              ) : (
-                <Link
-                  href="/mfa-required?redirect_url=/account"
-                  className="rounded-full bg-leaf-800 px-3 py-1 text-xs font-semibold text-cream hover:bg-leaf-700"
-                >
-                  Enable
-                </Link>
-              )}
-            </div>
           </div>
         </section>
 
@@ -150,6 +127,24 @@ async function AccountContent() {
                 label="Manage cookie preferences"
                 className="cursor-pointer rounded-full border-[1.5px] border-line-2 px-3.5 py-1.5 text-xs font-semibold text-ink-2 transition-colors hover:border-leaf-500 hover:bg-leaf-50"
               />
+            </div>
+            <div className="mt-2">
+              <Link
+                href="/account/notifications"
+                className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-line-2 px-3.5 py-1.5 text-xs font-semibold text-ink-2 transition-colors hover:border-leaf-500 hover:bg-leaf-50"
+              >
+                <Bell className="size-3.5" aria-hidden="true" />
+                Notification preferences
+              </Link>
+            </div>
+            <div className="mt-2">
+              <Link
+                href="/account/privacy"
+                className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-line-2 px-3.5 py-1.5 text-xs font-semibold text-ink-2 transition-colors hover:border-leaf-500 hover:bg-leaf-50"
+              >
+                <FileText className="size-3.5" aria-hidden="true" />
+                Privacy &amp; blocked users
+              </Link>
             </div>
           </div>
         </section>

@@ -3,12 +3,14 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronDown, Menu, ShoppingCart, X } from "lucide-react";
+import { useAuth } from "@clerk/nextjs";
+import { ChevronDown, Menu, MessageSquare, ShoppingCart, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { HeaderAuthSlot } from "@/components/auth/HeaderAuthSlot";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { BROWSE_MARKET_PLACES, BROWSE_SERVICES, BrowseMenu } from "@/components/home/BrowseMenu";
 import { useCart } from "@/components/home/CartProvider";
+import { ClientNotificationsBell } from "@/components/home/ClientNotificationsBell";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS: ReadonlyArray<{
@@ -17,11 +19,11 @@ const NAV_ITEMS: ReadonlyArray<{
 }> = [
   { label: "Services", href: "/services" },
   { label: "Market", href: "/market" },
-  { label: "Community", href: "/community" },
 ];
 
 export function SiteHeader() {
   const pathname = usePathname();
+  const { isSignedIn } = useAuth();
   const shouldReduceMotion = useReducedMotion();
   const { cartCount, openCart } = useCart();
   const [mobileOpen, setMobileOpen] = React.useState(false);
@@ -103,6 +105,37 @@ export function SiteHeader() {
                 </span>
               ) : null}
             </motion.button>
+
+            <ClientNotificationsBell />
+
+            {isSignedIn ? (
+              <Link
+                href="/messages"
+                aria-label="Messages"
+                aria-current={pathname.startsWith("/messages") ? "page" : undefined}
+                className={cn(
+                  "relative inline-flex size-9 cursor-pointer items-center justify-center rounded-full transition-colors",
+                  pathname.startsWith("/messages")
+                    ? "bg-cream/10 text-gold-300"
+                    : "text-cream-75 hover:bg-cream/10 hover:text-cream",
+                )}
+              >
+                <MessageSquare className="size-[18px]" aria-hidden="true" />
+              </Link>
+            ) : null}
+
+            <Link
+              href="/list"
+              aria-current={pathname.startsWith("/list") ? "page" : undefined}
+              className={cn(
+                "hidden h-9 shrink-0 items-center whitespace-nowrap rounded-full border px-3.5 text-[13px] font-semibold transition-colors min-[921px]:inline-flex",
+                pathname.startsWith("/list")
+                  ? "border-gold-400/60 bg-gold-15 text-gold-300"
+                  : "border-cream-line bg-cream/10 text-cream hover:border-gold-400/50 hover:bg-cream/15",
+              )}
+            >
+              List a service
+            </Link>
 
             <div className="max-[480px]:hidden">
               <React.Suspense fallback={<div className="h-9 w-24 rounded-full bg-cream/10" />}>

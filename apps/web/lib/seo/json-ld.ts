@@ -48,6 +48,12 @@ export interface ProductSchemaInput {
   retailPrice: number;
   currency: string;
   availability: "InStock" | "OutOfStock";
+  /** U24: gallery image URLs emitted as schema.org `image`. */
+  images?: string[];
+  /** U24: eligible published review count — gates AggregateRating (≥5 required). */
+  reviewCount?: number;
+  /** U24: average rating (0–5) — only emitted with a sufficient reviewCount. */
+  ratingValue?: number;
 }
 
 export interface ArticleSchemaInput {
@@ -160,23 +166,36 @@ export function buildServiceSchema(
 }
 
 export function buildProductSchema(product: ProductSchemaInput): WithContext<Product> {
-  return {
+  const schema: WithContext<Product> = {
     "@context": "https://schema.org",
     "@type": "Product",
     name: product.name,
     description: product.description,
     url: product.url,
+    ...(product.images && product.images.length > 0 ? { image: product.images } : {}),
     offers: {
       "@type": "Offer",
       price: product.retailPrice.toFixed(2),
       priceCurrency: product.currency,
       availability: `https://schema.org/${product.availability}`,
+      url: product.url,
       seller: {
         "@type": "Organization",
         name: product.seller,
       },
     },
   };
+  // Same invariant as vendors: AggregateRating only with enough eligible reviews.
+  if ((product.reviewCount ?? 0) >= 5 && (product.ratingValue ?? 0) > 0) {
+    schema.aggregateRating = {
+      "@type": "AggregateRating",
+      ratingValue: (product.ratingValue ?? 0).toFixed(1),
+      reviewCount: product.reviewCount,
+      bestRating: "5",
+      worstRating: "1",
+    };
+  }
+  return schema;
 }
 
 export function buildBreadcrumbSchema(items: BreadcrumbItem[]): WithContext<BreadcrumbList> {

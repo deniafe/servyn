@@ -111,6 +111,12 @@ export function RefundBreakdownSheet({
                     <span className="text-ink-2">Released to vendor</span>
                     <span className="font-medium text-ink">{pence(transferMinor)}</span>
                   </div>
+                  {platformFeeMinor > 0 && (
+                    <div className="flex justify-between text-mut">
+                      <span>Servyn fee retained</span>
+                      <span>{pence(platformFeeMinor)}</span>
+                    </div>
+                  )}
                 </>
               )}
             </div>

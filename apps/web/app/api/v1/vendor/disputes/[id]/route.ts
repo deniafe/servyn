@@ -11,7 +11,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
   try {
-    const gate = await requireRole("vendor", { requireMfa: true });
+    const gate = await requireRole("vendor", {});
     if (!gate.allowed)
       return NextResponse.json(
         { ok: false, error: { code: "FORBIDDEN", message: "Vendor role required." } },

@@ -41,7 +41,7 @@ import {
   type ProductImages,
 } from "./schema";
 
-// ─── Domain types ─────────────────────────────────────────────────────────────
+// â”€â”€â”€ Domain types â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export interface Category {
   id: CategoryId;
@@ -81,7 +81,7 @@ export interface Service {
   images: ServiceImages;
   serviceArea: string | null;
   bookingModel: "request" | "instant" | "quote";
-  listingStatus: "draft" | "active" | "paused" | "deleted";
+  listingStatus: "draft" | "active" | "paused" | "deleted" | "flagged" | "edit_requested";
   createdAt: Date;
   updatedAt: Date;
 }
@@ -97,12 +97,12 @@ export interface Product {
   stock: number;
   bulkOptions: ProductBulkOptions;
   images: ProductImages;
-  listingStatus: "draft" | "active" | "paused" | "deleted";
+  listingStatus: "draft" | "active" | "paused" | "deleted" | "flagged" | "edit_requested";
   createdAt: Date;
   updatedAt: Date;
 }
 
-// ─── Mappers ──────────────────────────────────────────────────────────────────
+// â”€â”€â”€ Mappers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export function mapCategory(row: CategoryRow): Category {
   return {
@@ -210,11 +210,11 @@ export function pointWkt(center: { lat: number; lng: number }): string {
   return `POINT(${center.lng} ${center.lat})`;
 }
 
-// ─── Repository factory ───────────────────────────────────────────────────────
+// â”€â”€â”€ Repository factory â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export function createCatalogRepository(executor: DbExecutor) {
   return {
-    // ─── Categories ────────────────────────────────────────────────────────
+    // â”€â”€â”€ Categories â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     async insertCategory(data: Omit<NewCategoryRow, "id">): Promise<Category> {
       const id = newUlid();
       const [row] = await executor
@@ -339,7 +339,7 @@ export function createCatalogRepository(executor: DbExecutor) {
       return rows;
     },
 
-    // ─── Locations ─────────────────────────────────────────────────────────
+    // â”€â”€â”€ Locations â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     async insertLocation(data: {
       slug: string;
       name: string;
@@ -443,7 +443,7 @@ export function createCatalogRepository(executor: DbExecutor) {
       return rows.length > 0;
     },
 
-    // ─── Services ──────────────────────────────────────────────────────────
+    // â”€â”€â”€ Services â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     async insertService(
       data: Omit<NewServiceRow, "id" | "priceMinor" | "images"> & {
         price: Money;
@@ -474,7 +474,7 @@ export function createCatalogRepository(executor: DbExecutor) {
       return rows.map(mapService);
     },
 
-    // ─── Products ──────────────────────────────────────────────────────────
+    // â”€â”€â”€ Products â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     async insertProduct(
       data: Omit<NewProductRow, "id" | "priceMinor" | "bulkOptions" | "images"> & {
         price: Money;
@@ -506,6 +506,36 @@ export function createCatalogRepository(executor: DbExecutor) {
       const rows = await executor.select().from(products).where(eq(products.sellerId, sellerId));
       return rows.map(mapProduct);
     },
+
+    async getVendorServiceListingStats(vendorId: VendorId): Promise<{
+      activeCount: number;
+      draftCount: number;
+      minPriceMinor: number | null;
+      maxPriceMinor: number | null;
+      avgPriceMinor: number | null;
+    }> {
+      const [stats] = await executor
+        .select({
+          activeCount: sql<number>`COUNT(*) FILTER (WHERE ${services.listingStatus} = 'active')::int`,
+          draftCount: sql<number>`COUNT(*) FILTER (WHERE ${services.listingStatus} = 'draft')::int`,
+          minPrice: sql<number | null>`MIN(${services.priceMinor})`,
+          maxPrice: sql<number | null>`MAX(${services.priceMinor})`,
+          avgPrice: sql<number | null>`ROUND(AVG(${services.priceMinor}))::int`,
+        })
+        .from(services)
+        .where(eq(services.vendorId, vendorId));
+
+      return {
+        activeCount: Number(stats?.activeCount ?? 0),
+        draftCount: Number(stats?.draftCount ?? 0),
+        minPriceMinor:
+          stats?.minPrice !== null && stats?.minPrice !== undefined ? Number(stats.minPrice) : null,
+        maxPriceMinor:
+          stats?.maxPrice !== null && stats?.maxPrice !== undefined ? Number(stats.maxPrice) : null,
+        avgPriceMinor:
+          stats?.avgPrice !== null && stats?.avgPrice !== undefined ? Number(stats.avgPrice) : null,
+      };
+    },
   };
 }
 
@@ -524,7 +554,7 @@ function locationColumns() {
   };
 }
 
-/** Resolve a single row's parent slug (locations is a small table — JS join). */
+/** Resolve a single row's parent slug (locations is a small table â€” JS join). */
 async function withParentSlug(executor: DbExecutor, row: LocationSelect): Promise<Location> {
   let parentSlug: string | null = null;
   if (row.parentId) {
@@ -539,3 +569,4 @@ async function withParentSlug(executor: DbExecutor, row: LocationSelect): Promis
 }
 
 export type CatalogRepository = ReturnType<typeof createCatalogRepository>;
+

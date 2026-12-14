@@ -7,13 +7,16 @@
  * but scoped to a single category and capped at `limit` results.
  */
 import { cache } from "react";
+import { money } from "@servyn/core";
 import { desc, eq, getDb, liveListings } from "@servyn/db";
 import {
   createCatalogRepository,
   createVendorRepository,
   findClosestArea,
 } from "@servyn/domain-catalog";
+import { computeFee } from "@servyn/domain-payments";
 import { createApiLogger } from "@/lib/api-guard";
+import { getFeeConfig } from "@/lib/fee-config";
 
 const logger = createApiLogger("category-providers");
 import { SERVICE_PROVIDERS } from "@/lib/mock-services";
@@ -70,7 +73,8 @@ export async function loadLiveServiceProvidersForCategory(
       const categoryLabel =
         (rowCategorySlug !== undefined ? labelBySlug.get(rowCategorySlug) : undefined) ??
         row.category;
-      const pricePounds = Math.max(1, Math.round(row.priceMinor / 100));
+      const allInMinor = computeFee(money(row.priceMinor), getFeeConfig()).customerTotal.amountMinor;
+      const pricePounds = Number((allInMinor / 100).toFixed(2));
       const initials =
         row.ownerName
           .split(/\s+/)
@@ -229,7 +233,11 @@ export async function loadRealVendorProvidersForCategory(
         reviews: vendor.ratingCount,
         duration: `${services[0]?.durationMinutes ?? 60} mins`,
         tags: [categoryLabel, areaName],
-        startingPrice: Number((lowestPriceMinor / 100).toFixed(2)),
+        startingPrice: Number(
+          (
+            computeFee(money(lowestPriceMinor), getFeeConfig()).customerTotal.amountMinor / 100
+          ).toFixed(2),
+        ),
         avatarColorClass: "bg-leaf-800 text-cream",
         bannerBgClass: "bg-mint",
         availableThisWeek: true,
@@ -349,7 +357,8 @@ export const loadAllProvidersForLocation = cache(
           categories[0]!;
         const categoryLabel =
           (rowCatSlug ? labelBySlug.get(rowCatSlug) : undefined) ?? row.category;
-        const pricePounds = Math.max(1, Math.round(row.priceMinor / 100));
+        const allInMinor = computeFee(money(row.priceMinor), getFeeConfig()).customerTotal.amountMinor;
+      const pricePounds = Number((allInMinor / 100).toFixed(2));
         const initials =
           row.ownerName
             .split(/\s+/)
@@ -469,7 +478,11 @@ export const loadAllProvidersForLocation = cache(
             reviews: vendor.ratingCount,
             duration: `${services[0]?.durationMinutes ?? 60} mins`,
             tags: [categoryLabel, areaName],
-            startingPrice: Number((lowestPriceMinor / 100).toFixed(2)),
+            startingPrice: Number(
+          (
+            computeFee(money(lowestPriceMinor), getFeeConfig()).customerTotal.amountMinor / 100
+          ).toFixed(2),
+        ),
             avatarColorClass: "bg-leaf-800 text-cream",
             bannerBgClass: "bg-mint",
             availableThisWeek: true,

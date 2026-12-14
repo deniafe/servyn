@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 };
 
 async function ServicesContent() {
-  const gate = await requireRole("vendor", { requireMfa: false, returnTo: "/vendor/services" });
+  const gate = await requireRole("vendor", { returnTo: "/vendor/services" });
   if (!gate.allowed) return null;
 
   const vendor = gate.session.identity.vendorProfile;

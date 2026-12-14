@@ -51,12 +51,17 @@ const INTENT_META: Record<
 export default async function SignUpPage({
   searchParams,
 }: {
-  searchParams: Promise<{ intent?: string }>;
+  searchParams: Promise<{ intent?: string; invite?: string }>;
 }) {
   const params = await searchParams;
   const intent: SignUpIntent =
     params.intent === "vendor" || params.intent === "seller" ? params.intent : "customer";
+  const invite = params.invite?.trim() || undefined;
   const meta = INTENT_META[intent];
+  const redirectTo =
+    invite && (intent === "vendor" || intent === "seller")
+      ? `${meta.redirectTo}?invite=${encodeURIComponent(invite)}`
+      : meta.redirectTo;
 
   return (
     <AuthShell
@@ -77,7 +82,11 @@ export default async function SignUpPage({
           return (
             <Link
               key={key}
-              href={`/sign-up?intent=${key}`}
+              href={
+                invite
+                  ? `/sign-up?intent=${key}&invite=${encodeURIComponent(invite)}`
+                  : `/sign-up?intent=${key}`
+              }
               className={`rounded-full px-2.5 py-1.5 text-center text-xs font-semibold transition-colors ${
                 isActive ? "bg-leaf-800 text-cream shadow-soft" : "text-ink-2 hover:text-leaf-700"
               }`}
@@ -107,7 +116,7 @@ export default async function SignUpPage({
         .
       </p>
 
-      <CustomSignUpForm redirectTo={meta.redirectTo} />
+      <CustomSignUpForm redirectTo={redirectTo} />
     </AuthShell>
   );
 }

@@ -56,6 +56,8 @@ export const CreateBookingSchema = z.object({
     .max(10)
     .default([]),
   eventDetails: EventDetailsDtoSchema.optional(),
+  // U21: populated only for enhanced-tier (childcare) services; validated server-side
+  childcareDetails: z.unknown().optional(),
 });
 export type CreateBookingInput = z.infer<typeof CreateBookingSchema>;
 

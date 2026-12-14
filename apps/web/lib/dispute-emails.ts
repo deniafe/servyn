@@ -1,8 +1,5 @@
 import "server-only";
-import { createLogger } from "@servyn/observability";
-
-const log = createLogger({ service: "web", module: "dispute-emails" });
-
+import { sendEmail } from "@/lib/email";
 function pence(minor: number): string {
   return `£${(minor / 100).toFixed(2)}`;
 }
@@ -80,43 +77,5 @@ export async function sendDisputeNotificationEmail(payload: {
   subject: string;
   text: string;
 }): Promise<boolean> {
-  const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.RESEND_FROM_EMAIL || "Servyn <notifications@servyn.net>";
-
-  if (!apiKey) {
-    log.info("dispute email logged (RESEND_API_KEY not configured)", {
-      to: payload.to,
-      subject: payload.subject,
-    });
-    return false;
-  }
-
-  try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from,
-        to: [payload.to],
-        subject: payload.subject,
-        text: payload.text,
-      }),
-    });
-
-    if (!res.ok) {
-      log.warn("dispute email send failed", { status: res.status });
-      return false;
-    }
-
-    log.info("dispute email sent", { subject: payload.subject });
-    return true;
-  } catch (err) {
-    log.warn("dispute email error", {
-      error: err instanceof Error ? err.message : String(err),
-    });
-    return false;
-  }
+  return sendEmail(payload);
 }

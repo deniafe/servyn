@@ -1,4 +1,5 @@
 import "server-only";
+import * as Sentry from "@sentry/nextjs";
 import { z } from "zod/v4";
 import { asDisputeId } from "@servyn/core";
 import { getDb } from "@servyn/db";
@@ -62,7 +63,11 @@ export const disputeSlaTimer = inngest.createFunction(
       // Escalate open → under_review
       await disputeRepo.updateDisputeState(asDisputeId(disputeId), "under_review");
 
-      logger.info("dispute-sla-timer: escalated to under_review", { disputeId, bookingId });
+      logger.warn("dispute_sla_breached", { disputeId, bookingId });
+      Sentry.captureMessage("dispute_sla_breached", {
+        level: "warning",
+        extra: { disputeId, bookingId },
+      });
       return { escalated: true, disputeId, bookingId };
     });
   },

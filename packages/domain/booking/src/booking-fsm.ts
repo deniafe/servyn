@@ -26,11 +26,13 @@ export type BookingFsmEvent =
   | { readonly type: "vendor_cancel"; readonly cancelledAt: Date }
   | { readonly type: "no_show"; readonly at: Date }
   | { readonly type: "open_dispute" }
+  | { readonly type: "dispute_withdrawn" }
   | { readonly type: "resolve_release" }
   | { readonly type: "resolve_refund" }
   | { readonly type: "refund_settled" }
   | { readonly type: "reschedule_proposed"; readonly proposedAt: Date }
-  | { readonly type: "reschedule_confirmed"; readonly newScheduledAt: Date };
+  | { readonly type: "reschedule_confirmed"; readonly newScheduledAt: Date }
+  | { readonly type: "admin_override"; readonly targetStatus: BookingStatus };
 
 export interface TransitionNext {
   readonly status: BookingStatus;
@@ -141,6 +143,12 @@ export function transition(
       }
       return ok({ status: "disputed" });
     }
+    case "dispute_withdrawn": {
+      // U16: the customer withdraws before resolution — the booking returns
+      // to `vendor_complete` so the 48h auto-release window applies again.
+      if (booking.status !== "disputed") return invalidTransition(booking, event);
+      return ok({ status: "vendor_complete" });
+    }
     case "resolve_release": {
       if (booking.status !== "disputed") return invalidTransition(booking, event);
       return ok({ status: "completed" });
@@ -174,6 +182,9 @@ export function transition(
         return invalidTransition(booking, event);
       }
       return ok({ status: booking.status, scheduledAt: event.newScheduledAt });
+    }
+    case "admin_override": {
+      return ok({ status: event.targetStatus });
     }
   }
 }

@@ -27,7 +27,6 @@ const FOOTER_COLUMNS: ReadonlyArray<FooterColumn> = [
       { label: "Our promise", href: "/#how-it-works" },
       { label: "Guides & resources", href: "/guides" },
       { label: "List with us", href: "/list-with-us" },
-      { label: "Community", href: "/community" },
       { label: "Vendor pricing", href: "/pricing" },
       { label: "Company details", href: "/company" },
       { label: "Become a vendor", href: "/sign-up?intent=vendor" },
@@ -35,11 +34,19 @@ const FOOTER_COLUMNS: ReadonlyArray<FooterColumn> = [
     ],
   },
   {
+    heading: "Trust & Safety",
+    links: [
+      { label: "Safety centre", href: "/safety" },
+      { label: "Childcare verification", href: "/childcare-safeguarding" },
+      { label: "Report a concern", href: "/report/safeguarding" },
+      { label: "Protected payments", href: "/#protected-payments" },
+    ],
+  },
+  {
     heading: "Support & Policies",
     links: [
       { label: "Contact us", href: "/contact" },
       { label: "Cancellation & refunds", href: "/refunds" },
-      { label: "Protected payments", href: "/#protected-payments" },
       { label: "Terms & conditions", href: "/terms" },
       { label: "Privacy & your data", href: "/privacy" },
       { label: "Data sharing", href: "/data-sharing" },
@@ -53,7 +60,7 @@ export function SiteFooter() {
     <footer className="bg-leaf-950 text-cream">
       <div aria-hidden="true" className="h-1.5 w-full" style={{ background: "var(--sv-kente)" }} />
 
-      <div className="mx-auto grid w-full max-w-[1240px] grid-cols-1 gap-10 px-6 py-14 sm:grid-cols-2 lg:grid-cols-[1.35fr_1fr_1fr_1fr] lg:px-8">
+      <div className="mx-auto grid w-full max-w-[1240px] grid-cols-1 gap-10 px-6 py-14 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr_1fr_1fr] lg:px-8">
         <div>
           <Link href="#top" aria-label="Servyn home" className="inline-flex items-center">
             <BrandLogo className="h-9" />

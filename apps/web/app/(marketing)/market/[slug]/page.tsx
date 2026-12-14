@@ -1,67 +1,63 @@
-import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { eq, getDb, liveListings, or } from "@servyn/db";
-import { SiteFooter } from "@/components/home/SiteFooter";
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import { desc, eq, getDb } from "@servyn/db";
+import { liveListings } from "@servyn/db";
+import { createCatalogRepository, createProductRepository, productRecordToDto } from "@servyn/domain-catalog";
 import { SiteHeader } from "@/components/home/SiteHeader";
-import { MarketProductDetail } from "@/components/market/MarketProductDetail";
+import { SiteFooter } from "@/components/home/SiteFooter";
+import { MarketCatalogue } from "@/components/market/MarketCatalogue";
+import { MarketWorkspaceSkeleton } from "@/components/ui/skeleton";
 import { JsonLdScript } from "@/components/seo/JsonLdScript";
-import { buildBreadcrumbSchema, buildProductSchema } from "@/lib/seo/json-ld";
+import { buildBreadcrumbSchema } from "@/lib/seo/json-ld";
 import { buildMetadata, SITE_URL } from "@/lib/seo/metadata";
-import { loadMarketplaceStatsMap } from "@/lib/marketplace-stats";
 import {
-  MARKET_PRODUCTS,
+  getMarketCategories,
   type MarketCategory,
-  type MarketProduct,
-  type MarketProductId,
-} from "@/lib/mock-market";
+  type PricingMode,
+} from "@/lib/data/market";
+import type { MarketProduct, MarketProductId } from "@/lib/mock-market";
+import { loadMarketplaceStatsMap } from "@/lib/marketplace-stats";
 
-async function resolveProduct(slug: string): Promise<MarketProduct | null> {
-  const staticMatch = MARKET_PRODUCTS.find((p) => p.id === slug);
-  if (staticMatch) return staticMatch;
+/** Minimum active listings required to render a full category page. */
+const MIN_LISTINGS = 3;
 
+/** Resolve tint token → Tailwind background class. */
+const TINT_BG_MAP: Record<string, string> = {
+  peach: "bg-peach",
+  blush: "bg-blush",
+  mint: "bg-mint",
+  sky: "bg-sky",
+  lav: "bg-lav",
+  butter: "bg-butter",
+  rose: "bg-rose",
+  sage: "bg-sage",
+};
+
+const TINT_TEXT_MAP: Record<string, string> = {
+  peach: "text-peach-d",
+  blush: "text-blush-d",
+  mint: "text-mint-d",
+  sky: "text-sky-d",
+  lav: "text-lav-d",
+  butter: "text-butter-d",
+  rose: "text-rose-d",
+  sage: "text-sage-d",
+};
+
+// ─── Static params ────────────────────────────────────────────────────────────
+
+export async function generateStaticParams() {
   try {
-    const db = getDb();
-    const [row] = await db
-      .select()
-      .from(liveListings)
-      .where(or(eq(liveListings.slug, slug), eq(liveListings.id, slug)))
-      .limit(1);
-
-    if (!row || row.kind !== "product") return null;
-
-    const statsMap = await loadMarketplaceStatsMap([row]);
-    const stats = statsMap.get(row.id);
-    const retailPrice = Number((row.priceMinor / 100).toFixed(2));
-    const bulkPrice = Number(((row.bulkPriceMinor ?? row.priceMinor) / 100).toFixed(2));
-    const minBulkQty = row.minBulkQty ?? 5;
-
-    return {
-      id: row.id as MarketProductId,
-      slug: row.slug,
-      ownerUserId: row.ownerUserId,
-      photos: Array.isArray(row.photos) ? row.photos : [],
-      stock: row.stock ?? 20,
-      unit: row.unit ?? "item",
-      vendor: row.ownerName,
-      vendorArea: row.area,
-      title: row.title,
-      name: row.title,
-      packSize: `${minBulkQty} × ${row.unit ?? "item"}`,
-      originNote: row.description,
-      category: (row.category as MarketCategory) || "Food & Pantry",
-      rating: stats?.avgRating ?? 0,
-      reviewCount: stats?.reviewCount ?? 0,
-      reviewList: stats?.reviewList ?? [],
-      sold: stats?.soldCount ?? 0,
-      retailPrice,
-      bulkPrice,
-      bulkMinQty: minBulkQty,
-      featuredOrder: -1,
-    };
+    const cats = await createCatalogRepository(getDb()).listCategories("product");
+    return cats.filter((c) => c.active).map((c) => ({ slug: c.slug }));
   } catch {
-    return null;
+    return [];
   }
 }
+
+// ─── Metadata ─────────────────────────────────────────────────────────────────
 
 export async function generateMetadata({
   params,
@@ -69,50 +65,228 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const product = await resolveProduct(decodeURIComponent(slug));
-  if (!product) {
-    return { title: "Product Not Found — Servyn Market" };
+  try {
+    const category = await createCatalogRepository(getDb()).findCategoryBySlug(slug);
+    if (!category || category.kind !== "product") {
+      return buildMetadata({
+        title: "Product category — Servyn African Market",
+        description: "Browse African products on Servyn.",
+        canonical: `${SITE_URL}/market/${slug}`,
+        noindex: true,
+      });
+    }
+    return buildMetadata({
+      title: `${category.name} — African Market | Servyn`,
+      description:
+        category.description ??
+        `Shop ${category.name.toLowerCase()} from Manchester-based African sellers on Servyn.`,
+      canonical: `${SITE_URL}/market/${slug}`,
+    });
+  } catch {
+    return buildMetadata({
+      title: "African Market — Servyn",
+      description: "Browse African products on Servyn.",
+      canonical: `${SITE_URL}/market/${slug}`,
+      noindex: true,
+    });
   }
-  return buildMetadata({
-    title: `${product.name} — Servyn Market`,
-    description: product.originNote.slice(0, 160),
-    canonical: `${SITE_URL}/market/${slug}`,
-    ogType: "website",
-  });
 }
 
-export default async function MarketProductPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
-  const product = await resolveProduct(decodeURIComponent(slug));
-  if (!product) {
-    notFound();
+// ISR handled by nextConfig.cacheComponents — no route-segment revalidate needed (AD-57)
+
+// ─── Data loader ──────────────────────────────────────────────────────────────
+
+async function loadCategoryProducts(
+  categoryId: string,
+  categoryName: string,
+  categorySlug: string,
+): Promise<MarketProduct[]> {
+  try {
+    const db = getDb();
+    const [rows, productRecords] = await Promise.all([
+      db
+        .select()
+        .from(liveListings)
+        .where(eq(liveListings.kind, "product"))
+        .orderBy(desc(liveListings.createdAt)),
+      createProductRepository(db).listActiveProducts({
+        categoryId,
+        limit: 50,
+        offset: 0,
+      }),
+    ]);
+
+    const statsMap = await loadMarketplaceStatsMap(rows);
+
+    const slugById = new Map(
+      (await createCatalogRepository(db).listCategories("product")).map((c) => [c.id as string, c.slug]),
+    );
+
+    // DB products (authoritative)
+    const dbProducts: MarketProduct[] = productRecords.products.map((record, idx) => {
+      const dto = productRecordToDto(record);
+      const bulkTier = dto.bulkOptions?.[0];
+      return {
+        id: dto.id as MarketProductId,
+        slug: dto.slug,
+        categorySlug,
+        ownerUserId: dto.sellerId,
+        photos: dto.images.map((img) => img.url),
+        stock: dto.stock,
+        unit: "item",
+        vendor: "Servyn Seller",
+        vendorArea: "Manchester",
+        title: dto.title,
+        name: dto.title,
+        packSize: bulkTier ? `${bulkTier.minQty}+ items` : "1 item",
+        originNote: dto.description ?? "",
+        category: categoryName as MarketCategory,
+        rating: 0,
+        reviewCount: 0,
+        sold: 0,
+        retailPrice: dto.priceMinor / 100,
+        bulkPrice: bulkTier ? bulkTier.priceMinor / 100 : dto.priceMinor / 100,
+        bulkMinQty: bulkTier?.minQty ?? 5,
+        featuredOrder: -1 - idx,
+      };
+    });
+
+    // live_listings products (denormalised, filtered to this categoryId)
+    const liveProducts: MarketProduct[] = rows
+      .filter((row) => row.categoryId === categoryId)
+      .map((row, idx) => {
+        const stats = statsMap.get(row.id);
+        const retailPrice = Number((row.priceMinor / 100).toFixed(2));
+        const bulkPrice = Number(((row.bulkPriceMinor ?? row.priceMinor) / 100).toFixed(2));
+        const minBulkQty = row.minBulkQty ?? 5;
+        return {
+          id: row.id as MarketProductId,
+          slug: row.slug,
+        categorySlug: (row.categoryId ? slugById.get(row.categoryId) : undefined) ?? categorySlug,
+          ownerUserId: row.ownerUserId,
+          photos: Array.isArray(row.photos) ? row.photos : [],
+          stock: row.stock ?? 20,
+          unit: row.unit ?? "item",
+          vendor: row.ownerName,
+          vendorArea: row.area || "Manchester",
+          title: row.title,
+          name: row.title,
+          packSize: `${minBulkQty} × ${row.unit ?? "item"}`,
+          originNote: row.description,
+          category: categoryName as MarketCategory,
+          rating: stats?.avgRating ?? 0,
+          reviewCount: stats?.reviewCount ?? 0,
+          sold: stats?.soldCount ?? 0,
+          retailPrice,
+          bulkPrice,
+          bulkMinQty: minBulkQty,
+          featuredOrder: -1 - idx,
+        };
+      });
+
+    const liveIds = new Set(liveProducts.map((p) => p.id));
+    return [...liveProducts, ...dbProducts.filter((p) => !liveIds.has(p.id))];
+  } catch {
+    return [];
+  }
+}
+
+// ─── Page ─────────────────────────────────────────────────────────────────────
+
+async function CategoryPageContent({ slug }: { slug: string }) {
+  const db = getDb();
+  const [category, allMarketCategories] = await Promise.all([
+    createCatalogRepository(db).findCategoryBySlug(slug),
+    getMarketCategories(),
+  ]);
+
+  if (!category || category.kind !== "product" || !category.active) {
+    return notFound();
   }
 
-  const schemas = [
-    buildBreadcrumbSchema([
-      { name: "Home", url: SITE_URL },
-      { name: "African Market", url: `${SITE_URL}/market` },
-      { name: product.name, url: `${SITE_URL}/market/${slug}` },
-    ]),
-    buildProductSchema({
-      name: product.name,
-      description: product.originNote,
-      url: `${SITE_URL}/market/${slug}`,
-      seller: product.vendor,
-      retailPrice: product.retailPrice,
-      currency: "GBP",
-      availability: (product.stock ?? 1) > 0 ? "InStock" : "OutOfStock",
-    }),
-  ];
+  const products = await loadCategoryProducts(category.id, category.name, category.slug);
+
+  const tintBg = TINT_BG_MAP[category.tint ?? ""] ?? "bg-butter";
+  const tintText = TINT_TEXT_MAP[category.tint ?? ""] ?? "text-butter-d";
+
+  const breadcrumbSchema = buildBreadcrumbSchema([
+    { name: "Home", url: SITE_URL },
+    { name: "African Market", url: `${SITE_URL}/market` },
+    { name: category.name, url: `${SITE_URL}/market/${slug}` },
+  ]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-cream text-ink">
+    <>
+      <JsonLdScript schema={breadcrumbSchema} />
+
+      {/* Category hero */}
+      <div className={`${tintBg} py-10`}>
+        <div className="mx-auto max-w-[var(--sv-wrap)] px-6">
+          <nav aria-label="Breadcrumb" className="mb-4 flex items-center gap-1.5 text-xs text-mut">
+            <Link href="/" className="hover:text-ink hover:underline">
+              Home
+            </Link>
+            <span aria-hidden="true">/</span>
+            <Link href="/market" className="hover:text-ink hover:underline">
+              African Market
+            </Link>
+            <span aria-hidden="true">/</span>
+            <span className={`font-semibold ${tintText}`}>{category.name}</span>
+          </nav>
+          <h1 className={`font-serif text-3xl font-semibold sm:text-4xl ${tintText}`}>
+            {category.name}
+          </h1>
+          {category.description && (
+            <p className={`mt-2 max-w-xl text-sm ${tintText} opacity-80`}>
+              {category.description}
+            </p>
+          )}
+        </div>
+      </div>
+
+      {products.length < MIN_LISTINGS ? (
+        <div className="mx-auto max-w-[var(--sv-wrap)] px-6 py-20 text-center">
+          <p className="text-mut">
+            We&apos;re bringing more {category.name.toLowerCase()} sellers to Servyn soon.
+          </p>
+        </div>
+      ) : (
+        <MarketCatalogue
+          products={products}
+          categories={allMarketCategories}
+          initialQuery=""
+          initialCategory={category.name as MarketCategory}
+          initialMode={"retail" as PricingMode}
+          showCategoryFilter={false}
+        />
+      )}
+    </>
+  );
+}
+
+export default function MarketCategoryPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  return (
+    <div id="top" className="flex min-h-screen flex-col bg-cream text-ink">
       <SiteHeader />
-      <JsonLdScript schema={schemas} />
       <main className="flex-1 pt-[var(--sv-hdr-h)]">
-        <MarketProductDetail product={product} />
+        <Suspense fallback={<MarketWorkspaceSkeleton />}>
+          <CategoryPageContentWrapper params={params} />
+        </Suspense>
       </main>
       <SiteFooter />
     </div>
   );
+}
+
+async function CategoryPageContentWrapper({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  const { slug } = await params;
+  return <CategoryPageContent slug={slug} />;
 }

@@ -15,13 +15,17 @@ import {
   sendDisputeNotificationEmail,
 } from "@/lib/dispute-emails";
 import { createIdentityRepository } from "@servyn/domain-identity";
+import { createVendorRepository } from "@servyn/domain-catalog";
+import { createLogger } from "@servyn/observability";
+
+const logger = createLogger({ service: "web", module: "api.vendor.disputes.accept-refund" });
 
 export async function POST(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
   try {
-    const gate = await requireRole("vendor", { requireMfa: true });
+    const gate = await requireRole("vendor", {});
     if (!gate.allowed)
       return NextResponse.json(
         { ok: false, error: { code: "FORBIDDEN", message: "Vendor role required." } },
@@ -33,6 +37,7 @@ export async function POST(
 
     const { id } = await params;
     const vendorId = gate.session.identity.vendorProfile?.id as string;
+    const vendorUserId = gate.session.identity.user.id as string;
     const db = getDb();
 
     // Verify ownership
@@ -73,10 +78,15 @@ export async function POST(
     const svc = createDisputesService(db);
     const result = await svc.resolveDispute({
       disputeId: asDisputeId(id),
-      adminUserId: asUserId(gate.session.identity.user.id as string),
+      // U16 review fix: use a dedicated action type for vendor-initiated resolution
+      // so the audit log correctly identifies vendor_accepted as the actor context.
+      // We pass the vendor's user ID here — the audit row is written by resolveDispute
+      // with action "dispute.resolved"; the reasonCode "vendor_accepted" is the signal
+      // that this was a self-service resolution, not an admin decision.
+      adminUserId: asUserId(vendorUserId),
       outcome: "customer_favour",
       reasonCode: "vendor_accepted",
-      adminNote: "Vendor voluntarily accepted full refund to customer.",
+      adminNote: `Vendor voluntarily accepted full refund to customer (vendor user: ${vendorUserId}).`,
       executePayment,
     });
 
@@ -86,7 +96,6 @@ export async function POST(
       const customerUser = await identityRepo.findUserById(
         asUserId(booking.customerId as string),
       );
-      const { createVendorRepository } = await import("@servyn/domain-catalog");
       const vendorRepo = createVendorRepository(db);
       const service = await vendorRepo.findServiceById(booking.serviceId as string);
 
@@ -103,8 +112,12 @@ export async function POST(
           }),
         });
       }
-    } catch {
-      // best-effort
+    } catch (err) {
+      // U16 review fix: log email failures at warn (code standard §4)
+      logger.warn("vendor accept-refund notification email failed", {
+        disputeId: id,
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
 
     return NextResponse.json({

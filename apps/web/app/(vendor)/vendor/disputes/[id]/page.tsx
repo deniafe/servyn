@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 };
 
 async function VendorDisputeDetailContent({ params }: { params: Promise<{ id: string }> }) {
-  const gate = await requireRole("vendor", { requireMfa: true, returnTo: "/vendor/disputes" });
+  const gate = await requireRole("vendor", { returnTo: "/vendor/disputes" });
   if (!gate.allowed) redirect("/sign-in");
 
   const { id } = await params;

@@ -86,7 +86,7 @@ export const services = pgTable(
     listingStatus: text("listing_status")
       .notNull()
       .default("draft")
-      .$type<"draft" | "active" | "paused" | "deleted">(),
+      .$type<"draft" | "active" | "paused" | "deleted" | "flagged" | "edit_requested">(),
     // U07 expand-only additions
     addOns: jsonb("add_ons"), // parsed with ServiceAddOnsSchema at repo
     depositMinor: integer("deposit_minor"), // optional deposit in pence
@@ -139,7 +139,9 @@ export const products = pgTable(
     listingStatus: text("listing_status")
       .notNull()
       .default("draft")
-      .$type<"draft" | "active" | "paused" | "deleted">(),
+      .$type<"draft" | "active" | "paused" | "deleted" | "flagged" | "edit_requested">(),
+    // U23: generated FTS column — read-only, never in INSERT/UPDATE
+    searchVector: tsvector("search_vector"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

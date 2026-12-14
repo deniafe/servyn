@@ -1,5 +1,7 @@
 import { desc, getDb, inArray, liveInvoices, liveReviews } from "@servyn/db";
 import type { LiveListingRow } from "@servyn/db";
+import { createReviewsRepository } from "@servyn/domain-reviews";
+import { asVendorId } from "@servyn/core";
 
 export interface ListingReviewSummary {
   id: string;
@@ -11,6 +13,8 @@ export interface ListingReviewSummary {
   rating: number;
   serviceName: string;
   comment: string;
+  vendorReply?: string | null;
+  vendorRepliedAt?: string | null;
 }
 
 export interface ListingStats {
@@ -51,7 +55,7 @@ function emptyStats(): ListingStats {
 }
 
 export async function loadMarketplaceStatsMap(
-  listings: ReadonlyArray<Pick<LiveListingRow, "id" | "kind" | "ownerUserId" | "ownerName" | "title">>,
+  listings: ReadonlyArray<Pick<LiveListingRow, "id" | "kind" | "ownerUserId" | "ownerName" | "title"> & { vendorId?: string }>,
 ): Promise<Map<string, ListingStats>> {
   const result = new Map<string, ListingStats>();
   if (listings.length === 0) return result;
@@ -67,6 +71,74 @@ export async function loadMarketplaceStatsMap(
     ]);
 
     for (const listing of listings) {
+      // U17: if the listing has a real vendorId, read from the reviews table
+      // instead of the legacy liveReviews demo table.
+      if (listing.vendorId) {
+        const reviewsRepo = createReviewsRepository(db);
+        const realReviews = await reviewsRepo.findPublishedReviewsByVendorId(
+          asVendorId(listing.vendorId),
+        );
+
+        const ownerLower = listing.ownerName.trim().toLowerCase();
+        const matchingInvoices = paidInvoices.filter((inv) => {
+          if (inv.kind !== listing.kind) return false;
+          return (
+            inv.providerUserId === listing.ownerUserId ||
+            inv.providerName.trim().toLowerCase() === ownerLower
+          );
+        });
+
+        const reviewCount = realReviews.length;
+        const avgRating =
+          reviewCount > 0
+            ? Number(
+                (realReviews.reduce((sum, r) => sum + r.rating, 0) / reviewCount).toFixed(1),
+              )
+            : 0;
+        const breakdownCounts = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+        for (const r of realReviews) {
+          const star = Math.min(5, Math.max(1, Math.round(r.rating))) as 1 | 2 | 3 | 4 | 5;
+          breakdownCounts[star] += 1;
+        }
+
+        result.set(listing.id, {
+          soldCount: matchingInvoices.length,
+          reviewCount,
+          avgRating,
+          bookedSlots: Array.from(
+            new Set(
+              matchingInvoices
+                .map((inv) => inv.agreedDate?.trim())
+                .filter((d): d is string => Boolean(d)),
+            ),
+          ),
+          ratingBreakdown: [
+            { stars: 5, count: breakdownCounts[5] },
+            { stars: 4, count: breakdownCounts[4] },
+            { stars: 3, count: breakdownCounts[3] },
+            { stars: 2, count: breakdownCounts[2] },
+            { stars: 1, count: breakdownCounts[1] },
+          ],
+          reviewList: realReviews.map((r) => {
+            const dateLabel = r.createdAt.toISOString().slice(0, 10);
+            return {
+              id: r.id as string,
+              author: "Customer",
+              initials: "C",
+              avatarClass: "bg-leaf-800",
+              timeAgo: dateLabel,
+              date: dateLabel,
+              rating: r.rating,
+              serviceName: listing.title,
+              comment: r.body ?? "",
+              vendorReply: r.vendorReply,
+              vendorRepliedAt: r.vendorRepliedAt?.toISOString() ?? null,
+            };
+          }),
+        });
+        continue;
+      }
+
       const ownerLower = listing.ownerName.trim().toLowerCase();
       const titleLower = listing.title.trim().toLowerCase();
 
@@ -148,6 +220,8 @@ export async function loadMarketplaceStatsMap(
             rating: rev.rating,
             serviceName: rev.title,
             comment: rev.comment,
+            vendorReply: null,
+            vendorRepliedAt: null,
           };
         }),
       });

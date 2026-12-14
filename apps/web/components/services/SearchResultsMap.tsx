@@ -110,7 +110,7 @@ export function SearchResultsMap({ providers, selectedId, onSelect }: SearchResu
 
         const marker = L.marker([provider.lat, provider.lng], { icon: pinIcon }).addTo(map);
 
-        const priceStr = `From £${(provider.priceMinor / 100).toFixed(2)}`;
+        const priceStr = `From £${(provider.priceMinor / 100).toFixed(2)} (incl. fee)`;
         const stars = provider.ratingAvg != null ? `★ ${provider.ratingAvg.toFixed(1)}` : "";
 
         const popupHtml = `

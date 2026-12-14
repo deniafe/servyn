@@ -2,9 +2,21 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ShieldCheck, ExternalLink } from "lucide-react";
+import { ShieldCheck, ExternalLink, Sparkles, Copy, Check } from "lucide-react";
 import { StatusTimeline } from "@/components/booking/StatusTimeline";
 import { AdminResolveDialog } from "./AdminResolveDialog";
+import { extractApiError } from "@/components/admin/admin-fetch";
+
+interface DisputeAiSummary {
+  neutralSummary: string;
+  customerPosition: string;
+  vendorPosition: string;
+  keyTimelinePoints: string[];
+  missingEvidence: string[];
+  recommendedOutcome: "full_refund" | "partial_refund" | "release_to_vendor" | "request_more_evidence";
+  rationale: string;
+  draftResolutionNote: string;
+}
 
 interface BookingEvent {
   id: string;
@@ -85,6 +97,46 @@ export function AdminDisputeDetailClient(props: Props) {
   const [resolveOpen, setResolveOpen] = React.useState(false);
   const [escalating, setEscalating] = React.useState(false);
   const [escalateError, setEscalateError] = React.useState<string | null>(null);
+  const [aiSummary, setAiSummary] = React.useState<DisputeAiSummary | null>(null);
+  const [aiLoading, setAiLoading] = React.useState(false);
+  const [aiError, setAiError] = React.useState<string | null>(null);
+  const [copiedNote, setCopiedNote] = React.useState(false);
+
+  async function handleGenerateAiSummary() {
+    setAiLoading(true);
+    setAiError(null);
+    try {
+      const res = await fetch("/api/v1/admin/ai/dispute-summary", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ disputeId: props.id }),
+      });
+      const json = (await res.json()) as {
+        ok: boolean;
+        data?: DisputeAiSummary;
+        error?: { message?: string };
+      };
+      if (!res.ok || !json.ok || !json.data) {
+        throw new Error(extractApiError(json, "Could not summarize dispute."));
+      }
+      setAiSummary(json.data);
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : "Could not summarize dispute.");
+    } finally {
+      setAiLoading(false);
+    }
+  }
+
+  async function handleCopyDraftNote() {
+    if (!aiSummary) return;
+    try {
+      await navigator.clipboard.writeText(aiSummary.draftResolutionNote);
+      setCopiedNote(true);
+      setTimeout(() => setCopiedNote(false), 2000);
+    } catch {
+      setAiError("Could not copy draft note to clipboard.");
+    }
+  }
 
   const isResolvable = props.state === "open" || props.state === "under_review";
   const pill = STATE_PILL[props.state] ?? { label: props.state, cls: "bg-line text-mut" };
@@ -195,7 +247,7 @@ export function AdminDisputeDetailClient(props: Props) {
             {props.payment.stripePaymentIntentId && (
               <div className="col-span-2">
                 <p className="text-[12px] font-semibold uppercase tracking-wide text-mut">Stripe PI</p>
-                <p className="mt-0.5 font-mono text-[12.5px] text-ink-2 break-all">{props.payment.stripePaymentIntentId}</p>
+                <p className="mt-0.5 text-[12.5px] text-ink-2 break-all">{props.payment.stripePaymentIntentId}</p>
               </div>
             )}
           </div>
@@ -261,6 +313,91 @@ export function AdminDisputeDetailClient(props: Props) {
           currentStatus={props.bookingEvents[props.bookingEvents.length - 1]?.status ?? ""}
           customerId=""
         />
+      </div>
+
+      {/* AI Case Summary (human-in-the-loop) */}
+      <div className="rounded-lg border border-line bg-surface p-5 shadow-soft">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Sparkles className="size-4 text-gold-600" aria-hidden="true" />
+            <p className="font-serif text-[1.1rem] font-semibold text-ink">AI case brief</p>
+          </div>
+          <button
+            type="button"
+            onClick={handleGenerateAiSummary}
+            disabled={aiLoading}
+            className="rounded-full border border-line-2 bg-surface-2 px-3.5 py-1.5 text-[12.5px] font-medium text-ink-2 hover:bg-surface hover:text-ink disabled:opacity-50"
+          >
+            {aiLoading ? "Summarizing…" : aiSummary ? "Regenerate brief" : "Summarize case with AI"}
+          </button>
+        </div>
+        {aiError && (
+          <p className="mt-3 rounded-md bg-blush px-3 py-2 text-[12.5px] text-blush-d" role="alert">
+            {aiError}
+          </p>
+        )}
+        {aiSummary && (
+          <div className="mt-4 space-y-3 rounded-md border border-line bg-surface-2 p-4 text-[13px]">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-butter px-2.5 py-0.5 text-[11px] font-semibold uppercase text-butter-d">
+                Recommended: {aiSummary.recommendedOutcome.replace(/_/g, " ")}
+              </span>
+            </div>
+            <p className="font-medium text-ink">{aiSummary.neutralSummary}</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-md border border-line bg-surface p-3">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-mut">
+                  Customer position
+                </p>
+                <p className="mt-1 text-ink-2">{aiSummary.customerPosition}</p>
+              </div>
+              <div className="rounded-md border border-line bg-surface p-3">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-mut">
+                  Vendor position
+                </p>
+                <p className="mt-1 text-ink-2">{aiSummary.vendorPosition}</p>
+              </div>
+            </div>
+            <p className="text-ink-2">
+              <span className="font-semibold text-ink">Rationale:</span> {aiSummary.rationale}
+            </p>
+            {aiSummary.missingEvidence.length > 0 && (
+              <div>
+                <p className="text-[11.5px] font-semibold text-mut">Missing / helpful evidence:</p>
+                <ul className="mt-1 list-disc pl-5 text-[12.5px] text-mut">
+                  {aiSummary.missingEvidence.map((m, idx) => (
+                    <li key={idx}>{m}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <div className="rounded-md border border-line bg-surface p-3">
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wide text-mut">
+                  Draft resolution note
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopyDraftNote}
+                  className="inline-flex items-center gap-1 text-[12px] font-semibold text-leaf-700 hover:text-leaf-900"
+                >
+                  {copiedNote ? (
+                    <>
+                      <Check className="size-3.5" aria-hidden="true" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="size-3.5" aria-hidden="true" />
+                      Copy note
+                    </>
+                  )}
+                </button>
+              </div>
+              <p className="text-ink-2">{aiSummary.draftResolutionNote}</p>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Resolution actions */}

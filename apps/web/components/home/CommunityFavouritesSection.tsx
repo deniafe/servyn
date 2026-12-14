@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useUser } from "@clerk/nextjs";
 import {
   ArrowRight,
   Calendar,
@@ -20,6 +21,7 @@ import {
   ScrollReveal,
   useStaggerMotion,
 } from "@/components/ui/motion";
+import { SignInPromptDialog } from "@/components/auth/SignInPromptDialog";
 import type {
   ServiceCategorySlug,
   ServiceProvider,
@@ -37,32 +39,52 @@ const STARS = [0, 1, 2, 3, 4] as const;
 
 export function CommunityFavouritesSection({
   providers,
+  initialSavedIds = [],
 }: {
   providers: ReadonlyArray<ServiceProvider>;
+  /** Pre-hydrated set of vendor profile IDs the signed-in user has saved. */
+  initialSavedIds?: string[];
 }) {
   const { container, item, cardProps } = useStaggerMotion(0.055);
+  const { user } = useUser();
+  const [signInPromptOpen, setSignInPromptOpen] = React.useState(false);
+
   const [savedIds, setSavedIds] = React.useState<Set<string>>(
     () =>
-      new Set(
-        providers
+      new Set([
+        ...initialSavedIds,
+        ...providers
           .filter((provider) => provider.defaultSaved)
           .map((provider) => provider.id),
-      ),
+      ]),
   );
 
   function toggleSaved(id: string) {
+    if (!user) {
+      setSignInPromptOpen(true);
+      return;
+    }
     setSavedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
+      const adding = !next.has(id);
+      if (adding) {
         next.add(id);
+        // Fire-and-forget — optimistic; no revert on failure (community section is decorative)
+        fetch("/api/v1/favourites", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ vendorId: id }),
+        }).catch(() => {/* no-op */});
+      } else {
+        next.delete(id);
+        fetch(`/api/v1/favourites/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {/* no-op */});
       }
       return next;
     });
   }
 
   return (
+  <>
     <section
       id="favourites"
       aria-labelledby="favourites-heading"
@@ -177,9 +199,14 @@ export function CommunityFavouritesSection({
 
               <div className="flex flex-1 flex-col p-4 pt-3.5">
                 <Link href={`/services/${provider.id}`} className="group">
-                  <h3 className="font-serif text-[16px] font-semibold text-ink transition-colors group-hover:text-leaf-700">
-                    {provider.name}
-                  </h3>
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="font-serif text-[16px] font-semibold text-ink transition-colors group-hover:text-leaf-700">
+                      {provider.name}
+                    </h3>
+                    <span className="mt-0.5 shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-mut">
+                      Sample listing
+                    </span>
+                  </div>
                   <p className="mt-1 flex items-center gap-1 text-[12px] text-mut">
                     <MapPin
                       className="size-3 shrink-0 text-leaf-600"
@@ -225,8 +252,12 @@ export function CommunityFavouritesSection({
                   <p className="text-[12.5px] text-mut tabular-nums">
                     from{" "}
                     <span className="font-serif text-[16px] font-bold text-ink">
-                      £{provider.startingPrice}
-                    </span>
+                      £
+                      {Number.isInteger(provider.startingPrice)
+                        ? provider.startingPrice
+                        : provider.startingPrice.toFixed(2)}
+                    </span>{" "}
+                    <span className="text-[11px] text-mut">(incl. fee)</span>
                   </p>
                   <Link
                     href={`/services/${provider.id}`}
@@ -246,5 +277,13 @@ export function CommunityFavouritesSection({
         })}
       </motion.div>
     </section>
+
+    {/* U18: sign-in prompt for unauthenticated heart clicks */}
+    <SignInPromptDialog
+      open={signInPromptOpen}
+      onOpenChange={setSignInPromptOpen}
+      redirectUrl="/services"
+    />
+  </>
   );
 }

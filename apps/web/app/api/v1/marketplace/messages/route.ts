@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { eq, getDb, liveConversations, liveMessages } from "@servyn/db";
+import { createMessagingRepository } from "@servyn/domain-messaging";
 import { getCurrentIdentity } from "@/lib/auth";
 
 const SendMessageSchema = z.object({
@@ -15,6 +16,12 @@ export async function POST(request: Request): Promise<NextResponse> {
     return NextResponse.json(
       { ok: false, error: { code: "UNAUTHORIZED", message: "Sign in required" } },
       { status: 401 },
+    );
+  }
+  if (current.impersonatedBy) {
+    return NextResponse.json(
+      { ok: false, error: { code: "FORBIDDEN", message: "This action is disabled during read-only impersonation." } },
+      { status: 403 },
     );
   }
 
@@ -49,6 +56,22 @@ export async function POST(request: Request): Promise<NextResponse> {
         { ok: false, error: { code: "FORBIDDEN", message: "Not part of this conversation" } },
         { status: 403 },
       );
+    }
+
+    // U32: Block enforcement — prevent sending if either party has blocked the other
+    const otherUserId =
+      conv.customerUserId === user.id ? conv.providerUserId : conv.customerUserId;
+    if (otherUserId && otherUserId !== user.id) {
+      const isBlocked = await createMessagingRepository(db).isBlockedBetween(
+        user.id,
+        otherUserId,
+      );
+      if (isBlocked) {
+        return NextResponse.json(
+          { ok: false, error: { code: "USER_BLOCKED", message: "You cannot message this user." } },
+          { status: 403 },
+        );
+      }
     }
 
     const senderRole: "customer" | "provider" =
