@@ -1,4 +1,5 @@
 import "server-only";
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { requireAdminPermission } from "@/lib/auth";
 import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
@@ -21,7 +22,7 @@ interface Props {
   }>;
 }
 
-export default async function AdminAuditPage({ searchParams }: Props) {
+async function AdminAuditContent({ searchParams }: Props) {
   const gate = await requireAdminPermission("admin.audit.read");
   if (!gate.allowed) return <AdminForbiddenCard />;
 
@@ -66,5 +67,13 @@ export default async function AdminAuditPage({ searchParams }: Props) {
       </div>
       <AdminAuditLogClient entries={serialized} nextCursor={nextCursor} />
     </div>
+  );
+}
+
+export default function AdminAuditPage({ searchParams }: Props) {
+  return (
+    <Suspense fallback={<div className="h-64 animate-pulse rounded-lg bg-surface" />}>
+      <AdminAuditContent searchParams={searchParams} />
+    </Suspense>
   );
 }

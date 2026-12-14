@@ -345,7 +345,7 @@ export function CustomSignInForm({ redirectUrl = "/dashboard", hideSignUpLink = 
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-label={showPassword ? "Hide field value" : "Reveal field value"}
               className="absolute inset-y-0 right-2.5 inline-flex cursor-pointer items-center text-mut hover:text-ink"
             >
               {showPassword ? (

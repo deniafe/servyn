@@ -1,4 +1,5 @@
 import "server-only";
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { requireAdminPermission } from "@/lib/auth";
 import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function AdminDataRightsPage() {
+async function AdminDataRightsContent() {
   const gate = await requireAdminPermission("admin.data_rights.manage");
   if (!gate.allowed) return <AdminForbiddenCard />;
 
@@ -50,5 +51,13 @@ export default async function AdminDataRightsPage() {
       </div>
       <AdminDataRightsClient exportJobs={serialized} />
     </div>
+  );
+}
+
+export default function AdminDataRightsPage() {
+  return (
+    <Suspense fallback={<div className="h-64 animate-pulse rounded-lg bg-surface" />}>
+      <AdminDataRightsContent />
+    </Suspense>
   );
 }

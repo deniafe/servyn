@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { desc, eq, getDb, liveListings } from "@servyn/db";
+import { desc, eq, getDb, liveListings, products as productsTable, vendorProfiles } from "@servyn/db";
 import { createCatalogRepository } from "@servyn/domain-catalog";
 import { SiteFooter } from "@/components/home/SiteFooter";
 import { SiteHeader } from "@/components/home/SiteHeader";
@@ -111,6 +111,76 @@ async function loadLiveMarketProducts(
   }
 }
 
+async function loadDbMarketProducts(
+  categories: ReadonlyArray<"All" | MarketCategory>,
+): Promise<MarketProduct[]> {
+  try {
+    const db = getDb();
+    const [rows, taxonomyRows, vendorRows] = await Promise.all([
+      db
+        .select()
+        .from(productsTable)
+        .where(eq(productsTable.listingStatus, "active"))
+        .orderBy(desc(productsTable.createdAt)),
+      createCatalogRepository(db).listCategories("product"),
+      db
+        .select({ userId: vendorProfiles.userId, businessName: vendorProfiles.businessName })
+        .from(vendorProfiles),
+    ]);
+
+    const labelById = new Map(taxonomyRows.map((row) => [row.id as string, row.name]));
+    const slugById = new Map(taxonomyRows.map((row) => [row.id as string, row.slug]));
+    const sellerNameByUserId = new Map(
+      vendorRows.map((v) => [v.userId as string, v.businessName]),
+    );
+
+    return rows.map((row, idx) => {
+      const retailPrice = Number((row.priceMinor / 100).toFixed(2));
+      const bulkTiers = Array.isArray(row.bulkOptions) ? row.bulkOptions : [];
+      const sortedTiers = [...bulkTiers].sort((a, b) => a.minQty - b.minQty);
+      const lowestTier = sortedTiers[0];
+      const bulkPrice = lowestTier
+        ? Number((lowestTier.priceMinor / 100).toFixed(2))
+        : retailPrice;
+      const bulkMinQty = lowestTier ? lowestTier.minQty : 5;
+      const resolvedLabel = labelById.get(row.categoryId);
+      const matchedCategory =
+        categories.find((c) => c !== "All" && c === resolvedLabel) ??
+        resolvedLabel ??
+        "Food & Pantry";
+      const photos = (Array.isArray(row.images) ? row.images : [])
+        .map((img) => img.url)
+        .filter((u): u is string => Boolean(u && u.trim()));
+
+      return {
+        id: row.id as MarketProductId,
+        slug: row.slug,
+        categorySlug: slugById.get(row.categoryId),
+        ownerUserId: row.sellerId,
+        photos,
+        stock: row.stock,
+        unit: "item",
+        vendor: sellerNameByUserId.get(row.sellerId) ?? "Servyn Seller",
+        vendorArea: "Manchester",
+        title: row.title,
+        name: row.title,
+        packSize: lowestTier?.label ?? (lowestTier ? `${bulkMinQty}+ units` : "Single item"),
+        originNote: row.description ?? "",
+        category: matchedCategory as MarketCategory,
+        rating: 0,
+        reviewCount: 0,
+        sold: 0,
+        retailPrice,
+        bulkPrice,
+        bulkMinQty,
+        featuredOrder: -1000 - idx,
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
 async function MarketLoader({
   searchParams,
 }: {
@@ -123,9 +193,21 @@ async function MarketLoader({
     getMarketCategories(),
     getDbMarketCategories().catch(() => [] as ReadonlyArray<ServiceCategoryMeta>),
   ]);
-  const liveProducts = await loadLiveMarketProducts(categories);
-  const liveIds = new Set(liveProducts.map((p) => p.id));
-  const combinedProducts = [...liveProducts, ...products.filter((p) => !liveIds.has(p.id))];
+  const [dbProducts, liveProducts] = await Promise.all([
+    loadDbMarketProducts(categories),
+    loadLiveMarketProducts(categories),
+  ]);
+  const seenIds = new Set<string>();
+  const seenSlugs = new Set<string>();
+  const combinedProducts: MarketProduct[] = [];
+  for (const item of [...dbProducts, ...liveProducts, ...products]) {
+    if (seenIds.has(item.id) || (item.slug && seenSlugs.has(item.slug))) continue;
+    seenIds.add(item.id);
+    if (item.slug) seenSlugs.add(item.slug);
+    combinedProducts.push(item);
+  }
+
+
 
   const initialQuery = typeof params.q === "string" ? params.q.trim() : "";
   const initialMode = parsePricingMode(params.mode);

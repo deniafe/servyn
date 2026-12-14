@@ -21,7 +21,10 @@ export async function verifyTurnstileToken(
   const secretKey = process.env["TURNSTILE_SECRET_KEY"]?.trim();
 
   if (!secretKey) {
-    if (process.env["NODE_ENV"] === "production") {
+    if (
+      process.env["NODE_ENV"] === "production" &&
+      process.env["SERVYN_TURNSTILE_BYPASS"] !== "true"
+    ) {
       return { success: false, errorCodes: ["missing-secret-key"] };
     }
     if (token === TEST_FAIL_TOKEN) {

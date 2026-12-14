@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
 
 interface Props {
@@ -8,6 +9,7 @@ interface Props {
 }
 
 export function MarketingConsentToggle({ initialValue }: Props) {
+  const router = useRouter();
   const [value, setValue] = React.useState(initialValue);
   const [saving, setSaving] = React.useState(false);
 
@@ -28,6 +30,7 @@ export function MarketingConsentToggle({ initialValue }: Props) {
 
       setValue(newValue);
       toast.success(newValue ? "Marketing emails enabled." : "Marketing emails disabled.");
+      router.refresh();
     } catch {
       toast.error("Network error. Please check your connection.");
     } finally {
@@ -41,6 +44,7 @@ export function MarketingConsentToggle({ initialValue }: Props) {
         type="button"
         role="switch"
         aria-checked={value}
+        aria-label="Marketing emails"
         onClick={toggle}
         disabled={saving}
         className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500 disabled:opacity-50 ${

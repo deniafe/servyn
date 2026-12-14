@@ -75,8 +75,7 @@ export function AdminDashboardCharts({ data, adminRoles = [] }: Props) {
 
   const canSeeActivity = hasAnyAdminPermission(adminRoles, [
     "admin.analytics.read",
-    "admin.bookings.read",
-    "admin.orders.read",
+    "admin.payments.read",
   ]);
   const canSeeQueues = scopedQueueBacklog.length > 0;
   const canSeePayments = hasAnyAdminPermission(adminRoles, [

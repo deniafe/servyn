@@ -195,7 +195,7 @@ export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
 ];
 
 export function formatGBP(amount: number): string {
-  return `Â£${amount.toFixed(2)}`;
+  return `£${amount.toFixed(2)}`;
 }
 
 export const PRODUCT_CATEGORY_SLUG_BY_LABEL: Record<string, string> = {

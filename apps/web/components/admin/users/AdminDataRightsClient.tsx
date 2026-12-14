@@ -245,8 +245,10 @@ export function AdminDataRightsClient({ exportJobs }: Props) {
                           <span className="text-mut">—</span>
                         )}
                       </td>
-                      <td className="px-4 py-2.5 text-mut">
-                        {new Date(j.createdAt).toLocaleDateString("en-GB")}
+                      <td className="px-4 py-2.5 text-mut tabular-nums">
+                        {new Date(j.createdAt).toLocaleDateString("en-GB", {
+                          timeZone: "Europe/London",
+                        })}
                       </td>
                       <td className="px-4 py-2.5">
                         {j.state === "pending" && <ProcessExportDialog jobId={j.id} />}
@@ -269,9 +271,9 @@ export function AdminDataRightsClient({ exportJobs }: Props) {
             Erasure requests
           </p>
           <p className="mt-2 text-[13.5px] leading-[1.6] text-ink-2">
-            Erasure requests (Right to be Forgotten under UK GDPR) are processed manually in
-            Unit 32. When a user submits an erasure request, record it in your compliance log
-            and follow the erasure runbook.
+            Erasure requests (Right to be Forgotten under UK GDPR) are processed by our privacy
+            operations team. When a user submits an erasure request, record it in your compliance
+            log and follow the erasure runbook.
           </p>
           <p className="mt-3 text-[13.5px] leading-[1.6] text-ink-2">
             For questions on erasure obligations, contact{" "}

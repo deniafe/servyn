@@ -1,9 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { Info } from "lucide-react";
+import { Ban, Info } from "lucide-react";
 import Link from "next/link";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { toast } from "@/lib/toast";
 
 interface Props {
   conversationId: string;
@@ -11,6 +12,7 @@ interface Props {
   linkedKind: "booking" | "order" | null;
   linkedStatus?: string;
   otherPartyName?: string;
+  otherUserId?: string;
   currentUrl?: string;
 }
 
@@ -20,8 +22,29 @@ export function ConversationInfoPopover({
   linkedKind,
   linkedStatus,
   otherPartyName,
+  otherUserId,
   currentUrl,
 }: Props) {
+  const [blocking, setBlocking] = React.useState(false);
+
+  async function handleBlockUser() {
+    if (!otherUserId || blocking) return;
+    setBlocking(true);
+    try {
+      const res = await fetch(`/api/v1/users/${encodeURIComponent(otherUserId)}/block`, {
+        method: "POST",
+      });
+      if (!res.ok) {
+        toast.error("Could not block user. Please try again.");
+        return;
+      }
+      toast.success("User blocked. Manage blocked users in Privacy settings.");
+    } catch {
+      toast.error("Network error while blocking user.");
+    } finally {
+      setBlocking(false);
+    }
+  }
   const reportUrl =
     `/report?kind=message&id=${encodeURIComponent(conversationId)}` +
     (currentUrl ? `&returnUrl=${encodeURIComponent(currentUrl)}` : "");
@@ -72,13 +95,24 @@ export function ConversationInfoPopover({
           </p>
         </div>
 
-        <div className="mt-3 border-t border-line pt-3">
+        <div className="mt-3 flex flex-col gap-2 border-t border-line pt-3">
           <Link
             href={reportUrl}
             className="text-[12.5px] font-medium text-blush-d hover:text-ink hover:underline"
           >
             Report this conversation →
           </Link>
+          {otherUserId && (
+            <button
+              type="button"
+              onClick={() => void handleBlockUser()}
+              disabled={blocking}
+              className="inline-flex w-fit cursor-pointer items-center gap-1.5 text-[12.5px] font-medium text-blush-d hover:text-ink hover:underline disabled:opacity-50"
+            >
+              <Ban className="size-3.5" aria-hidden="true" />
+              {blocking ? "Blocking…" : `Block ${otherPartyName ?? "user"}`}
+            </button>
+          )}
         </div>
       </PopoverContent>
     </Popover>

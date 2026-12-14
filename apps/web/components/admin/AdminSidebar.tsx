@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import { useClerk } from "@clerk/nextjs";
 import {
   hasAdminPermission,
   hasAnyAdminPermission,
@@ -23,6 +24,7 @@ import {
   Layers,
   ListChecks,
   Lock,
+  LogOut,
   Package,
   Scale,
   ShieldAlert,
@@ -127,6 +129,7 @@ export function AdminSidebar({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const queueParam = searchParams.get("queue");
+  const { signOut } = useClerk();
 
   const allQueueItems: NavItem[] = [
     { label: "Dashboard", href: "/admin", icon: LayoutDashboard, permission: "admin.dashboard.read" },
@@ -240,6 +243,20 @@ export function AdminSidebar({
         <NavSection title="Configuration" items={configItems} pathname={pathname} queueParam={queueParam} onClose={onClose} collapsed={collapsed} />
         <NavSection title="System" items={opsItems} pathname={pathname} queueParam={queueParam} onClose={onClose} collapsed={collapsed} />
       </nav>
+
+      {/* Sign out */}
+      <div className="border-t border-cream/10 px-2 py-3">
+        <button
+          type="button"
+          onClick={() => void signOut({ redirectUrl: "/admin-login" })}
+          title={collapsed ? "Sign out" : undefined}
+          aria-label="Sign out"
+          className={`flex w-full cursor-pointer items-center ${collapsed ? "justify-center px-2" : "gap-2.5 px-3"} rounded-md py-2 text-[13.5px] font-medium text-cream/70 transition-colors hover:bg-cream/8 hover:text-cream`}
+        >
+          <LogOut className="size-4 shrink-0" aria-hidden="true" />
+          {!collapsed && <span>Sign out</span>}
+        </button>
+      </div>
     </div>
   );
 }

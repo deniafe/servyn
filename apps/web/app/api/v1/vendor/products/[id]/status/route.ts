@@ -1,4 +1,5 @@
 import "server-only";
+import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@servyn/db";
@@ -76,6 +77,8 @@ export async function POST(
       productId: id,
       status: parsed.data.status,
     });
+    revalidatePath("/seller/products");
+    revalidatePath(`/seller/products/${id}`);
 
     return NextResponse.json({ ok: true, data: { product: productRecordToDto(updated) } });
   } catch (err) {

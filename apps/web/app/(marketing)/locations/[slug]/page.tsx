@@ -112,8 +112,11 @@ export default async function LocationHubPage({ params }: { params: Promise<{ sl
               {loc.name} — Afro-Caribbean Services
             </h1>
             <p className="mt-3 max-w-[52ch] text-[15px] leading-[1.6] text-cream-75">
-              Discover verified Afro-Caribbean service providers across {loc.name}, Manchester.
-              Hair, catering, childcare, events and more — with protected payment on every booking.
+              Discover verified Afro-Caribbean service providers{" "}
+              {loc.name.toLowerCase() === "manchester"
+                ? "across Manchester"
+                : `across ${loc.name}, Manchester`}
+              . Hair, catering, childcare, events and more — with protected payment on every booking.
             </p>
           </div>
         </section>

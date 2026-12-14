@@ -1,4 +1,5 @@
 import "server-only";
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { requireAdminPermission } from "@/lib/auth";
 import { getDb } from "@servyn/db";
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function AdminAdminUsersPage() {
+async function AdminAdminUsersContent() {
   const gate = await requireAdminPermission("admin.admins.manage");
   if (!gate.allowed) {
     return <AdminForbiddenCard message="Only Super Admins can create, edit, or revoke admin accounts." />;
@@ -60,5 +61,13 @@ export default async function AdminAdminUsersPage() {
         currentUserId={gate.session.identity.user.id}
       />
     </div>
+  );
+}
+
+export default function AdminAdminUsersPage() {
+  return (
+    <Suspense fallback={<div className="h-64 animate-pulse rounded-lg bg-surface" />}>
+      <AdminAdminUsersContent />
+    </Suspense>
   );
 }

@@ -195,8 +195,9 @@ export function AdminAuditLogClient({ entries, nextCursor }: Props) {
                     <tr
                       className={`border-b border-line last:border-0 ${i % 2 === 1 ? "bg-surface-2" : "bg-surface"}`}
                     >
-                      <td className="px-3 py-2.5 text-mut">
+                      <td className="px-3 py-2.5 text-mut tabular-nums">
                         {new Date(entry.at).toLocaleString("en-GB", {
+                          timeZone: "Europe/London",
                           day: "2-digit",
                           month: "short",
                           year: "numeric",

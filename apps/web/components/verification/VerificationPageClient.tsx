@@ -183,25 +183,27 @@ export function VerificationPageClient({ initialData }: VerificationPageClientPr
         ))}
       </div>
 
-      {/* Optional documents (upload area only shown if already uploaded one, or always offer) */}
-      <div className="space-y-3">
-        <h2 className="font-serif text-[1.1rem] font-semibold text-ink">Optional documents</h2>
-        <p className="text-[13px] text-mut">
-          Required for childcare and regulated care services.
-        </p>
-        {optionalKinds.map((kind) => (
-          <VerificationKindCard
-            key={kind}
-            kind={kind}
-            label={KIND_LABELS[kind].label}
-            description={KIND_LABELS[kind].description}
-            verification={getVerification(kind)}
-            required={false}
-            onUpload={handleUpload}
-            uploading={uploadingKind === kind}
-          />
-        ))}
-      </div>
+      {/* Optional documents */}
+      {optionalKinds.length > 0 && (
+        <div className="space-y-3">
+          <h2 className="font-serif text-[1.1rem] font-semibold text-ink">Optional documents</h2>
+          <p className="text-[13px] text-mut">
+            Required for childcare and regulated care services.
+          </p>
+          {optionalKinds.map((kind) => (
+            <VerificationKindCard
+              key={kind}
+              kind={kind}
+              label={KIND_LABELS[kind].label}
+              description={KIND_LABELS[kind].description}
+              verification={getVerification(kind)}
+              required={false}
+              onUpload={handleUpload}
+              uploading={uploadingKind === kind}
+            />
+          ))}
+        </div>
+      )}
 
       <p className="text-[12px] text-mut">
         Servyn verifies that documents are valid identity and business evidence. Servyn does not

@@ -101,30 +101,30 @@ export function SellerDashboardHomeClient({ storefrontName, initialProducts }: P
         </Link>
 
         <Link
-          href="/seller/products"
+          href="/seller/orders"
           className="group flex items-center gap-4 rounded-[22px] border border-line bg-surface p-5 shadow-soft transition-all hover:border-line-2 hover:shadow-lift"
-          aria-label="Orders (coming soon)"
+          aria-label="Orders"
         >
           <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-sky/60">
             <ShoppingBag className="size-5 text-sky-d" aria-hidden="true" />
           </span>
           <div>
             <p className="text-sm font-semibold text-ink">Orders</p>
-            <p className="text-[11px] text-mut">Coming in a future release</p>
+            <p className="text-[11px] text-mut">Manage incoming customer orders and dispatch</p>
           </div>
         </Link>
 
         <Link
-          href="/seller/products"
+          href="/vendor/earnings"
           className="group flex items-center gap-4 rounded-[22px] border border-line bg-surface p-5 shadow-soft transition-all hover:border-line-2 hover:shadow-lift"
-          aria-label="Payouts (coming soon)"
+          aria-label="Payouts"
         >
           <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-butter/60">
             <TrendingUp className="size-5 text-butter-d" aria-hidden="true" />
           </span>
           <div>
             <p className="text-sm font-semibold text-ink">Payouts</p>
-            <p className="text-[11px] text-mut">Coming in a future release</p>
+            <p className="text-[11px] text-mut">Track protected payments and payouts</p>
           </div>
         </Link>
       </div>

@@ -45,11 +45,13 @@ vi.mock("@servyn/ai", async (importOriginal) => {
   };
 });
 
-import { GET } from "./route";
+import { GET, POST } from "./route";
+import { resetProfileCoachCooldowns } from "@/lib/profile-coach-cooldown";
 
 describe("GET /api/v1/admin/ai/briefing", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetProfileCoachCooldowns();
     getAdminKpiCountsMock.mockResolvedValue({
       openDisputes: 2,
       oldestOpenDisputeHours: 52,
@@ -107,5 +109,31 @@ describe("GET /api/v1/admin/ai/briefing", () => {
     expect(json.data.source).toBe("rule_based_fallback");
     // Support role only sees "support", never disputes/safety/verification
     expect(json.data.actions.map((a) => a.area)).toEqual(["support"]);
+  });
+
+  it("enforces a 60s in-memory cooldown on POST when Redis is unavailable", async () => {
+    getRedisClientMock.mockReturnValue(null);
+    requireAdminApiMock.mockResolvedValue({
+      ok: true,
+      session: {
+        identity: {
+          user: { id: "usr_briefing_cd", isAdmin: true, adminRoles: ["super_admin"] },
+        },
+      },
+    });
+    getLlmProviderMock.mockReturnValue({
+      generateObject: vi.fn().mockRejectedValue(
+        new AppError("LLM_UNAVAILABLE", "No key", 503),
+      ),
+    });
+
+    const res1 = await POST();
+    expect(res1.status).toBe(200);
+
+    const res2 = await POST();
+    expect(res2.status).toBe(429);
+    const json2 = (await res2.json()) as { ok: boolean; error: { code: string } };
+    expect(json2.ok).toBe(false);
+    expect(json2.error.code).toBe("RATE_LIMITED");
   });
 });

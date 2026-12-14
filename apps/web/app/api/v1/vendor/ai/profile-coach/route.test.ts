@@ -54,10 +54,12 @@ vi.mock("@servyn/ai", async (importOriginal) => {
 });
 
 import { GET, POST } from "./route";
+import { resetProfileCoachCooldowns } from "@/lib/profile-coach-cooldown";
 
 describe("GET /api/v1/vendor/ai/profile-coach", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetProfileCoachCooldowns();
     getVendorServiceListingStatsMock.mockResolvedValue({
       activeCount: 1,
       draftCount: 0,
@@ -144,5 +146,46 @@ describe("GET /api/v1/vendor/ai/profile-coach", () => {
     expect(json.data.source).toBe("rule_based_fallback");
     expect(json.data.score).toBeLessThan(100);
     expect(json.data.recommendations.some((r) => r.title.includes("photo"))).toBe(true);
+  });
+
+  it("enforces a 60s in-memory cooldown on POST when Redis is unavailable", async () => {
+    getRedisClientMock.mockReturnValue(null);
+    getCurrentIdentityMock.mockResolvedValue({
+      impersonatedBy: null,
+      identity: {
+        user: { id: "usr_cooldown" },
+        vendorProfile: {
+          id: "vp_1",
+          businessName: "Crown Braids",
+          description: null,
+          verificationStatus: "verified",
+          stripeAccountId: "acct_1",
+          connectPayoutsEnabled: true,
+          isSeller: false,
+        },
+      },
+    });
+    getLlmProviderMock.mockReturnValue({
+      generateObject: vi
+        .fn()
+        .mockRejectedValue(new AppError("LLM_UNAVAILABLE", "No key", 503)),
+    });
+
+    const req1 = new NextRequest("http://localhost:3000/api/v1/vendor/ai/profile-coach", {
+      method: "POST",
+      body: JSON.stringify({ role: "vendor" }),
+    });
+    const res1 = await POST(req1);
+    expect(res1.status).toBe(200);
+
+    const req2 = new NextRequest("http://localhost:3000/api/v1/vendor/ai/profile-coach", {
+      method: "POST",
+      body: JSON.stringify({ role: "vendor" }),
+    });
+    const res2 = await POST(req2);
+    expect(res2.status).toBe(429);
+    const json2 = (await res2.json()) as { ok: boolean; error: { code: string } };
+    expect(json2.ok).toBe(false);
+    expect(json2.error.code).toBe("RATE_LIMITED");
   });
 });

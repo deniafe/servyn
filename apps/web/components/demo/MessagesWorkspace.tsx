@@ -490,6 +490,11 @@ export function MessagesWorkspace({ customerName }: { customerName: string }) {
                       ? activeConversation.customerName
                       : activeConversation.providerName
                   }
+                  otherUserId={
+                    effectivePerspective === "provider"
+                      ? activeConversation.customerUserId
+                      : activeConversation.providerUserId
+                  }
                   currentUrl="/messages"
                 />
 

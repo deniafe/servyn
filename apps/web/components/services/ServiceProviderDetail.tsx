@@ -29,6 +29,7 @@ import { StripeCheckoutDialog } from "@/components/demo/StripeCheckoutDialog";
 import { QuoteRequestFormDialog } from "@/components/booking/QuoteRequestFormDialog";
 import { LeafletServiceMap } from "@/components/services/LeafletServiceMap";
 import { SignInPromptDialog } from "@/components/auth/SignInPromptDialog";
+import { VerificationBadgePopover } from "@/components/verification/VerificationBadgePopover";
 import { useFavourite } from "@/hooks/use-favourite";
 import {
   createInvoiceAndSend,
@@ -432,14 +433,11 @@ export function ServiceProviderDetail({
                 </h1>
 
                 {provider.verified && !isSampleProfile ? (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-gold-200 bg-gold-100 px-2.5 py-0.5 text-[11.5px] font-bold text-gold-ink">
-                    <ShieldCheck
-                      className="size-3.5 text-gold-600"
-                      strokeWidth={2}
-                      aria-hidden="true"
-                    />
-                    <span>Verified</span>
-                  </span>
+                  <VerificationBadgePopover
+                    enhanced={Boolean(provider.enhancedChecks)}
+                    variant="gold"
+                    label="Verified"
+                  />
                 ) : isSampleProfile ? (
                   <span className="inline-flex items-center rounded-full bg-surface-2 px-2.5 py-0.5 text-[11.5px] font-semibold text-mut">
                     Sample profile
@@ -683,14 +681,11 @@ export function ServiceProviderDetail({
                   Illustrative sample profile
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 rounded-full border border-leaf-200 bg-leaf-50 px-3 py-1 text-[12px] font-semibold text-leaf-800">
-                  <ShieldCheck
-                    className="size-3.5 text-leaf-600"
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                  <span>ID verified</span>
-                </span>
+                <VerificationBadgePopover
+                  enhanced={Boolean(provider.enhancedChecks)}
+                  variant="leaf"
+                  label="ID verified"
+                />
               )}
               {provider.enhancedChecks && (
                 <span className="inline-flex items-center gap-1 rounded-full border border-leaf-200 bg-leaf-50 px-3 py-1 text-[12px] font-semibold text-leaf-800">

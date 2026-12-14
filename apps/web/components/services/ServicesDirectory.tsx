@@ -102,7 +102,7 @@ export function ServicesDirectory({
   initialMode,
   initialCategory,
 }: ServicesDirectoryProps) {
-  const { customServices } = useDemoFlow();
+  const { customServices, currentUserId } = useDemoFlow();
   const allProviders = React.useMemo<ReadonlyArray<ServiceProvider>>(() => {
     const mapped: ServiceProvider[] = customServices.map((svc, idx) => {
       const catMeta =
@@ -200,9 +200,37 @@ export function ServicesDirectory({
   const [verifiedOnly, setVerifiedOnly] = React.useState(false);
   const [savedOnly, setSavedOnly] = React.useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = React.useState(false);
-  const [savedIds, setSavedIds] = React.useState<Set<string>>(
-    () => new Set(providers.filter((p) => p.defaultSaved).map((p) => p.id)),
-  );
+  const [savedIds, setSavedIds] = React.useState<Set<string>>(() => new Set());
+
+  React.useEffect(() => {
+    if (!currentUserId) {
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch("/api/v1/favourites");
+        if (!res.ok) return;
+        const json = (await res.json()) as {
+          ok: boolean;
+          data?: { items?: Array<{ vendorId: string }> };
+        };
+        if (!json.ok || !json.data?.items || cancelled) return;
+        const favVendorIds = new Set(json.data.items.map((item) => item.vendorId));
+        const matched = new Set(
+          allProviders
+            .filter((p) => p.vendorProfileId && favVendorIds.has(p.vendorProfileId))
+            .map((p) => p.id),
+        );
+        setSavedIds(matched);
+      } catch {
+        // Leave local state unchanged if favourites fetch fails
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUserId, allProviders]);
 
   // Map/list toggle — synced to URL ?view=map|list
   const searchParamsHook = useSearchParams();
@@ -231,15 +259,47 @@ export function ServicesDirectory({
   }
 
   function toggleSaved(id: string) {
+    const wasSaved = savedIds.has(id);
     setSavedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) {
+      if (wasSaved) {
         next.delete(id);
       } else {
         next.add(id);
       }
       return next;
     });
+
+    const provider = allProviders.find((p) => p.id === id);
+    if (!currentUserId || !provider?.vendorProfileId) return;
+
+    const vendorId = provider.vendorProfileId;
+    void (async () => {
+      try {
+        const res = wasSaved
+          ? await fetch(`/api/v1/favourites/${encodeURIComponent(vendorId)}`, {
+              method: "DELETE",
+            })
+          : await fetch("/api/v1/favourites", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ vendorId }),
+            });
+        if (!res.ok) {
+          throw new Error("Failed to sync favourite");
+        }
+      } catch {
+        setSavedIds((prev) => {
+          const reverted = new Set(prev);
+          if (wasSaved) {
+            reverted.add(id);
+          } else {
+            reverted.delete(id);
+          }
+          return reverted;
+        });
+      }
+    })();
   }
 
   const reduce = useReducedMotion();

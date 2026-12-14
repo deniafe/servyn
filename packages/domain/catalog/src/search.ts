@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, lte, or, sql } from "drizzle-orm";
 import type { DbExecutor } from "@servyn/db";
 import { availabilityRules, availabilityExceptions, categories, services, vendorProfiles } from "@servyn/db";
 import type { ServiceSearchParams, ServiceSearchResultDto } from "@servyn/shared";
@@ -46,9 +46,19 @@ export async function searchServices(
     eq(services.listingStatus, "active"),
   ];
 
-  // Full-text search
+  // Full-text search with case-insensitive substring fallback
   if (params.q && params.q.trim().length > 0) {
-    where.push(sql`${services.searchVector} @@ plainto_tsquery('english', ${params.q.trim()})`);
+    const q = params.q.trim();
+    const pattern = `%${q}%`;
+    const matchClause = or(
+      sql`${services.searchVector} @@ plainto_tsquery('english', ${q})`,
+      ilike(services.title, pattern),
+      ilike(services.description, pattern),
+      ilike(vendorProfiles.businessName, pattern),
+    );
+    if (matchClause) {
+      where.push(matchClause);
+    }
   }
 
   // Category filter: resolve slug → id via sub-select

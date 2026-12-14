@@ -189,6 +189,7 @@ function CheckoutForm({
   function handleAddressSaved(address: AddressDto) {
     setAddresses((prev) => [address, ...prev]);
     setSelectedAddressId(address.id);
+    setPayError(null);
   }
 
   function handleRemoveConflictAndContinue() {
@@ -239,7 +240,10 @@ function CheckoutForm({
                       name="address"
                       value={addr.id}
                       checked={checked}
-                      onChange={() => setSelectedAddressId(addr.id)}
+                      onChange={() => {
+                        setSelectedAddressId(addr.id);
+                        setPayError(null);
+                      }}
                       className="sr-only"
                     />
                     <div className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 border-current text-gold-600">

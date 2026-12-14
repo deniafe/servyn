@@ -1,4 +1,5 @@
 import "server-only";
+import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@servyn/db";
 import {
@@ -110,6 +111,8 @@ export async function PATCH(
     }
 
     logger.info("product_updated", { userId: session.identity.user.id, productId: id });
+    revalidatePath("/seller/products");
+    revalidatePath(`/seller/products/${id}`);
     return NextResponse.json({ ok: true, data: { product: productRecordToDto(updated) } });
   } catch (err) {
     logger.error("product_update_error", {
@@ -157,6 +160,8 @@ export async function DELETE(
     }
 
     await repo.setProductStatus(id, "deleted");
+    revalidatePath("/seller/products");
+    revalidatePath(`/seller/products/${id}`);
     logger.info("product_deleted", { userId: session.identity.user.id, productId: id });
     return NextResponse.json({ ok: true });
   } catch (err) {

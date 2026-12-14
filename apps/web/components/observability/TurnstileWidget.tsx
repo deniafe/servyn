@@ -39,9 +39,13 @@ export function TurnstileWidget({ onToken, action }: TurnstileWidgetProps) {
     onTokenRef.current = onToken;
   }, [onToken]);
 
+  const bypassEnabled =
+    process.env.NODE_ENV !== "production" ||
+    process.env.NEXT_PUBLIC_TURNSTILE_BYPASS === "true";
+
   React.useEffect(() => {
     if (!siteKey) {
-      if (process.env.NODE_ENV !== "production") {
+      if (bypassEnabled) {
         onTokenRef.current("dev-bypass-token");
       }
       return;
@@ -90,9 +94,16 @@ export function TurnstileWidget({ onToken, action }: TurnstileWidgetProps) {
         window.turnstile.remove(widgetId);
       }
     };
-  }, [siteKey, action]);
+  }, [siteKey, action, bypassEnabled]);
 
   if (!siteKey) {
+    if (!bypassEnabled) {
+      return (
+        <p className="rounded-md border border-line bg-blush px-3 py-2 text-[12px] font-medium text-blush-d">
+          Security verification is not configured on this environment.
+        </p>
+      );
+    }
     if (process.env.NODE_ENV === "production") {
       return null;
     }

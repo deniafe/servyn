@@ -29,8 +29,11 @@ function StatusPill({ status }: { status: ProductDto["listingStatus"] }) {
 
 export function ProductStatusBar({ product }: Props) {
   const router = useRouter();
+  const [optimisticStatus, setOptimisticStatus] = React.useState<TransitionableStatus | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+
+  const listingStatus = optimisticStatus ?? product.listingStatus;
 
   async function changeStatus(status: TransitionableStatus) {
     setLoading(true);
@@ -49,6 +52,7 @@ export function ProductStatusBar({ product }: Props) {
         setError(json?.error?.message ?? "Failed to change status.");
         return;
       }
+      setOptimisticStatus(status);
       router.refresh();
     } catch {
       setError("Network error. Please try again.");
@@ -57,7 +61,6 @@ export function ProductStatusBar({ product }: Props) {
     }
   }
 
-  const { listingStatus } = product;
   if (listingStatus === "deleted") return null;
 
   return (

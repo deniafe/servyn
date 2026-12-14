@@ -16,6 +16,7 @@ import {
 import { hasAdminPermission, type AdminRole } from "@servyn/shared";
 import { createLogger } from "@servyn/observability";
 import { requireAdminApi } from "@/lib/admin-auth";
+import { checkAndSetMemoryCooldown } from "@/lib/profile-coach-cooldown";
 import { getRedisClient } from "@/lib/redis";
 
 const logger = createLogger({ service: "web", module: "api.admin.ai.briefing" });
@@ -270,6 +271,7 @@ export async function POST(): Promise<NextResponse> {
     const cooldownKey = `sv:admin:ai:briefing:cooldown:${gate.session.identity.user.id}`;
 
     const redis = getRedisClient();
+    let cooldownChecked = false;
     if (redis) {
       try {
         const onCooldown = await redis.get<string>(cooldownKey);
@@ -282,14 +284,31 @@ export async function POST(): Promise<NextResponse> {
                 message: "Please wait 60 seconds before refreshing the AI briefing again.",
               },
             },
-            { status: 429 },
+            { status: 429, headers: { "Retry-After": String(REFRESH_COOLDOWN_SECONDS) } },
           );
         }
         await redis.set(cooldownKey, "1", { ex: REFRESH_COOLDOWN_SECONDS });
+        cooldownChecked = true;
       } catch (err) {
-        logger.warn("Briefing cooldown check failed — continuing", {
+        logger.warn("Briefing Redis cooldown check failed — falling back to memory", {
           err: err instanceof Error ? err.message : String(err),
         });
+      }
+    }
+
+    if (!cooldownChecked) {
+      const retryAfter = checkAndSetMemoryCooldown(cooldownKey, REFRESH_COOLDOWN_SECONDS);
+      if (retryAfter !== null) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: {
+              code: "RATE_LIMITED",
+              message: "Please wait 60 seconds before refreshing the AI briefing again.",
+            },
+          },
+          { status: 429, headers: { "Retry-After": String(retryAfter) } },
+        );
       }
     }
 

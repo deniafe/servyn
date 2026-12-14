@@ -119,10 +119,16 @@ async function AccountContent() {
               <span>Data &amp; privacy (UK GDPR)</span>
             </h3>
             <p className="mt-1 text-xs leading-relaxed text-mut">
-              Your data is yours. Downloadable export &amp; self-service account erasure workflows
-              will be connected in the GDPR unit.
+              Your data is yours. Manage your privacy preferences, blocked users, and data
+              requests below.
             </p>
-            <div className="mt-3">
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Link
+                href="/account/privacy"
+                className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-line-2 px-3.5 py-1.5 text-xs font-semibold text-ink-2 transition-colors hover:border-leaf-500 hover:bg-leaf-50"
+              >
+                Privacy &amp; blocked users
+              </Link>
               <CookiePreferencesTrigger
                 label="Manage cookie preferences"
                 className="cursor-pointer rounded-full border-[1.5px] border-line-2 px-3.5 py-1.5 text-xs font-semibold text-ink-2 transition-colors hover:border-leaf-500 hover:bg-leaf-50"

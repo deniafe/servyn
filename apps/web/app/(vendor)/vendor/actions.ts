@@ -72,6 +72,7 @@ const CreateServiceSchema = z.object({
   categoryId: z.string().min(1),
   addOns: z.array(ServiceAddOnInputSchema).max(10).nullable().optional(),
   depositMinor: z.number().int().min(0).max(5_000_000).nullable().optional(),
+  publish: z.boolean().optional(),
 });
 
 const UpdateServiceSchema = z.object({
@@ -186,6 +187,56 @@ export async function updateVendorProfileAction(
 
 // ─── Action: create service ───────────────────────────────────────────────────
 
+type PublishEligibilityResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly error: { readonly code: string; readonly message: string } };
+
+async function checkPublishEligibility(
+  db: ReturnType<typeof getDb>,
+  userId: Parameters<ReturnType<typeof createIdentityRepository>["findVendorProfileByUserId"]>[0],
+  categoryId: string | null | undefined,
+): Promise<PublishEligibilityResult> {
+  const identityRepo = createIdentityRepository(db);
+  const vendorProfile = await identityRepo.findVendorProfileByUserId(userId);
+  if (!vendorProfile || !canPublishListing(vendorProfile)) {
+    return {
+      ok: false,
+      error: {
+        code: "VERIFICATION_REQUIRED",
+        message:
+          "Your identity and business documents must be verified before you can publish a service. Go to Verification in your dashboard to upload your documents.",
+      },
+    };
+  }
+
+  const catalogRepo = createCatalogRepository(db);
+  const category = categoryId ? await catalogRepo.findCategoryById(categoryId) : null;
+  if (category?.trustTier === "enhanced") {
+    if (!isKillSwitchOpen("childcare.enhanced")) {
+      return {
+        ok: false,
+        error: {
+          code: "FORBIDDEN",
+          message: "Childcare enhanced verification is not yet active on this platform.",
+        },
+      };
+    }
+    const verificationList = await identityRepo.findVerificationsByVendorId(vendorProfile.id);
+    if (!canPublishEnhancedListing(vendorProfile, verificationList)) {
+      return {
+        ok: false,
+        error: {
+          code: "ENHANCED_VERIFICATION_REQUIRED",
+          message:
+            "Complete childcare verification (DBS, qualifications, references, and safeguarding policy acceptance) before publishing this service.",
+        },
+      };
+    }
+  }
+
+  return { ok: true };
+}
+
 export async function createServiceAction(
   input: z.input<typeof CreateServiceSchema>,
 ): Promise<VendorActionResult<VendorService>> {
@@ -227,9 +278,20 @@ export async function createServiceAction(
     };
   }
 
+  if (data.publish) {
+    const eligibility = await checkPublishEligibility(
+      db,
+      gate.session.identity.user.id,
+      data.categoryId,
+    );
+    if (!eligibility.ok) {
+      return { ok: false, error: eligibility.error };
+    }
+  }
+
   try {
     const vendorRepo = createVendorRepository(db);
-    const service = await vendorRepo.insertService({
+    let service = await vendorRepo.insertService({
       vendorId: vendor.id as string,
       categoryId: data.categoryId,
       title: data.title,
@@ -241,7 +303,29 @@ export async function createServiceAction(
       depositMinor: data.depositMinor ?? null,
     });
 
-    logger.info("service created", { vendorId: vendor.id, serviceId: service.id });
+    if (data.publish) {
+      const activated = await vendorRepo.setServiceStatus(service.id as string, "active");
+      if (activated) {
+        service = activated;
+        try {
+          await inngest.send({
+            name: "ai/listing.published",
+            data: { serviceId: activated.id, vendorId: vendor.id as string },
+          });
+        } catch (inngestErr) {
+          logger.warn("failed to enqueue ai/listing.published", {
+            serviceId: activated.id,
+            error: inngestErr instanceof Error ? inngestErr.message : String(inngestErr),
+          });
+        }
+      }
+    }
+
+    logger.info("service created", {
+      vendorId: vendor.id,
+      serviceId: service.id,
+      listingStatus: service.listingStatus,
+    });
     revalidateVendorPaths(vendor.slug);
     return { ok: true, data: service };
   } catch (error) {
@@ -390,48 +474,15 @@ export async function setServiceStatusAction(
     return { ok: false, error: { code: "FORBIDDEN", message: "You do not own this service." } };
   }
 
-  // Publish guard (U20): block publish if vendor is not verified
+  // Publish guard (U20 / U21): block publish if vendor is not verified
   if (parsed.data.status === "active") {
-    const db = getDb();
-    const identityRepo = createIdentityRepository(db);
-    const vendorProfile = await identityRepo.findVendorProfileByUserId(gate.session.identity.user.id);
-    if (!vendorProfile || !canPublishListing(vendorProfile)) {
-      return {
-        ok: false,
-        error: {
-          code: "VERIFICATION_REQUIRED",
-          message:
-            "Your identity and business documents must be verified before you can publish a service. Go to Verification in your dashboard to upload your documents.",
-        },
-      };
-    }
-
-    // Publish guard (U21): enhanced-tier (childcare) check
-    const catalogRepo = createCatalogRepository(db);
-    const category = existing.categoryId
-      ? await catalogRepo.findCategoryById(existing.categoryId as string)
-      : null;
-    if (category?.trustTier === "enhanced") {
-      if (!isKillSwitchOpen("childcare.enhanced")) {
-        return {
-          ok: false,
-          error: {
-            code: "FORBIDDEN",
-            message: "Childcare enhanced verification is not yet active on this platform.",
-          },
-        };
-      }
-      const verificationList = await identityRepo.findVerificationsByVendorId(vendorProfile.id);
-      if (!canPublishEnhancedListing(vendorProfile, verificationList)) {
-        return {
-          ok: false,
-          error: {
-            code: "ENHANCED_VERIFICATION_REQUIRED",
-            message:
-              "Complete childcare verification (DBS, qualifications, references, and safeguarding policy acceptance) before publishing this service.",
-          },
-        };
-      }
+    const eligibility = await checkPublishEligibility(
+      getDb(),
+      gate.session.identity.user.id,
+      existing.categoryId as string | null | undefined,
+    );
+    if (!eligibility.ok) {
+      return { ok: false, error: eligibility.error };
     }
   }
 

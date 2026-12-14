@@ -8,8 +8,10 @@ import { createHash, createHmac } from "crypto";
  * U16: needed for evidence upload and admin evidence viewing.
  */
 
-interface R2Config {
-  accountId: string;
+export interface R2Config {
+  accountId?: string;
+  endpoint?: string;
+  region?: string;
   accessKeyId: string;
   secretAccessKey: string;
   bucket: string;
@@ -54,13 +56,15 @@ export function generateR2PresignedUrl(
   config: R2Config,
   options: PresignedUrlOptions,
 ): string {
-  const { accountId, accessKeyId, secretAccessKey, bucket } = config;
+  const { accessKeyId, secretAccessKey, bucket } = config;
   const { method, objectKey, expiresIn, contentType } = options;
 
-  const region = "auto"; // R2 uses "auto" region
+  const region = config.region?.trim() || "auto"; // R2 uses "auto" region; S3/Neon uses AWS_REGION
   const service = "s3";
-  const endpoint = `https://${accountId}.r2.cloudflarestorage.com`;
-  const host = `${accountId}.r2.cloudflarestorage.com`;
+  const endpoint = config.endpoint
+    ? config.endpoint.replace(/\/+$/, "")
+    : `https://${config.accountId}.r2.cloudflarestorage.com`;
+  const host = new URL(endpoint).host;
 
   const now = new Date();
   const amzDate = now
@@ -119,43 +123,92 @@ export function generateR2PresignedUrl(
 }
 
 /**
- * Load R2 config from environment variables.
- * Returns null if any required variable is missing.
+ * Load private object-storage config from environment variables.
+ * Prefers Cloudflare R2 (`CLOUDFLARE_R2_*`), falling back to Neon Object Storage /
+ * standard AWS S3 env vars (`AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`).
+ * Returns null if neither is configured.
  */
 export function getR2Config(): R2Config | null {
-  const accountId = process.env.CLOUDFLARE_R2_ACCOUNT_ID;
-  const accessKeyId = process.env.CLOUDFLARE_R2_PRIVATE_ACCESS_KEY_ID;
-  const secretAccessKey = process.env.CLOUDFLARE_R2_PRIVATE_SECRET_ACCESS_KEY;
-  const bucket = process.env.CLOUDFLARE_R2_PRIVATE_BUCKET;
+  const accountId = process.env.CLOUDFLARE_R2_ACCOUNT_ID?.trim();
+  const accessKeyId = process.env.CLOUDFLARE_R2_PRIVATE_ACCESS_KEY_ID?.trim();
+  const secretAccessKey = process.env.CLOUDFLARE_R2_PRIVATE_SECRET_ACCESS_KEY?.trim();
+  const bucket = process.env.CLOUDFLARE_R2_PRIVATE_BUCKET?.trim();
 
-  if (!accountId || !accessKeyId || !secretAccessKey || !bucket) {
-    return null;
+  if (accountId && accessKeyId && secretAccessKey && bucket) {
+    return { accountId, accessKeyId, secretAccessKey, bucket };
   }
 
-  return { accountId, accessKeyId, secretAccessKey, bucket };
-}
+  const s3Endpoint = process.env.AWS_ENDPOINT_URL_S3?.trim();
+  const s3Key = process.env.AWS_ACCESS_KEY_ID?.trim();
+  const s3Secret = process.env.AWS_SECRET_ACCESS_KEY?.trim();
+  const s3Region = process.env.AWS_REGION?.trim() || "eu-central-1";
+  const s3Bucket =
+    process.env.NEON_STORAGE_PRIVATE_BUCKET?.trim() ||
+    bucket ||
+    process.env.R2_PRIVATE_BUCKET?.trim() ||
+    "servyn-private";
 
+  if (s3Endpoint && s3Key && s3Secret && s3Bucket) {
+    return {
+      endpoint: s3Endpoint,
+      region: s3Region,
+      accessKeyId: s3Key,
+      secretAccessKey: s3Secret,
+      bucket: s3Bucket,
+    };
+  }
+
+  return null;
+}
 
 /**
  * U24: public-bucket config for product/storefront image uploads.
- * Reuses the `R2_*` env names already declared in `.env.example`
- * (`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`,
- * `R2_PUBLIC_BUCKET`, `NEXT_PUBLIC_R2_CDN_URL`).
+ * Prefers `R2_*` env vars, falling back to Neon Object Storage (`AWS_*`).
  */
 export function getR2PublicConfig(): R2Config | null {
-  const accountId = process.env.R2_ACCOUNT_ID;
-  const accessKeyId = process.env.R2_ACCESS_KEY_ID;
-  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
-  const bucket = process.env.R2_PUBLIC_BUCKET;
-  if (!accountId || !accessKeyId || !secretAccessKey || !bucket) {
-    return null;
+  const accountId = process.env.R2_ACCOUNT_ID?.trim();
+  const accessKeyId = process.env.R2_ACCESS_KEY_ID?.trim();
+  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY?.trim();
+  const bucket = process.env.R2_PUBLIC_BUCKET?.trim();
+  if (accountId && accessKeyId && secretAccessKey && bucket) {
+    return { accountId, accessKeyId, secretAccessKey, bucket };
   }
-  return { accountId, accessKeyId, secretAccessKey, bucket };
+
+  const s3Endpoint = process.env.AWS_ENDPOINT_URL_S3?.trim();
+  const s3Key = process.env.AWS_ACCESS_KEY_ID?.trim();
+  const s3Secret = process.env.AWS_SECRET_ACCESS_KEY?.trim();
+  const s3Region = process.env.AWS_REGION?.trim() || "eu-central-1";
+  const s3Bucket =
+    process.env.NEON_STORAGE_PUBLIC_BUCKET?.trim() ||
+    bucket ||
+    "servyn-public";
+
+  if (s3Endpoint && s3Key && s3Secret && s3Bucket) {
+    return {
+      endpoint: s3Endpoint,
+      region: s3Region,
+      accessKeyId: s3Key,
+      secretAccessKey: s3Secret,
+      bucket: s3Bucket,
+    };
+  }
+
+  return null;
 }
 
-/** Public CDN origin for objects in the R2 public bucket (no trailing slash). */
+/** Public CDN origin for objects in the public bucket (no trailing slash). */
 export function getR2PublicCdnOrigin(): string | null {
   const cdn = process.env.NEXT_PUBLIC_R2_CDN_URL?.trim();
-  if (!cdn) return null;
-  return cdn.replace(/\/+$/, "");
+  if (cdn) return cdn.replace(/\/+$/, "");
+
+  const s3Endpoint = process.env.AWS_ENDPOINT_URL_S3?.trim();
+  if (s3Endpoint) {
+    const publicBucket =
+      process.env.NEON_STORAGE_PUBLIC_BUCKET?.trim() ||
+      process.env.R2_PUBLIC_BUCKET?.trim() ||
+      "servyn-public";
+    return `${s3Endpoint.replace(/\/+$/, "")}/${publicBucket}`;
+  }
+
+  return null;
 }

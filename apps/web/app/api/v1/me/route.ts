@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { asUserId } from "@servyn/core";
 import { getDb } from "@servyn/db";
@@ -66,6 +67,7 @@ export async function PATCH(request: Request): Promise<NextResponse> {
     );
 
     logger.info("me_preferences_updated", { userId: current.identity.user.id });
+    revalidatePath("/account/privacy");
     return NextResponse.json({ ok: true, customerProfile });
   } catch (err) {
     logger.error("me_preferences_update_failed", {

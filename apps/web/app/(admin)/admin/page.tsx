@@ -33,8 +33,7 @@ async function AdminDashboardContent() {
   const scopedChartsData: AdminDashboardChartsData = {
     dailyTrend: hasAnyAdminPermission(roles, [
       "admin.analytics.read",
-      "admin.bookings.read",
-      "admin.orders.read",
+      "admin.payments.read",
     ])
       ? chartsData.dailyTrend
       : [],

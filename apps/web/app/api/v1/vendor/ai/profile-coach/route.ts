@@ -17,6 +17,7 @@ import {
 } from "@servyn/ai";
 import { createLogger } from "@servyn/observability";
 import { getCurrentIdentity } from "@/lib/auth";
+import { checkAndSetMemoryCooldown } from "@/lib/profile-coach-cooldown";
 import { getRedisClient } from "@/lib/redis";
 
 const logger = createLogger({ service: "web", module: "api.vendor.ai.profile-coach" });
@@ -289,6 +290,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
   const redis = getRedisClient();
   const cooldownKey = `sv:ai:coach:cooldown:${session.identity.user.id}:${role}`;
+  let cooldownChecked = false;
   if (redis) {
     try {
       const onCooldown = await redis.get<string>(cooldownKey);
@@ -301,14 +303,31 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
               message: "Please wait 60 seconds before refreshing your coach tips.",
             },
           },
-          { status: 429 },
+          { status: 429, headers: { "Retry-After": String(REFRESH_COOLDOWN_SECONDS) } },
         );
       }
       await redis.set(cooldownKey, "1", { ex: REFRESH_COOLDOWN_SECONDS });
+      cooldownChecked = true;
     } catch (err) {
-      logger.warn("Profile coach cooldown check failed — continuing", {
+      logger.warn("Profile coach Redis cooldown check failed — falling back to memory", {
         err: err instanceof Error ? err.message : String(err),
       });
+    }
+  }
+
+  if (!cooldownChecked) {
+    const retryAfter = checkAndSetMemoryCooldown(cooldownKey, REFRESH_COOLDOWN_SECONDS);
+    if (retryAfter !== null) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: {
+            code: "RATE_LIMITED",
+            message: "Please wait 60 seconds before refreshing your coach tips.",
+          },
+        },
+        { status: 429, headers: { "Retry-After": String(retryAfter) } },
+      );
     }
   }
 

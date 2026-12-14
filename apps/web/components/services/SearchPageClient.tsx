@@ -267,7 +267,28 @@ export function SearchPageClient({
 
           {/* Results */}
           <div className="min-w-0 flex-1">
-            {results.length === 0 ? (
+            {viewMode === "map" ? (
+              <div className="space-y-4">
+                {results.length === 0 && (
+                  <p className="rounded-md border border-line bg-surface px-4 py-3 text-[13px] text-mut">
+                    No matching providers found for these filters — showing Manchester map area.
+                  </p>
+                )}
+                <ServicesMapView
+                  providers={results
+                    .filter((r) => r.lat != null && r.lng != null)
+                    .map((r) => ({
+                      id: r.serviceId,
+                      name: r.vendorName,
+                      lat: r.lat!,
+                      lng: r.lng!,
+                      priceMinor: r.priceMinor,
+                      ratingAvg: r.ratingAvg,
+                      vendorSlug: r.vendorSlug,
+                    }))}
+                />
+              </div>
+            ) : results.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-lg border border-line bg-surface px-6 py-16 text-center shadow-soft">
                 <span className="mb-3 flex size-12 items-center justify-center rounded-full bg-surface-2 text-mut">
                   <Search className="size-5" aria-hidden="true" />
@@ -292,20 +313,6 @@ export function SearchPageClient({
                   </Link>
                 </div>
               </div>
-            ) : viewMode === "map" ? (
-              <ServicesMapView
-                providers={results
-                  .filter((r) => r.lat != null && r.lng != null)
-                  .map((r) => ({
-                    id: r.serviceId,
-                    name: r.vendorName,
-                    lat: r.lat!,
-                    lng: r.lng!,
-                    priceMinor: r.priceMinor,
-                    ratingAvg: r.ratingAvg,
-                    vendorSlug: r.vendorSlug,
-                  }))}
-              />
             ) : (
               <>
                 <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">

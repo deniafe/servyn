@@ -150,6 +150,7 @@ export function ServiceEditorForm({
           bookingModel: validated.data.bookingModel,
           categoryId: validated.data.categoryId,
           addOns: addOns.length > 0 ? addOns : null,
+          publish,
         });
       } else {
         result = await updateServiceAction(service!.id as string, {
@@ -172,8 +173,8 @@ export function ServiceEditorForm({
 
       const newService = result.data;
 
-      // Publish if requested
-      if (publish && newService.listingStatus !== "active") {
+      // Publish if requested in edit mode
+      if (mode === "edit" && publish && newService.listingStatus !== "active") {
         const { setServiceStatusAction } = await import("@/app/(vendor)/vendor/actions");
         const pubResult = await setServiceStatusAction(newService.id as string, "active");
         if (!pubResult.ok) {
