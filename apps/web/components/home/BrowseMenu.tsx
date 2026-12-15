@@ -58,7 +58,7 @@ export const BROWSE_MARKET_PLACES: ReadonlyArray<BrowseMenuItem> = [
   { label: "Fashion & Textiles", href: "/market?category=fashion-textiles", icon: Shirt },
   { label: "Beauty & Care", href: "/market?category=beauty-care", icon: Sparkles },
   { label: "Home & Living", href: "/market?category=home-living", icon: Store },
-  { label: "Manchester", href: "/services", icon: MapPin },
+  { label: "Manchester", href: "/locations/manchester", icon: MapPin },
   { label: "All locations", href: "/services", icon: Globe },
   { label: "All categories", href: "/categories", icon: LayoutGrid },
 ];

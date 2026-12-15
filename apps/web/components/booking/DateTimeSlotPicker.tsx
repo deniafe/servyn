@@ -49,7 +49,9 @@ export function DateTimeSlotPicker({ serviceId, selected, onSelect }: DateTimeSl
   const [slots, setSlots] = React.useState<DaySlotsDto[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [failed, setFailed] = React.useState(false);
-  const [activeDate, setActiveDate] = React.useState<string | null>(null);
+  const [activeDate, setActiveDate] = React.useState<string | null>(
+    selected ? selected.slice(0, 10) : null,
+  );
 
   const [prevServiceId, setPrevServiceId] = React.useState(serviceId);
   if (serviceId !== prevServiceId) {

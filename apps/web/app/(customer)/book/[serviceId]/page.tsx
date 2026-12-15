@@ -20,11 +20,13 @@ async function BookServiceContent({
   searchParams,
 }: {
   params: Promise<{ serviceId: string }>;
-  searchParams: Promise<{ rebookFrom?: string }>;
+  searchParams: Promise<{ rebookFrom?: string; slot?: string }>;
 }) {
   const session = await requireAuth();
   const { serviceId } = await params;
-  const { rebookFrom } = await searchParams;
+  const { rebookFrom, slot: rawSlot } = await searchParams;
+  const initialSlot =
+    rawSlot && !Number.isNaN(Date.parse(rawSlot)) ? new Date(rawSlot).toISOString() : null;
 
   const db = getDb();
   const vendorRepo = createVendorRepository(db);
@@ -136,6 +138,7 @@ async function BookServiceContent({
         rebookAddOns={rebookAddOns}
         rebookNotes={rebookNotes}
         isEnhancedTier={isEnhancedTier}
+        initialSlot={initialSlot}
       />
     </div>
   );
@@ -143,7 +146,7 @@ async function BookServiceContent({
 
 export default function BookServicePage(props: {
   params: Promise<{ serviceId: string }>;
-  searchParams: Promise<{ rebookFrom?: string }>;
+  searchParams: Promise<{ rebookFrom?: string; slot?: string }>;
 }) {
   return (
     <Suspense

@@ -451,6 +451,7 @@ async function ProductPageContent({
               priceMinorRetail={data.priceMinorRetail}
               bulkOptions={[...data.bulkTiers]}
               stock={data.stock}
+              isSample={data.source === "mock"}
             />
 
             <div className="rounded-[22px] border border-line bg-surface p-5 shadow-soft">

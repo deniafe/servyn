@@ -25,7 +25,7 @@ export function WhatHappensAfter48hPopover() {
         <Popover.Content
           sideOffset={6}
           align="start"
-          className="z-50 w-72 rounded-lg border border-line bg-surface p-4 text-[12.5px] leading-[1.55] text-ink-2 shadow-modal outline-none"
+          className="z-[210] w-72 rounded-lg border border-line bg-surface p-4 text-[12.5px] leading-[1.55] text-ink-2 shadow-modal outline-none"
         >
           <p className="font-semibold text-ink">The 48-hour confirmation window</p>
           <p className="mt-1.5">

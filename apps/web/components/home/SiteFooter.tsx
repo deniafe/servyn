@@ -14,6 +14,7 @@ const FOOTER_COLUMNS: ReadonlyArray<FooterColumn> = [
     heading: "Marketplace",
     links: [
       { label: "Browse categories", href: "/categories" },
+      { label: "Manchester services", href: "/locations/manchester" },
       { label: "Hair & Beauty", href: "/services?category=hair-beauty" },
       { label: "Childcare & Family", href: "/services?category=childcare-family" },
       { label: "Catering & Food", href: "/services?category=catering-food" },

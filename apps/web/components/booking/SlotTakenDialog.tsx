@@ -16,8 +16,8 @@ export function SlotTakenDialog({ open, onOpenChange, onPickAnother }: SlotTaken
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-leaf-950/55 backdrop-blur-xs" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(420px,94vw)] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-line bg-surface p-6 shadow-modal outline-none">
+        <Dialog.Overlay className="fixed inset-0 z-[195] bg-leaf-950/55 backdrop-blur-xs" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-[200] w-[min(420px,94vw)] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-line bg-surface p-6 shadow-modal outline-none">
           <CalendarClock className="size-6 text-gold-600" aria-hidden />
           <Dialog.Title className="mt-3 font-serif text-[1.25rem] font-semibold leading-tight text-ink">
             That slot has just been taken

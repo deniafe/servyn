@@ -292,12 +292,15 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
 
     if (conflicts.length > 0) {
+      const hasMissingOrSample = conflicts.some((c) => c.title === c.productId);
       return NextResponse.json(
         {
           ok: false,
           error: {
             code: "STOCK_CONFLICT",
-            message: "Some items in your basket are out of stock.",
+            message: hasMissingOrSample
+              ? "One or more items in your basket are showcase samples or no longer available. Please remove them and try again."
+              : "Some items in your basket are out of stock.",
             items: conflicts,
           },
         },

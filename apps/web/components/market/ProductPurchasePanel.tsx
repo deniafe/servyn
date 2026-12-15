@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import Link from "next/link";
 import { Boxes, Check, Minus, Plus, ShoppingBag } from "lucide-react";
 import type { ProductBulkOptions } from "@servyn/shared";
 import { useCart } from "@/components/home/CartProvider";
@@ -20,6 +21,7 @@ export interface ProductPurchasePanelProps {
   priceMinorRetail: number;
   bulkOptions: ProductBulkOptions;
   stock: number;
+  isSample?: boolean;
 }
 
 /**
@@ -37,6 +39,7 @@ export function ProductPurchasePanel({
   priceMinorRetail,
   bulkOptions,
   stock,
+  isSample = false,
 }: ProductPurchasePanelProps) {
   const { addToCart, openCart } = useCart();
   const hasBulk = bulkOptions.length > 0;
@@ -148,7 +151,15 @@ export function ProductPurchasePanel({
       </div>
 
       <div className="flex flex-col gap-2.5">
-        {outOfStock ? (
+        {isSample ? (
+        <p className="mt-4 rounded-xl border border-line bg-surface-2 px-4 py-3 text-[13px] text-mut">
+          This is a showcase sample listing and cannot be added to checkout. Browse live seller products on the{" "}
+          <Link href="/market" className="font-semibold text-leaf-700 underline underline-offset-2 hover:text-leaf-900">
+            African Market
+          </Link>
+          .
+        </p>
+      ) : outOfStock ? (
           <BackInStockPopover slug={slug} title={title} />
         ) : (
           <button

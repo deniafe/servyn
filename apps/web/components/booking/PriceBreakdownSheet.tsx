@@ -45,8 +45,8 @@ export function PriceBreakdownSheet({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-leaf-950/55 backdrop-blur-xs" />
-        <Dialog.Content className="fixed right-0 top-0 z-50 h-full w-[min(430px,94vw)] overflow-y-auto rounded-l-lg border-l border-line bg-surface p-6 shadow-drawer outline-none">
+        <Dialog.Overlay className="fixed inset-0 z-[195] bg-leaf-950/55 backdrop-blur-xs" />
+        <Dialog.Content className="fixed right-0 top-0 z-[200] h-full w-[min(430px,94vw)] overflow-y-auto rounded-l-lg border-l border-line bg-surface p-6 shadow-drawer outline-none">
           <div className="flex items-start justify-between">
             <Dialog.Title className="font-serif text-[1.35rem] font-semibold leading-tight text-ink">
               Price breakdown

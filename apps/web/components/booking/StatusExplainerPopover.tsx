@@ -71,7 +71,7 @@ export function StatusExplainerPopover({ status }: { status: string }) {
       <Popover.Portal>
         <Popover.Content
           sideOffset={6}
-          className="z-50 w-64 rounded-lg border border-line bg-surface p-3.5 text-[12.5px] leading-[1.5] text-ink-2 shadow-modal outline-none"
+          className="z-[210] w-64 rounded-lg border border-line bg-surface p-3.5 text-[12.5px] leading-[1.5] text-ink-2 shadow-modal outline-none"
         >
           <p className="font-semibold text-ink">{copy.title}</p>
           <p className="mt-1">{copy.body}</p>

@@ -42,6 +42,8 @@ export interface BookingWizardProps {
   rebookNotes: string | null;
   /** True when the service category has trust_tier = "enhanced" and the flag is on */
   isEnhancedTier?: boolean;
+  /** Pre-selected ISO slot from /services/[slug] so Step 2 is skipped unless changed */
+  initialSlot?: string | null;
 }
 
 const stepNamesFor = (isRequest: boolean, isEnhanced: boolean): string[] => [
@@ -62,7 +64,9 @@ export function BookingWizard(props: BookingWizardProps) {
   const isRequestModel = props.bookingModel === "request";
   const isEnhanced = props.isEnhancedTier === true;
 
-  const [step, setStep] = React.useState(1);
+  const [step, setStep] = React.useState(() =>
+    props.initialSlot && props.addOns.length === 0 ? 3 : 1,
+  );
   const [selectedAddOns, setSelectedAddOns] = React.useState<SelectedAddOnState[]>(() =>
     props.rebookAddOns
       .map((r) => {
@@ -73,7 +77,7 @@ export function BookingWizard(props: BookingWizardProps) {
       })
       .filter((x): x is SelectedAddOnState => x !== null),
   );
-  const [slot, setSlot] = React.useState<string | null>(null);
+  const [slot, setSlot] = React.useState<string | null>(props.initialSlot ?? null);
   const [details, setDetails] = React.useState<DetailsValue>({
     address: null,
     notes: props.rebookNotes ?? "",
@@ -207,17 +211,23 @@ export function BookingWizard(props: BookingWizardProps) {
           const isDone = n < step;
           return (
             <li key={name} className="flex flex-1 items-center gap-2">
-              <span
+              <button
+                type="button"
+                disabled={!isDone}
+                onClick={() => {
+                  if (isDone) setStep(n);
+                }}
                 className={`flex size-6 shrink-0 items-center justify-center rounded-full border text-[11.5px] font-semibold ${
                   isDone
-                    ? "border-leaf-200 bg-leaf-50 text-leaf-700"
+                    ? "cursor-pointer border-leaf-200 bg-leaf-50 text-leaf-700 hover:bg-leaf-100"
                     : isActive
                       ? "border-gold-500 bg-gold-50 text-ink"
                       : "border-line-2 bg-surface-2 text-mut"
                 }`}
+                aria-label={`Step ${n}: ${name}`}
               >
                 {isDone ? <Check className="size-3.5" aria-hidden /> : n}
-              </span>
+              </button>
               <span
                 className={`hidden text-[12px] font-semibold sm:block ${
                   isActive ? "text-ink" : "text-mut"
@@ -431,7 +441,9 @@ export function BookingWizard(props: BookingWizardProps) {
             <button
               type="button"
               disabled={!canContinue}
-              onClick={() => setStep((s) => s + 1)}
+              onClick={() =>
+                setStep((s) => (s === 1 && slot !== null ? 3 : s + 1))
+              }
               className="rounded-full bg-leaf-800 px-5 py-2.5 text-[13.5px] font-semibold text-cream hover:bg-leaf-700 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
             >
               Continue

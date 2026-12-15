@@ -45,7 +45,7 @@ export function AddToCalendarPopover({
       <Popover.Portal>
         <Popover.Content
           sideOffset={6}
-          className="z-50 w-60 rounded-lg border border-line bg-surface p-2 shadow-modal outline-none"
+          className="z-[210] w-60 rounded-lg border border-line bg-surface p-2 shadow-modal outline-none"
         >
           <a
             href={googleUrl.toString()}

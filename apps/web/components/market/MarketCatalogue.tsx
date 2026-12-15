@@ -636,7 +636,14 @@ export function MarketCatalogue({
                         </div>
 
                         <AnimatePresence mode="wait" initial={false}>
-                          {existingItem ? (
+                          {product.isSample ? (
+                            <span
+                              key="sample"
+                              className="inline-flex shrink-0 items-center rounded-full border border-line bg-surface-2 px-3 py-1 text-[11.5px] font-medium text-mut"
+                            >
+                              Showcase
+                            </span>
+                          ) : existingItem ? (
                             <motion.div
                               key="stepper"
                               initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.9 }}

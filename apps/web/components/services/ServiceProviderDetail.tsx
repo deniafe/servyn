@@ -210,28 +210,106 @@ export function ServiceProviderDetail({
     "Customer";
   const reduce = useReducedMotion();
   const headerReveal = useRevealMotion();
-  const effectiveAvailability = React.useMemo(
-    () =>
-      provider.availability.map((day) => {
-        const slots = day.slots.map((slot) => {
-          const booked = isSlotBooked(day, slot.time, allBookedSlots);
-          return {
-            ...slot,
-            booked,
-            available:
-              slot.available &&
-              !booked &&
-              isSlotAtLeast24HoursAway(day.id, slot.time, nowMinuteMs),
-          };
-        });
+  const [selectedOfferingId, setSelectedOfferingId] = React.useState<string | null>(null);
+  const selectedOffering =
+    provider.offerings.find((item) => item.id === selectedOfferingId) ?? null;
+  const activeRealServiceId = selectedOffering?.isRealService
+    ? selectedOffering.id
+    : (provider.offerings.find((o) => o.isRealService)?.id ?? null);
+
+  type LiveAvailabilityDay = {
+    id: string;
+    weekday: string;
+    dayNum: number;
+    monthLabel: string;
+    freeCount: number;
+    slots: Array<{ time: string; available: boolean; booked?: boolean; iso?: string }>;
+  };
+  const [liveSlotResult, setLiveSlotResult] = React.useState<{
+    serviceId: string;
+    days: LiveAvailabilityDay[];
+  } | null>(null);
+
+  React.useEffect(() => {
+    if (!activeRealServiceId) return;
+    let cancelled = false;
+    const now = new Date();
+    const from = now.toISOString().slice(0, 10);
+    const to = new Date(now.getTime() + 60 * 86_400_000).toISOString().slice(0, 10);
+    fetch(`/api/v1/services/${encodeURIComponent(activeRealServiceId)}/slots?from=${from}&to=${to}`)
+      .then((res) => (res.ok ? (res.json() as Promise<{ days?: Array<{ date: string; slots: string[] }> }>) : null))
+      .then((data) => {
+        if (cancelled) return;
+        if (!data?.days) {
+          setLiveSlotResult({ serviceId: activeRealServiceId, days: [] });
+          return;
+        }
+        const mapped: LiveAvailabilityDay[] = data.days
+          .filter((d) => d.slots.length > 0)
+          .map((d) => {
+            const dt = new Date(`${d.date}T00:00:00.000Z`);
+            const weekday = dt.toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" }).toUpperCase();
+            const dayNum = dt.getUTCDate();
+            const monthLabel = dt.toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" });
+            const mappedSlots = d.slots.map((iso) => ({
+              time: new Date(iso).toLocaleTimeString("en-GB", {
+                hour: "2-digit",
+                minute: "2-digit",
+                hour12: false,
+                timeZone: "UTC",
+              }),
+              available: true,
+              booked: false,
+              iso,
+            }));
+            return {
+              id: d.date,
+              weekday,
+              dayNum,
+              monthLabel,
+              freeCount: mappedSlots.length,
+              slots: mappedSlots,
+            };
+          });
+        setLiveSlotResult({ serviceId: activeRealServiceId, days: mapped });
+      })
+      .catch(() => {
+        if (!cancelled) setLiveSlotResult({ serviceId: activeRealServiceId, days: [] });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeRealServiceId]);
+
+  const liveDays =
+    activeRealServiceId && liveSlotResult?.serviceId === activeRealServiceId
+      ? liveSlotResult.days
+      : null;
+  const liveSlotsLoading = Boolean(activeRealServiceId) && liveDays === null;
+
+  const mockAvailability = React.useMemo<LiveAvailabilityDay[]>(() => {
+    return provider.availability.map((day) => {
+      const slots = day.slots.map((slot) => {
+        const booked = isSlotBooked(day, slot.time, allBookedSlots);
         return {
-          ...day,
-          slots,
-          freeCount: slots.filter((s) => s.available).length,
+          ...slot,
+          booked,
+          available:
+            slot.available &&
+            !booked &&
+            isSlotAtLeast24HoursAway(day.id, slot.time, nowMinuteMs),
         };
-      }),
-    [provider.availability, nowMinuteMs, allBookedSlots],
-  );
+      });
+      return {
+        ...day,
+        slots,
+        freeCount: slots.filter((s) => s.available).length,
+      };
+    });
+  }, [provider.availability, nowMinuteMs, allBookedSlots]);
+
+  const effectiveAvailability: LiveAvailabilityDay[] =
+    liveDays ?? (activeRealServiceId ? [] : mockAvailability);
   const defaultDayId =
     effectiveAvailability.find((day) => day.freeCount > 0)?.id ??
     effectiveAvailability[0]?.id ??
@@ -245,9 +323,6 @@ export function ServiceProviderDetail({
   } = useFavourite(vendorProfileId ?? "", initialSaved || Boolean(provider.defaultSaved));
   const [signInPromptOpen, setSignInPromptOpen] = React.useState(false);
   const [reportingReviewId, setReportingReviewId] = React.useState<string | null>(null);
-  const [selectedOfferingId, setSelectedOfferingId] = React.useState<
-    string | null
-  >(null);
   const [selectedDayId, setSelectedDayId] = React.useState<string>(defaultDayId);
   const [selectedTime, setSelectedTime] = React.useState<string | null>(null);
   const [bookingConfirmed, setBookingConfirmed] = React.useState(false);
@@ -268,8 +343,6 @@ export function ServiceProviderDetail({
   const [emergencyPhone, setEmergencyPhone] = React.useState("");
   const [parentalConsent, setParentalConsent] = React.useState(false);
 
-  const selectedOffering =
-    provider.offerings.find((item) => item.id === selectedOfferingId) ?? null;
   const isDemoChildcare =
     (provider.categorySlug === "childcare-babysitting" ||
       provider.categorySlug === "childcare-family") &&
@@ -293,6 +366,11 @@ export function ServiceProviderDetail({
   const activeDay =
     effectiveAvailability.find((day) => day.id === selectedDayId) ??
     effectiveAvailability[0];
+  const selectedSlotIso = React.useMemo(() => {
+    if (!activeDay || !selectedTime) return null;
+    const match = activeDay.slots.find((s) => s.time === selectedTime);
+    return match?.iso ?? null;
+  }, [activeDay, selectedTime]);
 
   const selectedPricing = selectedOffering
     ? getDiscountedOfferingPrice(
@@ -908,6 +986,20 @@ export function ServiceProviderDetail({
             </div>
 
             {/* Horizontal scrollable day strip */}
+            {liveSlotsLoading ? (
+              <div className="mt-4 flex gap-2 overflow-hidden pb-2.5">
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="h-[74px] min-w-[66px] shrink-0 animate-pulse rounded-[14px] bg-surface-2"
+                  />
+                ))}
+              </div>
+            ) : effectiveAvailability.length === 0 ? (
+              <p className="mt-4 rounded-[12px] border border-line bg-surface-2 px-4 py-3 text-[13px] text-mut">
+                No bookable slots in the next 60 days. Request a custom quote or message this provider to arrange a time.
+              </p>
+            ) : (
             <div className="mt-4 flex gap-2 overflow-x-auto pb-2.5">
               {effectiveAvailability.map((day) => {
                 const isSelected = activeDay?.id === day.id;
@@ -955,6 +1047,7 @@ export function ServiceProviderDetail({
                 );
               })}
             </div>
+            )}
 
             {/* Subtle scrollbar indicator bar */}
             <div
@@ -1455,7 +1548,7 @@ export function ServiceProviderDetail({
               ) : selectedOffering?.isRealService ? (
                 <>
                   <Link
-                    href={`/book/${encodeURIComponent(selectedOffering.id)}`}
+                    href={`/book/${encodeURIComponent(selectedOffering.id)}${selectedSlotIso ? `?slot=${encodeURIComponent(selectedSlotIso)}` : ""}`}
                     className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-linear-to-b from-grad-gold-1 to-grad-gold-2 px-5 py-3.5 text-[14.5px] font-bold text-gold-ink shadow-gold hover:brightness-[1.03]"
                   >
                     <span>Book now</span>

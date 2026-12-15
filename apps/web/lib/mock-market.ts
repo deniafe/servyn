@@ -42,6 +42,7 @@ export interface MarketProduct {
   bulkMinQty: number;
   lowStockLabel?: string;
   featuredOrder: number;
+  isSample?: boolean;
 }
 
 export const FREE_DELIVERY_THRESHOLD = 50;
@@ -58,6 +59,7 @@ export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
   {
     id: "soap",
     slug: "soap",
+    isSample: true,
     categorySlug: "beauty-hair-care",
     vendor: "Zuri Glow Skin Studio",
     vendorArea: "Chorlton",
@@ -76,6 +78,7 @@ export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
   {
     id: "shea",
     slug: "shea",
+    isSample: true,
     categorySlug: "beauty-hair-care",
     vendor: "Zuri Glow Skin Studio",
     vendorArea: "Chorlton",
@@ -94,6 +97,7 @@ export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
   {
     id: "plantain",
     slug: "plantain",
+    isSample: true,
     categorySlug: "food-pantry",
     vendor: "Kofi's Kitchen",
     vendorArea: "Moss Side",
@@ -112,6 +116,7 @@ export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
   {
     id: "ankara",
     slug: "ankara",
+    isSample: true,
     categorySlug: "fabrics-fashion",
     vendor: "Adunni Fashion House",
     vendorArea: "Cheetham Hill",
@@ -130,6 +135,7 @@ export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
   {
     id: "bonnet",
     slug: "bonnet",
+    isSample: true,
     categorySlug: "fabrics-fashion",
     vendor: "Amara Hair & Beauty",
     vendorArea: "Hulme",
@@ -148,6 +154,7 @@ export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
   {
     id: "jollof",
     slug: "jollof",
+    isSample: true,
     categorySlug: "food-pantry",
     vendor: "Kofi's Kitchen",
     vendorArea: "Moss Side",
@@ -166,6 +173,7 @@ export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
   {
     id: "oil",
     slug: "oil",
+    isSample: true,
     categorySlug: "beauty-hair-care",
     vendor: "Amara Hair & Beauty",
     vendorArea: "Hulme",
@@ -184,6 +192,7 @@ export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
   {
     id: "beads",
     slug: "beads",
+    isSample: true,
     categorySlug: "fabrics-fashion",
     vendor: "Adunni Fashion House",
     vendorArea: "Cheetham Hill",
