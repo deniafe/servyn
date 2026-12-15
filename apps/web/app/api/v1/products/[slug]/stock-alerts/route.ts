@@ -82,23 +82,30 @@ export async function POST(
     });
 
     if (session) {
-      await inngest.send({
-        name: "notification/send",
-        data: {
-          userId: session.identity.user.id,
-          eventType: "stock_alert_confirmed",
-          channels: ["email", "in_app"],
-          email: {
-            to: submittedEmail,
-            subject: `We'll tell you when ${record.title} is back`,
-            text: `Thanks — you'll get an email as soon as ${record.title} is back in stock.`,
+      try {
+        await inngest.send({
+          name: "notification/send",
+          data: {
+            userId: session.identity.user.id,
+            eventType: "stock_alert_confirmed",
+            channels: ["email", "in_app"],
+            email: {
+              to: submittedEmail,
+              subject: `We'll tell you when ${record.title} is back`,
+              text: `Thanks — you'll get an email as soon as ${record.title} is back in stock.`,
+            },
+            inApp: {
+              title: "Back-in-stock alert set",
+              body: `We'll message you when ${record.title} is back in stock.`,
+            },
           },
-          inApp: {
-            title: "Back-in-stock alert set",
-            body: `We'll message you when ${record.title} is back in stock.`,
-          },
-        },
-      });
+        });
+      } catch (notifyErr) {
+        logger.warn("stock_alert_notification_failed", {
+          productId: record.id,
+          error: notifyErr instanceof Error ? notifyErr.message : String(notifyErr),
+        });
+      }
     }
 
     logger.info("stock_alert_registered", { productId: record.id });

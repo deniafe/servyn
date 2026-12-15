@@ -1,5 +1,6 @@
 import { Star } from "lucide-react";
 import Link from "next/link";
+import { ProductReviewReportButton } from "@/components/market/ProductReviewReportButton";
 
 export interface ProductReviewSummary {
   id?: string;
@@ -60,7 +61,10 @@ export function ProductReviewsSection({
                   &ldquo;{review.comment}&rdquo;
                 </p>
               )}
-              <p className="mt-2 text-[11px] text-mut">{review.date}</p>
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <p className="text-[11px] text-mut">{review.date}</p>
+                {review.id && <ProductReviewReportButton reviewId={review.id} />}
+              </div>
             </article>
           ))}
         </div>

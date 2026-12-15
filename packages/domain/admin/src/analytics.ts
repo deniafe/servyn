@@ -137,8 +137,10 @@ async function getVendorSupplyMetrics(
         (SELECT COUNT(*)::int FROM vendor_profiles) AS total_vendors,
         (SELECT COUNT(DISTINCT vp.id)::int
          FROM vendor_profiles vp
+         JOIN users u ON u.id = vp.user_id
          JOIN services s ON s.vendor_id = vp.id
          WHERE s.listing_status = 'active'
+           AND u.status = 'active'
         ) AS active_vendors,
         (SELECT COUNT(*)::int
          FROM vendor_profiles vp

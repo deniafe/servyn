@@ -79,19 +79,26 @@ export async function POST(
 
     const reasonSuffix = trimmedReason ? ` Reason: ${trimmedReason}` : "";
 
-    await inngest.send({
-      name: "notification/send",
-      data: {
-        userId: String(enquiry.customerId),
-        eventType: "bulk_enquiry_declined",
-        channels: ["email", "in_app"],
-        inApp: {
-          title: "Bulk enquiry declined",
-          body: `Your bulk enquiry for ${product?.title ?? "a product"} was declined.${reasonSuffix}`,
-          url: "/account/enquiries",
+    try {
+      await inngest.send({
+        name: "notification/send",
+        data: {
+          userId: String(enquiry.customerId),
+          eventType: "bulk_enquiry_declined",
+          channels: ["email", "in_app"],
+          inApp: {
+            title: "Bulk enquiry declined",
+            body: `Your bulk enquiry for ${product?.title ?? "a product"} was declined.${reasonSuffix}`,
+            url: "/account/enquiries",
+          },
         },
-      },
-    });
+      });
+    } catch (notifyErr) {
+      logger.warn("bulk_enquiry_decline_notification_failed", {
+        enquiryId: id,
+        error: notifyErr instanceof Error ? notifyErr.message : String(notifyErr),
+      });
+    }
 
     logger.info("bulk_enquiry_declined", {
       enquiryId: id,

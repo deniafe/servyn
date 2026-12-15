@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { money } from "@servyn/core";
 import { getDb } from "@servyn/db";
-import { searchServices } from "@servyn/domain-catalog";
+import { createCatalogRepository, searchServices } from "@servyn/domain-catalog";
 import { computeFee } from "@servyn/domain-payments";
 import { ServiceSearchParamsSchema } from "@servyn/shared";
 import { createApiLogger, enforceRateLimit } from "@/lib/api-guard";
@@ -35,15 +35,25 @@ export async function GET(req: NextRequest) {
   }
   const params = parsed.data;
 
-  // Resolve location → geo point (postcode only; area-name text proceeds without geo)
+  const db = getDb();
+
+  // Resolve location → geo point (postcode first, then active DB location name/slug)
   let geoPoint: { lat: number; lng: number } | null = null;
   if (params.location) {
     geoPoint = await resolvePostcode(params.location);
-    // null means either not a postcode format or the lookup failed — proceed without geo
+    if (!geoPoint) {
+      const needle = params.location.trim().toLowerCase();
+      const allLocations = await createCatalogRepository(db).listLocations(true).catch(() => []);
+      const matched = allLocations.find(
+        (loc) => loc.name.toLowerCase() === needle || loc.slug.toLowerCase() === needle,
+      );
+      if (matched) {
+        geoPoint = matched.center;
+      }
+    }
   }
 
   try {
-    const db = getDb();
     const feeConfig = getFeeConfig();
     const { results, total } = await searchServices(db, params, geoPoint);
     const allInResults = results.map((r) => ({

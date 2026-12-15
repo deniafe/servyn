@@ -76,19 +76,34 @@ export function AdminAuditLogClient({ entries, nextCursor }: Props) {
     setExporting(true);
     setExportNotice(null);
     try {
-      const res = await fetch("/api/v1/admin/audit/export", { method: "POST" });
-      const data = await res.json().catch(() => ({}));
+      const qs = new URLSearchParams();
+      if (activeType && activeType !== "all") qs.set("resourceType", activeType);
+      if (actorEmail.trim()) qs.set("actorEmail", actorEmail.trim());
+      if (fromDate) qs.set("from", fromDate);
+      if (toDate) qs.set("to", toDate);
+      const query = qs.toString();
+      const res = await fetch(`/api/v1/admin/audit/export${query ? `?${query}` : ""}`);
       if (!res.ok) {
-        throw new Error(extractApiError(data, "Failed to queue audit log export"));
+        const data = await res.json().catch(() => ({}));
+        throw new Error(extractApiError(data, "Failed to export audit log"));
       }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `servyn-audit-log-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
       setExportNotice({
         kind: "ok",
-        message: "Audit log CSV export job queued. It will appear in Data rights once ready.",
+        message: "Audit log CSV downloaded.",
       });
     } catch (err) {
       setExportNotice({
         kind: "err",
-        message: err instanceof Error ? err.message : "Failed to queue export",
+        message: err instanceof Error ? err.message : "Failed to export audit log",
       });
     } finally {
       setExporting(false);

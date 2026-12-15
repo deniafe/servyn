@@ -94,24 +94,31 @@ export async function POST(
         message: parsed.data.message,
         contactNote: parsed.data.contactNote,
       });
-      await inngest.send({
-        name: "notification/send",
-        data: {
-          userId: record.sellerId,
-          eventType: "bulk_enquiry_received",
-          channels: ["email", "in_app"],
-          email: {
-            to: sellerUser.email,
-            subject: emailContent.subject,
-            text: emailContent.text,
+      try {
+        await inngest.send({
+          name: "notification/send",
+          data: {
+            userId: record.sellerId,
+            eventType: "bulk_enquiry_received",
+            channels: ["email", "in_app"],
+            email: {
+              to: sellerUser.email,
+              subject: emailContent.subject,
+              text: emailContent.text,
+            },
+            inApp: {
+              title: "New bulk enquiry",
+              body: `${parsed.data.qty} × ${record.title} — reply from your seller dashboard.`,
+              url: "/seller",
+            },
           },
-          inApp: {
-            title: "New bulk enquiry",
-            body: `${parsed.data.qty} × ${record.title} — reply from your seller dashboard.`,
-            url: "/seller",
-          },
-        },
-      });
+        });
+      } catch (notifyErr) {
+        logger.warn("bulk_enquiry_notification_failed", {
+          enquiryId: enquiry.id,
+          error: notifyErr instanceof Error ? notifyErr.message : String(notifyErr),
+        });
+      }
     }
 
     logger.info("bulk_enquiry_created", {

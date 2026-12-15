@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { desc, eq, getDb, liveListings } from "@servyn/db";
+import { desc, eq, getDb, liveListings, sql, users } from "@servyn/db";
 import {
   createCatalogRepository,
   createVendorRepository,
@@ -75,10 +75,15 @@ async function loadLiveServiceProviders(
   try {
     const db = getDb();
     const rows = await db
-      .select()
+      .select({ listing: liveListings })
       .from(liveListings)
-      .where(eq(liveListings.kind, "service"))
+      .leftJoin(users, eq(liveListings.ownerUserId, users.id))
+      .where(
+        sql`${liveListings.kind} = 'service' AND (${users.id} IS NULL OR ${users.status} = 'active')`,
+      )
       .orderBy(desc(liveListings.createdAt));
+
+    const listingRows = rows.map((r) => r.listing);
 
     // Canonical taxonomy lookups: id → slug, label → slug (legacy rows), slug → label.
     const taxonomyRows = await createCatalogRepository(db).listCategories("service");
@@ -86,10 +91,10 @@ async function loadLiveServiceProviders(
     const slugByLabel = new Map(taxonomyRows.map((row) => [row.name.toLowerCase(), row.slug]));
     const labelBySlug = new Map(taxonomyRows.map((row) => [row.slug, row.name]));
 
-    const statsMap = await loadMarketplaceStatsMap(rows);
+    const statsMap = await loadMarketplaceStatsMap(listingRows);
     const templateAvailability = SERVICE_PROVIDERS[0]?.availability ?? [];
 
-    return rows.map((row, idx) => {
+    return listingRows.map((row, idx) => {
       const stats = statsMap.get(row.id);
       const rowCategorySlug = row.categoryId
         ? (slugById.get(row.categoryId) ?? undefined)

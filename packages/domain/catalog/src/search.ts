@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, gte, ilike, lte, or, sql } from "drizzle-orm";
 import type { DbExecutor } from "@servyn/db";
-import { availabilityRules, availabilityExceptions, categories, services, vendorProfiles } from "@servyn/db";
+import { availabilityRules, availabilityExceptions, categories, services, users, vendorProfiles } from "@servyn/db";
 import type { ServiceSearchParams, ServiceSearchResultDto } from "@servyn/shared";
 
 /** Default search radius when a geo point is provided (10 km). */
@@ -33,21 +33,47 @@ export interface SearchServicesResult {
  * and no unavailable exception blanketing every such day. Full slot computation
  * is performed at booking time (U13). See AD-43.
  */
+export interface SearchServicesOptions {
+  /** Optional OR-tolerant keywords for natural-language fallback searches. */
+  keywords?: string[];
+}
+
 export async function searchServices(
   db: DbExecutor,
   params: ServiceSearchParams,
   geoPoint: { lat: number; lng: number } | null,
+  options?: SearchServicesOptions,
 ): Promise<SearchServicesResult> {
   const offset = (params.page - 1) * params.limit;
 
   // ── WHERE clauses ──────────────────────────────────────────────────────────
   const where = [
-    // Always: active listings only
+    // Always: active listings from active (non-suspended/non-deleted) users only
     eq(services.listingStatus, "active"),
+    eq(users.status, "active"),
   ];
 
-  // Full-text search with case-insensitive substring fallback
-  if (params.q && params.q.trim().length > 0) {
+  // Full-text search with case-insensitive substring fallback, or OR-tolerant keyword list
+  const cleanKeywords = (options?.keywords ?? [])
+    .map((k) => k.trim())
+    .filter((k) => k.length >= 2);
+
+  if (cleanKeywords.length > 0) {
+    const keywordClauses = cleanKeywords.flatMap((kw) => {
+      const pattern = `%${kw}%`;
+      return [
+        sql`${services.searchVector} @@ plainto_tsquery('english', ${kw})`,
+        ilike(services.title, pattern),
+        ilike(services.description, pattern),
+        ilike(vendorProfiles.businessName, pattern),
+        sql`EXISTS (SELECT 1 FROM categories c WHERE c.id = ${services.categoryId} AND c.name ILIKE ${pattern})`,
+      ];
+    });
+    const orClause = or(...keywordClauses);
+    if (orClause) {
+      where.push(orClause);
+    }
+  } else if (params.q && params.q.trim().length > 0) {
     const q = params.q.trim();
     const pattern = `%${q}%`;
     const matchClause = or(
@@ -185,6 +211,7 @@ export async function searchServices(
       })
       .from(services)
       .innerJoin(vendorProfiles, eq(services.vendorId, vendorProfiles.id))
+      .innerJoin(users, eq(vendorProfiles.userId, users.id))
       .where(and(...where))
       .orderBy(orderClause)
       .limit(params.limit)
@@ -193,6 +220,7 @@ export async function searchServices(
       .select({ total: sql<number>`count(*)::int` })
       .from(services)
       .innerJoin(vendorProfiles, eq(services.vendorId, vendorProfiles.id))
+      .innerJoin(users, eq(vendorProfiles.userId, users.id))
       .where(and(...where)),
   ]);
 

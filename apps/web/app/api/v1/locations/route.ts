@@ -18,8 +18,20 @@ export async function GET(request: Request): Promise<NextResponse> {
   if (rateLimited) return rateLimited;
 
   try {
+    const { searchParams } = new URL(request.url);
+    const q = searchParams.get("q")?.trim().toLowerCase() ?? "";
     const service = createCatalogService(createCatalogRepository(getDb()));
-    const locations = await service.listLocations(true);
+    const allLocations = await service.listLocations(true);
+    const locations = q
+      ? allLocations
+          .filter(
+            (loc) =>
+              loc.name.toLowerCase().includes(q) ||
+              loc.slug.toLowerCase().includes(q) ||
+              (loc.parentSlug?.toLowerCase().includes(q) ?? false),
+          )
+          .slice(0, 10)
+      : allLocations;
     return NextResponse.json({ ok: true, data: { locations } }, { headers: CACHE_HEADERS });
   } catch (error) {
     logger.error("locations read failed", {

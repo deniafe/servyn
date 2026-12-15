@@ -211,6 +211,18 @@ describe("CHECK constraints and bigint timestamps", () => {
     `);
   });
 
+  afterAll(async () => {
+    await db.execute(sql`DELETE FROM booking_events WHERE booking_id = ${bookingId}`);
+    await db.execute(sql`DELETE FROM payments WHERE booking_id = ${bookingId} OR order_id = ${orderId}`);
+    await db.execute(sql`DELETE FROM orders WHERE id = ${orderId}`);
+    await db.execute(sql`DELETE FROM bookings WHERE id = ${bookingId}`);
+    await db.execute(sql`DELETE FROM policy_versions WHERE id = ${policyId}`);
+    await db.execute(sql`DELETE FROM services WHERE id = ${serviceId}`);
+    await db.execute(sql`DELETE FROM categories WHERE id = ${categoryId}`);
+    await db.execute(sql`DELETE FROM vendor_profiles WHERE id = ${vendorId}`);
+    await db.execute(sql`DELETE FROM users WHERE id = ${userId}`);
+  });
+
   it("payments rejects rows with both or neither booking_id and order_id (23514)", async () => {
     await expectPgErrorCode(
       db.execute(sql`

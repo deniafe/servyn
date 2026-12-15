@@ -40,7 +40,7 @@ async function VendorDashboardContent() {
     todayEnd.setHours(23, 59, 59, 999);
 
     try {
-      const [todayResult, pendingResult, earningsResult, activeWaiver] = await Promise.all([
+      const [todayResult, pendingResult, earningsResult] = await Promise.all([
         createBookingRepository(db).listBookingsForVendor(vendorId, {
           from: todayStart,
           to: todayEnd,
@@ -51,9 +51,6 @@ async function VendorDashboardContent() {
           limit: 100,
         }),
         createPaymentsRepository(db).getVendorEarnings(vendorId, { limit: 1 }),
-        createPaymentsRepository(db)
-          .findActiveFeeWaiverForVendor(vendorId, new Date())
-          .catch(() => null),
       ]);
 
       todayBookings = todayResult.items.map((item) => ({
@@ -79,9 +76,17 @@ async function VendorDashboardContent() {
       heldMinor = earningsResult.summary.heldMinor;
       releasableMinor = earningsResult.summary.releasableMinor;
       releasedMinor = earningsResult.summary.releasedMinor;
+    } catch {
+      // Graceful fallback to zeroed defaults
+    }
 
-      // Early-adopter waiver for dashboard badge (AD-51)
-      if (activeWaiver?.kind === "early_adopter") {
+    // Early-adopter waiver for dashboard badge (AD-51), isolated from booking/earnings queries
+    try {
+      const activeWaiver = await createPaymentsRepository(db).findActiveEarlyAdopterWaiverForVendor(
+        vendorId,
+        new Date(),
+      );
+      if (activeWaiver) {
         earlyAdopterWaiver = {
           feeOverrideBps: activeWaiver.feeOverrideBps,
           startsOn: activeWaiver.startsOn.toISOString(),
@@ -92,7 +97,7 @@ async function VendorDashboardContent() {
         };
       }
     } catch {
-      // Graceful fallback to zeroed defaults
+      // Graceful fallback
     }
   }
 

@@ -69,17 +69,20 @@ export function AdminSlaSettingsForm({ config }: Props) {
     setError(null);
     setSaved(false);
 
-    const payload: SlaConfigEntry[] = ALL_QUEUES.map(({ key }) => ({
-      queue: key,
-      targetHours: form[key]!.targetHours,
-      ...(form[key]!.assigneeEmail ? { assigneeEmail: form[key]!.assigneeEmail } : {}),
-    }));
+    const payload: SlaConfigEntry[] = ALL_QUEUES.map(({ key }) => {
+      const trimmedEmail = form[key]!.assigneeEmail?.trim();
+      return {
+        queue: key,
+        targetHours: form[key]!.targetHours,
+        ...(trimmedEmail ? { assigneeEmail: trimmedEmail } : {}),
+      };
+    });
 
     try {
       const res = await fetch("/api/v1/admin/sla-config", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ config: payload }),
+        body: JSON.stringify(payload),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));

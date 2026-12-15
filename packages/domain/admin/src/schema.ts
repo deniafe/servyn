@@ -59,7 +59,10 @@ export type SlaQueue = z.infer<typeof SlaQueueSchema>;
 export const SlaConfigEntrySchema = z.object({
   queue: SlaQueueSchema,
   targetHours: z.number().int().min(1).max(720),
-  assigneeEmail: z.string().email().optional(),
+  assigneeEmail: z.preprocess(
+    (val) => (typeof val === "string" && val.trim() === "" ? undefined : typeof val === "string" ? val.trim() : val),
+    z.string().email().optional(),
+  ),
 });
 export type SlaConfigEntry = z.infer<typeof SlaConfigEntrySchema>;
 
@@ -162,6 +165,17 @@ export interface AdminUserDetail extends AdminUserRow {
   clerkUserId: string;
 }
 
+export interface AdminVendorServiceRow {
+  id: string;
+  title: string;
+  slug: string;
+  categoryName: string | null;
+  priceMinor: number;
+  bookingModel: string;
+  listingStatus: string;
+  createdAt: Date;
+}
+
 export interface AdminVendorDetail {
   id: string;
   userId: string;
@@ -176,6 +190,7 @@ export interface AdminVendorDetail {
   bookingCount: number;
   earningsMinor: number;
   joinedAt: Date;
+  services: AdminVendorServiceRow[];
 }
 
 // U34: Recruitment pipeline types

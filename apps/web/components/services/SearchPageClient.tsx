@@ -3,8 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { BookmarkPlus, ChevronDown, Filter, LayoutGrid, Map, Search, X } from "lucide-react";
-import type { ServiceSearchResultDto, ServiceSearchParams } from "@servyn/shared";
+import { BookmarkPlus, ChevronDown, Filter, LayoutGrid, Map, MapPin, Search, X } from "lucide-react";
+import type { LocationDto, ServiceSearchResultDto, ServiceSearchParams } from "@servyn/shared";
 import type { CategoryNodeDto } from "@servyn/shared";
 import {
   Dialog,
@@ -40,8 +40,44 @@ export function SearchPageClient({
   const [loadMoreError, setLoadMoreError] = React.useState<string | null>(null);
   const [q, setQ] = React.useState(initialParams.q ?? "");
   const [location, setLocation] = React.useState(initialParams.location ?? "");
+  const [locationSuggestions, setLocationSuggestions] = React.useState<LocationDto[]>([]);
+  const [locationMenuOpen, setLocationMenuOpen] = React.useState(false);
+  const [locationActiveIdx, setLocationActiveIdx] = React.useState(-1);
+  const locationBoxRef = React.useRef<HTMLDivElement | null>(null);
   const [saveSearchOpen, setSaveSearchOpen] = React.useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!locationMenuOpen) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const qs = location.trim() ? `?q=${encodeURIComponent(location.trim())}` : "";
+        const res = await fetch(`/api/v1/locations${qs}`, { signal: controller.signal });
+        if (!res.ok) return;
+        const json = (await res.json()) as { ok?: boolean; data?: { locations?: LocationDto[] } };
+        const list = json.data?.locations ?? [];
+        setLocationSuggestions(list.slice(0, 8));
+        setLocationActiveIdx(-1);
+      } catch {
+        // Ignore aborted or transient autocomplete errors
+      }
+    }, 150);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [location, locationMenuOpen]);
+
+  React.useEffect(() => {
+    function handleOutsideClick(e: MouseEvent) {
+      if (locationBoxRef.current && !locationBoxRef.current.contains(e.target as Node)) {
+        setLocationMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, []);
 
   // View mode: list or map
   const viewMode = (searchParamsHook.get("view") ?? "list") as "list" | "map";
@@ -133,16 +169,81 @@ export function SearchPageClient({
               )}
             </div>
 
-            <div className="flex min-w-0 w-full items-center gap-2 rounded-full border border-line-2 bg-surface-2 px-4 py-2.5 sm:w-56">
-              <span className="text-[12px] font-semibold text-mut">Near</span>
-              <input
-                type="text"
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                placeholder="Postcode or area"
-                aria-label="Location or postcode"
-                className="min-w-0 flex-1 bg-transparent text-[13.5px] text-ink placeholder:text-placeholder focus:outline-none"
-              />
+            <div ref={locationBoxRef} className="relative w-full sm:w-56">
+              <div className="flex min-w-0 w-full items-center gap-2 rounded-full border border-line-2 bg-surface-2 px-4 py-2.5">
+                <span className="text-[12px] font-semibold text-mut">Near</span>
+                <input
+                  type="text"
+                  role="combobox"
+                  aria-expanded={locationMenuOpen && locationSuggestions.length > 0}
+                  aria-autocomplete="list"
+                  aria-controls="search-location-listbox"
+                  value={location}
+                  onFocus={() => setLocationMenuOpen(true)}
+                  onChange={(e) => {
+                    setLocation(e.target.value);
+                    setLocationMenuOpen(true);
+                  }}
+                  onKeyDown={(e) => {
+                    if (!locationMenuOpen || locationSuggestions.length === 0) return;
+                    if (e.key === "ArrowDown") {
+                      e.preventDefault();
+                      setLocationActiveIdx((idx) => (idx + 1) % locationSuggestions.length);
+                    } else if (e.key === "ArrowUp") {
+                      e.preventDefault();
+                      setLocationActiveIdx((idx) =>
+                        idx <= 0 ? locationSuggestions.length - 1 : idx - 1,
+                      );
+                    } else if (e.key === "Enter" && locationActiveIdx >= 0) {
+                      e.preventDefault();
+                      const chosen = locationSuggestions[locationActiveIdx];
+                      if (chosen) {
+                        setLocation(chosen.name);
+                        setLocationMenuOpen(false);
+                      }
+                    } else if (e.key === "Escape") {
+                      setLocationMenuOpen(false);
+                    }
+                  }}
+                  placeholder="Postcode or area"
+                  aria-label="Location or postcode"
+                  className="min-w-0 flex-1 bg-transparent text-[13.5px] text-ink placeholder:text-placeholder focus:outline-none"
+                />
+              </div>
+              {locationMenuOpen && locationSuggestions.length > 0 && (
+                <ul
+                  id="search-location-listbox"
+                  role="listbox"
+                  className="absolute left-0 right-0 top-full z-[150] mt-1.5 max-h-60 overflow-y-auto rounded-md border border-line bg-surface py-1 shadow-soft"
+                >
+                  {locationSuggestions.map((loc, idx) => (
+                    <li key={loc.slug} role="option" aria-selected={idx === locationActiveIdx}>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          setLocation(loc.name);
+                          setLocationMenuOpen(false);
+                        }}
+                        className={cn(
+                          "flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[13px] transition-colors",
+                          idx === locationActiveIdx
+                            ? "bg-surface-2 text-ink"
+                            : "text-ink-2 hover:bg-surface-2 hover:text-ink",
+                        )}
+                      >
+                        <span className="flex items-center gap-2 truncate">
+                          <MapPin className="size-3.5 shrink-0 text-leaf-600" aria-hidden="true" />
+                          <span className="truncate font-medium">{loc.name}</span>
+                        </span>
+                        <span className="shrink-0 text-[11px] capitalize text-mut">
+                          {loc.kind}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
 
             <button

@@ -1,7 +1,7 @@
-﻿import "server-only";
+import "server-only";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { DbExecutor } from "@servyn/db";
-import { vendorProfiles, services, type VendorProfileRow, type ServiceRow } from "@servyn/db";
+import { vendorProfiles, services, users, type VendorProfileRow, type ServiceRow } from "@servyn/db";
 import {
   SellerStorefrontSchema,
   type StorefrontUpdateInput,
@@ -311,7 +311,8 @@ export function createVendorRepository(executor: DbExecutor) {
       const vendorRows = await executor
         .select(vendorProfileColumns())
         .from(vendorProfiles)
-        .where(inArray(vendorProfiles.id, vendorIds));
+        .innerJoin(users, eq(vendorProfiles.userId, users.id))
+        .where(and(inArray(vendorProfiles.id, vendorIds), eq(users.status, "active")));
 
       return vendorRows.map((row) => ({
         vendor: mapVendorProfile(row),

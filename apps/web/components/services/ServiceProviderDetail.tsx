@@ -11,6 +11,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Flag,
   Heart,
   MapPin,
   MessageSquare,
@@ -30,6 +31,7 @@ import { QuoteRequestFormDialog } from "@/components/booking/QuoteRequestFormDia
 import { LeafletServiceMap } from "@/components/services/LeafletServiceMap";
 import { SignInPromptDialog } from "@/components/auth/SignInPromptDialog";
 import { VerificationBadgePopover } from "@/components/verification/VerificationBadgePopover";
+import { ReportReviewDialog } from "@/components/review/ReportReviewDialog";
 import { useFavourite } from "@/hooks/use-favourite";
 import {
   createInvoiceAndSend,
@@ -242,6 +244,7 @@ export function ServiceProviderDetail({
     toggle: toggleFavourite,
   } = useFavourite(vendorProfileId ?? "", initialSaved || Boolean(provider.defaultSaved));
   const [signInPromptOpen, setSignInPromptOpen] = React.useState(false);
+  const [reportingReviewId, setReportingReviewId] = React.useState<string | null>(null);
   const [selectedOfferingId, setSelectedOfferingId] = React.useState<
     string | null
   >(null);
@@ -268,7 +271,25 @@ export function ServiceProviderDetail({
   const selectedOffering =
     provider.offerings.find((item) => item.id === selectedOfferingId) ?? null;
   const isDemoChildcare =
-    provider.categorySlug === "childcare-babysitting" && !selectedOffering?.isRealService;
+    (provider.categorySlug === "childcare-babysitting" ||
+      provider.categorySlug === "childcare-family") &&
+    !selectedOffering?.isRealService;
+
+  function handleOpenQuote() {
+    if (!user) {
+      setSignInPromptOpen(true);
+      return;
+    }
+    setQuoteOpen(true);
+  }
+
+  function handleReportReview(reviewId: string) {
+    if (!user) {
+      setSignInPromptOpen(true);
+      return;
+    }
+    setReportingReviewId(reviewId);
+  }
   const activeDay =
     effectiveAvailability.find((day) => day.id === selectedDayId) ??
     effectiveAvailability[0];
@@ -1130,25 +1151,37 @@ export function ServiceProviderDetail({
                     {review.initials}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[13.5px] font-semibold text-ink">
-                        {review.author}
-                      </span>
-                      <div
-                        className="flex items-center gap-0.5"
-                        aria-label={`${review.rating} out of 5 stars`}
-                      >
-                        {STARS.map((index) => (
-                          <Star
-                            key={index}
-                            className="size-3 fill-gold-500 text-gold-500"
-                            aria-hidden="true"
-                          />
-                        ))}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[13.5px] font-semibold text-ink">
+                          {review.author}
+                        </span>
+                        <div
+                          className="flex items-center gap-0.5"
+                          aria-label={`${review.rating} out of 5 stars`}
+                        >
+                          {STARS.map((index) => (
+                            <Star
+                              key={index}
+                              className="size-3 fill-gold-500 text-gold-500"
+                              aria-hidden="true"
+                            />
+                          ))}
+                        </div>
+                        <span className="text-[12px] text-mut">
+                          {review.timeAgo}
+                        </span>
                       </div>
-                      <span className="text-[12px] text-mut">
-                        {review.timeAgo}
-                      </span>
+                      {!isSampleProfile && review.id && (
+                        <button
+                          type="button"
+                          onClick={() => handleReportReview(review.id)}
+                          className="inline-flex cursor-pointer items-center gap-1 text-[11.5px] font-medium text-mut transition-colors hover:text-ink"
+                        >
+                          <Flag className="size-3" aria-hidden="true" />
+                          <span>Report</span>
+                        </button>
+                      )}
                     </div>
                     <p className="mt-1 text-[13.5px] leading-relaxed text-ink-2">
                       {review.comment}
@@ -1413,7 +1446,7 @@ export function ServiceProviderDetail({
               ) : selectedOffering?.isRealService && selectedOffering.bookingModel === "quote" ? (
                 <button
                   type="button"
-                  onClick={() => setQuoteOpen(true)}
+                  onClick={handleOpenQuote}
                   className="mt-5 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-linear-to-b from-grad-gold-1 to-grad-gold-2 px-5 py-3.5 text-[14.5px] font-bold text-gold-ink shadow-gold hover:brightness-[1.03]"
                 >
                   <span>Request a quote</span>
@@ -1430,44 +1463,55 @@ export function ServiceProviderDetail({
                   </Link>
                   <button
                     type="button"
-                    onClick={() => setQuoteOpen(true)}
+                    onClick={handleOpenQuote}
                     className="mt-2.5 inline-flex w-full cursor-pointer items-center justify-center rounded-full border border-gold-400/40 bg-leaf-950/60 px-5 py-3 text-[13.5px] font-semibold text-gold-300 transition-colors hover:border-gold-400/70"
                   >
                     Request a custom quote
                   </button>
                 </>
               ) : (
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.97 }}
-                  onClick={handleBookAndPay}
-                  className={cn(
-                    "mt-5 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full px-5 py-3.5 text-[14.5px] font-bold transition-[filter,background-color]",
-                    selectedOffering && selectedTime
-                      ? "bg-linear-to-b from-grad-gold-1 to-grad-gold-2 text-gold-ink shadow-gold hover:brightness-[1.03]"
-                      : "bg-gold-500/45 text-gold-ink/85 hover:bg-gold-500/60",
+                <>
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.97 }}
+                    onClick={handleBookAndPay}
+                    className={cn(
+                      "mt-5 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full px-5 py-3.5 text-[14.5px] font-bold transition-[filter,background-color]",
+                      selectedOffering && selectedTime
+                        ? "bg-linear-to-b from-grad-gold-1 to-grad-gold-2 text-gold-ink shadow-gold hover:brightness-[1.03]"
+                        : "bg-gold-500/45 text-gold-ink/85 hover:bg-gold-500/60",
+                    )}
+                  >
+                    <span>Book &amp; pay</span>
+                    <ArrowRight
+                      className="size-4"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                  </motion.button>
+                  {Boolean(vendorProfileId) && !isOwner && (
+                    <button
+                      type="button"
+                      onClick={handleOpenQuote}
+                      className="mt-2.5 inline-flex w-full cursor-pointer items-center justify-center rounded-full border border-gold-400/40 bg-leaf-950/60 px-5 py-3 text-[13.5px] font-semibold text-gold-300 transition-colors hover:border-gold-400/70"
+                    >
+                      Request a quote
+                    </button>
                   )}
-                >
-                  <span>Book &amp; pay</span>
-                  <ArrowRight
-                    className="size-4"
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                </motion.button>
+                </>
               )}
             </motion.div>
           )}
           </AnimatePresence>
 
-          {selectedOffering?.isRealService && !isOwner && (
+          {Boolean(vendorProfileId) && !isOwner && (
             <QuoteRequestFormDialog
               open={quoteOpen}
               onOpenChange={setQuoteOpen}
               vendorSlug={provider.id}
               vendorName={provider.name}
-              serviceId={selectedOffering.id}
-              serviceTitle={selectedOffering.name}
+              serviceId={selectedOffering?.isRealService ? selectedOffering.id : undefined}
+              serviceTitle={selectedOffering?.name ?? provider.name}
             />
           )}
 
@@ -1510,7 +1554,24 @@ export function ServiceProviderDetail({
                 </Link>
               </span>
             </p>
+
+            {vendorProfileId && !isOwner && (
+              <div className="pt-1">
+                <Link
+                  href={`/report?kind=vendor&id=${encodeURIComponent(vendorProfileId)}&returnUrl=${encodeURIComponent(`/services/${provider.id}`)}`}
+                  className="inline-flex items-center gap-1.5 text-[12px] font-medium text-cream-75 underline decoration-cream-line underline-offset-2 transition-colors hover:text-gold-300"
+                >
+                  <Flag className="size-3.5" aria-hidden="true" />
+                  <span>Report this profile</span>
+                </Link>
+              </div>
+            )}
           </div>
+          <ReportReviewDialog
+            open={reportingReviewId !== null}
+            onClose={() => setReportingReviewId(null)}
+            reviewId={reportingReviewId ?? ""}
+          />
         </aside>
       </div>
 

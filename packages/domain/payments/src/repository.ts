@@ -334,6 +334,27 @@ export function createPaymentsRepository(executor: DbExecutor) {
       return active.find((fw) => fw.vendorId !== null) ?? active[0] ?? null;
     },
 
+    async findActiveEarlyAdopterWaiverForVendor(
+      vendorId: VendorId,
+      asOf: Date,
+    ): Promise<FeeWaiver | null> {
+      const rows = await executor
+        .select()
+        .from(feeWaivers)
+        .where(
+          and(
+            eq(feeWaivers.kind, "early_adopter"),
+            or(eq(feeWaivers.vendorId, vendorId), isNull(feeWaivers.vendorId)),
+          ),
+        );
+
+      const active = rows
+        .map(mapFeeWaiver)
+        .filter((fw) => fw.startsOn <= asOf && fw.endsOn >= asOf);
+
+      return active.find((fw) => fw.vendorId !== null) ?? active[0] ?? null;
+    },
+
     // ── Vendor Earnings ─────────────────────────────────────────────────────
 
     async getVendorEarnings(

@@ -57,6 +57,7 @@ export const MARKET_CATEGORIES: ReadonlyArray<"All" | MarketCategory> = [
 export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
   {
     id: "soap",
+    slug: "soap",
     categorySlug: "beauty-hair-care",
     vendor: "Zuri Glow Skin Studio",
     vendorArea: "Chorlton",
@@ -74,6 +75,7 @@ export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
   },
   {
     id: "shea",
+    slug: "shea",
     categorySlug: "beauty-hair-care",
     vendor: "Zuri Glow Skin Studio",
     vendorArea: "Chorlton",
@@ -91,6 +93,7 @@ export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
   },
   {
     id: "plantain",
+    slug: "plantain",
     categorySlug: "food-pantry",
     vendor: "Kofi's Kitchen",
     vendorArea: "Moss Side",
@@ -108,6 +111,7 @@ export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
   },
   {
     id: "ankara",
+    slug: "ankara",
     categorySlug: "fabrics-fashion",
     vendor: "Adunni Fashion House",
     vendorArea: "Cheetham Hill",
@@ -125,6 +129,7 @@ export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
   },
   {
     id: "bonnet",
+    slug: "bonnet",
     categorySlug: "fabrics-fashion",
     vendor: "Amara Hair & Beauty",
     vendorArea: "Hulme",
@@ -142,6 +147,7 @@ export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
   },
   {
     id: "jollof",
+    slug: "jollof",
     categorySlug: "food-pantry",
     vendor: "Kofi's Kitchen",
     vendorArea: "Moss Side",
@@ -159,6 +165,7 @@ export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
   },
   {
     id: "oil",
+    slug: "oil",
     categorySlug: "beauty-hair-care",
     vendor: "Amara Hair & Beauty",
     vendorArea: "Hulme",
@@ -176,6 +183,7 @@ export const MARKET_PRODUCTS: ReadonlyArray<MarketProduct> = [
   },
   {
     id: "beads",
+    slug: "beads",
     categorySlug: "fabrics-fashion",
     vendor: "Adunni Fashion House",
     vendorArea: "Cheetham Hill",

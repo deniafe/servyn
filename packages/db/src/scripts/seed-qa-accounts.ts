@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { sql } from "drizzle-orm";
 import { newUlid } from "@servyn/core";
-import { closeDb, customerProfiles, getDb, users, vendorProfiles } from "../index";
+import { closeDb, customerProfiles, feeWaivers, getDb, users, vendorProfiles } from "../index";
 
 for (const envFile of [".env", ".env.local"]) {
   const fullPath = path.resolve(process.cwd(), envFile);
@@ -247,6 +247,7 @@ async function upsertDbAccount(spec: QaAccountSpec, clerkUserId: string) {
       .where(sql`${vendorProfiles.userId} = ${userId} OR ${vendorProfiles.slug} = ${vp.slug}`)
       .limit(1);
 
+    let vendorProfileId = existingVendor?.id;
     if (existingVendor) {
       await db
         .update(vendorProfiles)
@@ -262,8 +263,9 @@ async function upsertDbAccount(spec: QaAccountSpec, clerkUserId: string) {
         })
         .where(sql`${vendorProfiles.id} = ${existingVendor.id}`);
     } else {
+      vendorProfileId = newUlid();
       await db.insert(vendorProfiles).values({
-        id: newUlid(),
+        id: vendorProfileId,
         userId,
         businessName: vp.businessName,
         slug: vp.slug,
@@ -275,6 +277,25 @@ async function upsertDbAccount(spec: QaAccountSpec, clerkUserId: string) {
         createdAt: now,
         updatedAt: now,
       });
+    }
+
+    if (vp.slug === "nadia-hair-childcare-qa" && vendorProfileId) {
+      const [existingWaiver] = await db
+        .select({ id: feeWaivers.id })
+        .from(feeWaivers)
+        .where(sql`${feeWaivers.vendorId} = ${vendorProfileId} AND ${feeWaivers.kind} = 'early_adopter'`)
+        .limit(1);
+      if (!existingWaiver) {
+        await db.insert(feeWaivers).values({
+          id: newUlid(),
+          vendorId: vendorProfileId,
+          kind: "early_adopter",
+          feeOverrideBps: 0,
+          startsOn: new Date("2025-01-01T00:00:00.000Z"),
+          endsOn: null,
+          createdAt: now,
+        });
+      }
     }
   }
 }

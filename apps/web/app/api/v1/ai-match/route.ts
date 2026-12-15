@@ -6,6 +6,7 @@ import { aiMatch } from "@servyn/domain-discovery";
 import { getClientIp } from "@servyn/observability";
 import { AiMatchRequestSchema, AiMatchResponseSchema } from "@servyn/shared";
 import { createApiLogger, enforceRateLimit } from "@/lib/api-guard";
+import { parseNaturalLanguageSearchQuery } from "@/lib/ai-match-fallback";
 import { getCurrentIdentity } from "@/lib/auth";
 import { resolvePostcode } from "@/lib/geo/postcodes";
 
@@ -71,7 +72,46 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           },
           gp,
         );
-        return res.results;
+        if (res.results.length > 0) return res.results;
+
+        const nl = parseNaturalLanguageSearchQuery(q);
+        if (nl.keywords.length === 0 && !nl.maxPriceMinor) {
+          return res.results;
+        }
+
+        const nlRes = await searchServices(
+          db,
+          {
+            category,
+            maxPrice: nl.maxPriceMinor,
+            page: 1,
+            limit,
+            verifiedOnly: false,
+            availableThisWeek: false,
+          },
+          gp,
+          { keywords: nl.keywords },
+        );
+        if (nlRes.results.length > 0) return nlRes.results;
+
+        // If price ceiling was too tight, retry with keywords only
+        if (nl.maxPriceMinor !== undefined && nl.keywords.length > 0) {
+          const relaxed = await searchServices(
+            db,
+            {
+              category,
+              page: 1,
+              limit,
+              verifiedOnly: false,
+              availableThisWeek: false,
+            },
+            gp,
+            { keywords: nl.keywords },
+          );
+          return relaxed.results;
+        }
+
+        return nlRes.results;
       },
     });
 

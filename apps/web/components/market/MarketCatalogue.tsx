@@ -32,6 +32,7 @@ import {
 import {
   FREE_DELIVERY_THRESHOLD,
   formatGBP,
+  PRODUCT_CATEGORY_SLUG_BY_LABEL,
   type MarketCategory,
   type MarketProduct,
   type MarketProductId,
@@ -72,28 +73,32 @@ export function MarketCatalogue({
     "Customer";
   const { customProducts, currentUserId } = useDemoFlow();
   const allProducts = React.useMemo<ReadonlyArray<MarketProduct>>(() => {
-    const mapped: MarketProduct[] = customProducts.map((prd, idx) => ({
-      id: prd.id as MarketProductId,
-      slug: prd.slug ?? prd.id,
-      ownerUserId: prd.ownerUserId,
-      photos: prd.photos,
-      stock: prd.stock,
-      unit: prd.unit,
-      name: prd.title,
-      title: prd.title,
-      category: (categories.find((c) => c === prd.category) ?? "Food & Pantry") as MarketCategory,
-      vendor: prd.sellerName,
-      vendorArea: "Manchester",
-      originNote: prd.originNote,
-      retailPrice: Number((prd.retailPriceMinor / 100).toFixed(2)),
-      bulkPrice: Number((prd.bulkPriceMinor / 100).toFixed(2)),
-      bulkMinQty: prd.minBulkQty,
-      packSize: `${prd.minBulkQty} × ${prd.unit}`,
-      rating: prd.avgRating ?? 0,
-      reviewCount: prd.reviewCount ?? 0,
-      sold: prd.soldCount ?? 0,
-      featuredOrder: -1 - idx,
-    }));
+    const mapped: MarketProduct[] = customProducts.map((prd, idx) => {
+      const matchedCat = (categories.find((c) => c === prd.category) ?? "Food & Pantry") as MarketCategory;
+      return {
+        id: prd.id as MarketProductId,
+        slug: prd.slug ?? prd.id,
+        categorySlug: PRODUCT_CATEGORY_SLUG_BY_LABEL[matchedCat] ?? "food-pantry",
+        ownerUserId: prd.ownerUserId,
+        photos: prd.photos,
+        stock: prd.stock,
+        unit: prd.unit,
+        name: prd.title,
+        title: prd.title,
+        category: matchedCat,
+        vendor: prd.sellerName,
+        vendorArea: "Manchester",
+        originNote: prd.originNote,
+        retailPrice: Number((prd.retailPriceMinor / 100).toFixed(2)),
+        bulkPrice: Number((prd.bulkPriceMinor / 100).toFixed(2)),
+        bulkMinQty: prd.minBulkQty,
+        packSize: `${prd.minBulkQty} × ${prd.unit}`,
+        rating: prd.avgRating ?? 0,
+        reviewCount: prd.reviewCount ?? 0,
+        sold: prd.soldCount ?? 0,
+        featuredOrder: -1 - idx,
+      };
+    });
     const mappedIds = new Set(mapped.map((m) => m.id));
     return [...mapped, ...products.filter((p) => !mappedIds.has(p.id))];
   }, [customProducts, products, categories]);
@@ -515,7 +520,11 @@ export function MarketCatalogue({
                 >
                   {/* Editorial Product Plinth */}
                   <Link
-                    href={product.categorySlug && product.slug ? `/market/${encodeURIComponent(product.categorySlug)}/${encodeURIComponent(product.slug)}` : `/market`}
+                    href={
+                      product.categorySlug
+                        ? `/market/${encodeURIComponent(product.categorySlug)}/${encodeURIComponent(product.slug ?? product.id)}`
+                        : `/market`
+                    }
                     className="relative flex aspect-[4/3.35] items-center justify-center overflow-hidden border-b border-line/70 bg-linear-to-b from-surface-2 via-gold-50/70 to-butter/55 p-5"
                   >
                     {pricingMode === "bulk" ? (
@@ -562,7 +571,11 @@ export function MarketCatalogue({
                     </p>
 
                     <Link
-                      href={product.categorySlug && product.slug ? `/market/${encodeURIComponent(product.categorySlug)}/${encodeURIComponent(product.slug)}` : `/market`}
+                      href={
+                        product.categorySlug
+                          ? `/market/${encodeURIComponent(product.categorySlug)}/${encodeURIComponent(product.slug ?? product.id)}`
+                          : `/market`
+                      }
                       className="mt-1 block font-serif text-[16px] leading-snug font-semibold text-ink hover:text-leaf-700"
                     >
                       {product.name}

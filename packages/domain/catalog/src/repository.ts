@@ -443,6 +443,19 @@ export function createCatalogRepository(executor: DbExecutor) {
       return rows.length > 0;
     },
 
+    async deleteLocation(id: string): Promise<boolean> {
+      const rows = await executor.delete(locations).where(eq(locations.id, id)).returning({ id: locations.id });
+      return rows.length > 0;
+    },
+
+    async countChildLocations(parentId: string): Promise<number> {
+      const [row] = await executor
+        .select({ n: sql<number>`count(*)::int` })
+        .from(locations)
+        .where(eq(locations.parentId, parentId));
+      return row?.n ?? 0;
+    },
+
     // â”€â”€â”€ Services â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     async insertService(
       data: Omit<NewServiceRow, "id" | "priceMinor" | "images"> & {

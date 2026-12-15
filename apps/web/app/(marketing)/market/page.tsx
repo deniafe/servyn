@@ -19,7 +19,7 @@ import {
   type ServiceCategoryMeta,
 } from "@/lib/data/taxonomy";
 import { loadMarketplaceStatsMap } from "@/lib/marketplace-stats";
-import type { MarketProduct, MarketProductId } from "@/lib/mock-market";
+import { PRODUCT_CATEGORY_SLUG_BY_LABEL, type MarketProduct, type MarketProductId } from "@/lib/mock-market";
 
 export const metadata: Metadata = buildMetadata({
   title: "The African Market — Servyn",
@@ -85,7 +85,11 @@ async function loadLiveMarketProducts(
       return {
         id: row.id as MarketProductId,
         slug: row.slug,
-        categorySlug: (row.categoryId ? slugById.get(row.categoryId) : undefined) ?? slugByLabel.get(row.category) ?? undefined,
+        categorySlug:
+          (row.categoryId ? slugById.get(row.categoryId) : undefined) ??
+          slugByLabel.get(row.category) ??
+          PRODUCT_CATEGORY_SLUG_BY_LABEL[matchedCategory] ??
+          "food-pantry",
         ownerUserId: row.ownerUserId,
         photos: Array.isArray(row.photos) ? row.photos : [],
         stock: row.stock ?? 20,

@@ -398,6 +398,26 @@ export function createCatalogService(repo: CatalogRepository) {
       if (!updated) return err(new AppError("NOT_FOUND", "Location not found.", 404));
       return ok(null);
     },
+
+    async deleteLocation(slug: string): Promise<Result<null, AppError>> {
+      const existing = await repo.findLocationBySlug(slug);
+      if (!existing) {
+        return err(new AppError("NOT_FOUND", "Location not found.", 404));
+      }
+      const childCount = await repo.countChildLocations(existing.id);
+      if (childCount > 0) {
+        return err(
+          new AppError(
+            "CONFLICT",
+            `Delete the ${childCount} area(s) under "${existing.name}" first.`,
+            409,
+          ),
+        );
+      }
+      const deleted = await repo.deleteLocation(existing.id);
+      if (!deleted) return err(new AppError("NOT_FOUND", "Location not found.", 404));
+      return ok(null);
+    },
   };
 }
 

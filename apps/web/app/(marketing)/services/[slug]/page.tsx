@@ -2,7 +2,7 @@ import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
-import { eq, getDb, inArray, liveInvoices, liveListings, or } from "@servyn/db";
+import { eq, getDb, inArray, liveInvoices, liveListings, or, users } from "@servyn/db";
 import {
   createVendorRepository,
   createCatalogRepository,
@@ -46,6 +46,13 @@ async function resolveRealVendorProvider(slug: string): Promise<ServiceProvider 
 
     const vendor = await vendorRepo.findVendorProfileBySlug(slug);
     if (!vendor) return null;
+
+    const [ownerRow] = await db
+      .select({ status: users.status })
+      .from(users)
+      .where(eq(users.id, vendor.userId as string))
+      .limit(1);
+    if (ownerRow && ownerRow.status !== "active") return null;
 
     const [services, locations] = await Promise.all([
       vendorRepo.findActiveServicesByVendorId(vendor.id as string),

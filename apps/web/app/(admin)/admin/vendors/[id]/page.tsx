@@ -189,6 +189,80 @@ export default async function AdminVendorDetailPage({ params }: Props) {
         </Link>
       </div>
 
+      {/* Services table */}
+      <div className="mb-5 rounded-lg border border-line bg-surface shadow-soft">
+        <div className="flex items-center justify-between border-b border-line px-5 py-3">
+          <h2 className="text-[13px] font-semibold text-ink">
+            Services ({vendor.services.length})
+          </h2>
+          <Link
+            href={`/services/${vendor.slug}`}
+            className="text-[12.5px] font-medium text-leaf-700 hover:underline"
+          >
+            View public profile →
+          </Link>
+        </div>
+        {vendor.services.length === 0 ? (
+          <p className="px-5 py-4 text-[13px] text-mut">No services created yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13px]">
+              <thead>
+                <tr className="bg-leaf-900">
+                  {["Service", "Category", "Price", "Booking model", "Status"].map((h) => (
+                    <th
+                      key={h}
+                      className="px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-[0.08em] text-gold-300"
+                    >
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {vendor.services.map((svc, i) => (
+                  <tr
+                    key={svc.id}
+                    className={`border-b border-line last:border-0 ${i % 2 === 1 ? "bg-surface-2" : "bg-surface"}`}
+                  >
+                    <td className="px-4 py-2.5 font-medium text-ink">
+                      <Link
+                        href={`/services/${vendor.slug}`}
+                        className="hover:text-leaf-700 hover:underline"
+                      >
+                        {svc.title}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-2.5 text-ink-2">
+                      {svc.categoryName ?? <span className="italic text-mut">—</span>}
+                    </td>
+                    <td className="px-4 py-2.5 tabular-nums text-ink">
+                      {GBP.format(svc.priceMinor / 100)}
+                    </td>
+                    <td className="px-4 py-2.5 capitalize text-ink-2">
+                      {svc.bookingModel.replace(/_/g, " ")}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold capitalize ${
+                          svc.listingStatus === "active"
+                            ? "bg-mint text-mint-d"
+                            : svc.listingStatus === "flagged"
+                              ? "bg-blush text-blush-d"
+                              : "bg-surface-2 text-mut"
+                        }`}
+                      >
+                        {svc.listingStatus}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
       {/* Verifications table */}
       {verifications.length > 0 && (
         <div className="rounded-lg border border-line bg-surface shadow-soft">

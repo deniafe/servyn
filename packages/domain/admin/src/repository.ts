@@ -21,6 +21,8 @@ import {
   products,
   reviews,
   services,
+  categories,
+  verifications,
   type SupportTicketRow,
   type NewSupportTicketRow,
   type ExportJobRow,
@@ -714,6 +716,23 @@ export function createAdminRepository(executor: DbExecutor) {
         .limit(1);
 
       if (!row) return null;
+
+      const serviceRows = await executor
+        .select({
+          id: services.id,
+          title: services.title,
+          slug: services.slug,
+          categoryName: categories.name,
+          priceMinor: services.priceMinor,
+          bookingModel: services.bookingModel,
+          listingStatus: services.listingStatus,
+          createdAt: services.createdAt,
+        })
+        .from(services)
+        .leftJoin(categories, eq(services.categoryId, categories.id))
+        .where(eq(services.vendorId, vendorId))
+        .orderBy(desc(services.createdAt));
+
       return {
         id: row.id,
         userId: row.userId,
@@ -728,6 +747,16 @@ export function createAdminRepository(executor: DbExecutor) {
         bookingCount: Number(row.bookingCount),
         earningsMinor: Number(row.earningsMinor),
         joinedAt: row.joinedAt,
+        services: serviceRows.map((s) => ({
+          id: s.id,
+          title: s.title,
+          slug: s.slug,
+          categoryName: s.categoryName ?? null,
+          priceMinor: s.priceMinor,
+          bookingModel: s.bookingModel,
+          listingStatus: s.listingStatus,
+          createdAt: s.createdAt,
+        })),
       };
     },
 
@@ -749,10 +778,6 @@ export function createAdminRepository(executor: DbExecutor) {
           .update(users)
           .set({ status: "suspended", updatedAt: new Date() })
           .where(eq(users.id, vp.userId));
-        await tx
-          .update(vendorProfiles)
-          .set({ verificationStatus: "rejected", updatedAt: new Date() })
-          .where(eq(vendorProfiles.id, vendorId));
         await tx.insert(auditLog).values({
           id: newUlid(),
           actorId,
@@ -767,21 +792,38 @@ export function createAdminRepository(executor: DbExecutor) {
 
     async reinstateVendor(vendorId: string, actorId: string): Promise<void> {
       const [vp] = await executor
-        .select({ userId: vendorProfiles.userId })
+        .select({
+          userId: vendorProfiles.userId,
+          verificationStatus: vendorProfiles.verificationStatus,
+        })
         .from(vendorProfiles)
         .where(eq(vendorProfiles.id, vendorId))
         .limit(1);
       if (!vp) throw new Error("Vendor not found");
+
+      const [approvedVerification] = await executor
+        .select({ id: verifications.id })
+        .from(verifications)
+        .where(and(eq(verifications.vendorId, vendorId), eq(verifications.state, "verified")))
+        .limit(1);
+
+      const restoredVerificationStatus =
+        (vp.verificationStatus === "rejected" || vp.verificationStatus === "unverified") &&
+        approvedVerification
+          ? "verified"
+          : vp.verificationStatus;
 
       await executor.transaction(async (tx) => {
         await tx
           .update(users)
           .set({ status: "active", updatedAt: new Date() })
           .where(eq(users.id, vp.userId));
-        await tx
-          .update(vendorProfiles)
-          .set({ verificationStatus: "unverified", updatedAt: new Date() })
-          .where(eq(vendorProfiles.id, vendorId));
+        if (restoredVerificationStatus !== vp.verificationStatus) {
+          await tx
+            .update(vendorProfiles)
+            .set({ verificationStatus: restoredVerificationStatus, updatedAt: new Date() })
+            .where(eq(vendorProfiles.id, vendorId));
+        }
         await tx.insert(auditLog).values({
           id: newUlid(),
           actorId,

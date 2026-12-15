@@ -486,3 +486,39 @@ export async function toggleLocationAction(slug: string, active: boolean): Promi
     return { ok: false, error: "Could not update location status. Please try again." };
   }
 }
+
+export async function deleteLocationAction(slug: string): Promise<ActionResult> {
+  let ctx: Awaited<ReturnType<typeof getAdminContext>>;
+  try {
+    ctx = await getAdminContext();
+  } catch {
+    return { ok: false, error: "Unauthorised" };
+  }
+
+  const trimmed = slug.trim();
+  if (!trimmed) {
+    return { ok: false, error: "Invalid location slug" };
+  }
+
+  try {
+    const result = await ctx.service.deleteLocation(trimmed);
+    if (!result.ok) return { ok: false, error: result.error.message };
+
+    await ctx.auditRepo.insertAuditLogEntry({
+      actorId: ctx.adminUserId,
+      action: "taxonomy.location.delete",
+      resourceType: "location",
+      resourceId: trimmed,
+      metadata: { before: { slug: trimmed } },
+      at: Date.now(),
+    });
+    revalidateTaxonomyPaths();
+    return { ok: true };
+  } catch (error) {
+    logger.error("deleteLocationAction failed", {
+      slug: trimmed,
+      error: error instanceof Error ? error.message : "unknown",
+    });
+    return { ok: false, error: "Could not delete location. Please try again." };
+  }
+}

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { MapPin, Plus, Pencil } from "lucide-react";
+import { MapPin, Plus, Pencil, Trash2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -26,6 +26,7 @@ import {
   createLocationAction,
   updateLocationAction,
   toggleLocationAction,
+  deleteLocationAction,
 } from "@/app/(admin)/admin/taxonomy/actions";
 
 interface AreaEditorDialogProps {
@@ -288,6 +289,19 @@ export function LocationsPanel({ locations }: { locations: LocationDto[] }) {
     router.refresh();
   }
 
+  async function handleDelete(loc: LocationDto) {
+    if (!window.confirm(`Delete location "${loc.name}"? This cannot be undone.`)) return;
+    setToggling(loc.slug);
+    setToggleError(null);
+    const result = await deleteLocationAction(loc.slug);
+    setToggling(null);
+    if (!result.ok) {
+      setToggleError(result.error ?? "Could not delete location.");
+      return;
+    }
+    router.refresh();
+  }
+
   function openAdd() {
     setEditing(null);
     setEditorOpen(true);
@@ -361,6 +375,17 @@ export function LocationsPanel({ locations }: { locations: LocationDto[] }) {
                 >
                   {city.active ? "Deactivate" : "Activate"}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleDelete(city);
+                  }}
+                  disabled={toggling === city.slug}
+                  className="rounded-md p-1.5 text-mut hover:bg-blush hover:text-blush-d transition-colors disabled:opacity-50"
+                  aria-label={`Delete ${city.name}`}
+                >
+                  <Trash2 className="size-3.5" aria-hidden="true" />
+                </button>
               </div>
             </div>
 
@@ -405,6 +430,17 @@ export function LocationsPanel({ locations }: { locations: LocationDto[] }) {
                         className="rounded-md border border-line-2 px-2.5 py-1 text-[11.5px] text-mut hover:text-ink transition-colors disabled:opacity-50"
                       >
                         {area.active ? "Deactivate" : "Activate"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void handleDelete(area);
+                        }}
+                        disabled={toggling === area.slug}
+                        className="rounded-md p-1.5 text-mut hover:bg-blush hover:text-blush-d transition-colors disabled:opacity-50"
+                        aria-label={`Delete ${area.name}`}
+                      >
+                        <Trash2 className="size-3.5" aria-hidden="true" />
                       </button>
                     </div>
                   </li>

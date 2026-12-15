@@ -84,19 +84,26 @@ export async function POST(
       0,
     );
 
-    await inngest.send({
-      name: "notification/send",
-      data: {
-        userId: String(enquiry.customerId),
-        eventType: "bulk_enquiry_quoted",
-        channels: ["email", "in_app"],
-        inApp: {
-          title: "Bulk quote received",
-          body: `You received a quote of ${formatPence(quoteTotalMinor)} for ${product?.title ?? "your enquiry"}.`,
-          url: "/account/enquiries",
+    try {
+      await inngest.send({
+        name: "notification/send",
+        data: {
+          userId: String(enquiry.customerId),
+          eventType: "bulk_enquiry_quoted",
+          channels: ["email", "in_app"],
+          inApp: {
+            title: "Bulk quote received",
+            body: `You received a quote of ${formatPence(quoteTotalMinor)} for ${product?.title ?? "your enquiry"}.`,
+            url: "/account/enquiries",
+          },
         },
-      },
-    });
+      });
+    } catch (notifyErr) {
+      logger.warn("bulk_enquiry_quote_notification_failed", {
+        enquiryId: id,
+        error: notifyErr instanceof Error ? notifyErr.message : String(notifyErr),
+      });
+    }
 
     logger.info("bulk_enquiry_quoted", {
       enquiryId: id,

@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { getDb } from "@servyn/db";
-import { searchServices } from "@servyn/domain-catalog";
+import { createCatalogRepository, searchServices } from "@servyn/domain-catalog";
 import { ServiceSearchParamsSchema } from "@servyn/shared";
 import { SiteHeader } from "@/components/home/SiteHeader";
 import { SiteFooter } from "@/components/home/SiteFooter";
@@ -37,10 +37,21 @@ async function SearchLoader({
   const parsed = ServiceSearchParamsSchema.safeParse(rawParams);
   const params = parsed.success ? parsed.data : ServiceSearchParamsSchema.parse({});
 
-  // Resolve postcode → geo point for the SSR render
+  // Resolve postcode or area name → geo point for the SSR render
+  const db = getDb();
   let geoPoint: { lat: number; lng: number } | null = null;
   if (params.location) {
     geoPoint = await resolvePostcode(params.location);
+    if (!geoPoint) {
+      const needle = params.location.trim().toLowerCase();
+      const allLocations = await createCatalogRepository(db).listLocations(true).catch(() => []);
+      const matched = allLocations.find(
+        (loc) => loc.name.toLowerCase() === needle || loc.slug.toLowerCase() === needle,
+      );
+      if (matched) {
+        geoPoint = matched.center;
+      }
+    }
   }
 
   // Load categories for the filter sidebar
@@ -52,7 +63,6 @@ async function SearchLoader({
   };
 
   try {
-    const db = getDb();
     initialResults = await searchServices(db, params, geoPoint);
   } catch (err) {
     logger.warn("search page SSR search failed; rendering empty state", {

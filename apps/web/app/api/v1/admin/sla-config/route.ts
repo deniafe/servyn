@@ -33,8 +33,15 @@ export async function PATCH(req: NextRequest): Promise<NextResponse> {
   if (!gate.ok) return gate.response;
   const { session } = gate;
 
-  const body = await req.json().catch(() => []);
-  const parsed = SlaConfigSchema.safeParse(body);
+  const rawBody: unknown = await req.json().catch(() => []);
+  const normalizedBody =
+    rawBody !== null &&
+    typeof rawBody === "object" &&
+    !Array.isArray(rawBody) &&
+    "config" in rawBody
+      ? (rawBody as { config: unknown }).config
+      : rawBody;
+  const parsed = SlaConfigSchema.safeParse(normalizedBody);
   if (!parsed.success) {
     return NextResponse.json(
       { ok: false, error: { code: "BAD_REQUEST", message: "Invalid SLA config" } },
