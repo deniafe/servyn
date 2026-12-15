@@ -86,16 +86,25 @@ export async function POST(request: Request): Promise<NextResponse> {
       });
     }
 
-    // Claim vendor invitation if a valid pending inviteToken was supplied (AD-48)
-    if (extra.success && extra.data.inviteToken) {
+    const cookieStore = await cookies();
+    const resolvedInviteToken =
+      (extra.success ? extra.data.inviteToken : undefined) ??
+      cookieStore.get("sv_vendor_invite")?.value?.trim();
+
+    // Claim/complete vendor invitation if a valid inviteToken was supplied (AD-48)
+    if (resolvedInviteToken) {
       const secret = process.env["INVITE_TOKEN_SECRET"];
       if (secret) {
-        const verified = await verifyInviteToken(extra.data.inviteToken, secret);
+        const verified = await verifyInviteToken(resolvedInviteToken, secret);
         if (verified.ok) {
           const invitation = await repo
-            .findVendorInvitationByToken(extra.data.inviteToken)
+            .findVendorInvitationByToken(resolvedInviteToken)
             .catch(() => null);
-          if (invitation && invitation.status === "pending") {
+          if (
+            invitation &&
+            (invitation.status === "pending" ||
+              (invitation.status === "claimed" && !invitation.claimedVendorId))
+          ) {
             await repo
               .claimVendorInvitation(invitation.id, vendorProfile.id as string)
               .catch((err) => {
@@ -107,6 +116,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           }
         }
       }
+      cookieStore.delete("sv_vendor_invite");
     }
 
     const roles = resolveRoles(
@@ -115,7 +125,6 @@ export async function POST(request: Request): Promise<NextResponse> {
       vendorProfile,
     );
 
-    const cookieStore = await cookies();
     cookieStore.set(ACTIVE_ROLE_COOKIE, "vendor", {
       httpOnly: true,
       sameSite: "lax",

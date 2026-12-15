@@ -8,6 +8,7 @@ import { ArrowRight, Eye, EyeOff, Mail } from "lucide-react";
 
 export interface CustomSignUpFormProps {
   redirectTo: string;
+  inviteToken?: string;
 }
 
 function getClerkErrorMessage(err: unknown): string {
@@ -30,7 +31,7 @@ function getClerkErrorMessage(err: unknown): string {
   return "Could not create your account. Please try again.";
 }
 
-export function CustomSignUpForm({ redirectTo }: CustomSignUpFormProps) {
+export function CustomSignUpForm({ redirectTo, inviteToken }: CustomSignUpFormProps) {
   const { isLoaded: isAuthLoaded, isSignedIn } = useAuth();
   const { isLoaded, signUp, setActive } = useSignUp();
 
@@ -43,6 +44,20 @@ export function CustomSignUpForm({ redirectTo }: CustomSignUpFormProps) {
   const [error, setError] = React.useState<string | null>(null);
 
   const shouldRedirectSignedIn = Boolean(isAuthLoaded && isSignedIn);
+
+  React.useEffect(() => {
+    if (!inviteToken) return;
+    document.cookie = `sv_vendor_invite=${encodeURIComponent(inviteToken)}; path=/; max-age=86400; samesite=lax`;
+  }, [inviteToken]);
+
+  async function claimInviteIfPresent() {
+    if (!inviteToken) return;
+    await fetch("/api/v1/me/claim-invitation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ inviteToken }),
+    }).catch(() => {});
+  }
 
   React.useEffect(() => {
     if (shouldRedirectSignedIn) {
@@ -63,6 +78,7 @@ export function CustomSignUpForm({ redirectTo }: CustomSignUpFormProps) {
 
       if (result.status === "complete") {
         await setActive({ session: result.createdSessionId });
+        await claimInviteIfPresent();
         window.location.assign(redirectTo);
         return;
       }
@@ -93,6 +109,7 @@ export function CustomSignUpForm({ redirectTo }: CustomSignUpFormProps) {
 
       if (attempt.status === "complete") {
         await setActive({ session: attempt.createdSessionId });
+        await claimInviteIfPresent();
         window.location.assign(redirectTo);
         return;
       }

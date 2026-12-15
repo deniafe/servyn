@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Check, Copy, ExternalLink, Loader2, Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Check, Copy, ExternalLink, Loader2, Plus, RefreshCw } from "lucide-react";
 import { z } from "zod/v4";
 import { extractApiError } from "@/components/admin/admin-fetch";
 
@@ -273,10 +274,35 @@ export function AdminRecruitmentClient({
   invitationTotal,
   sellerOnboardingMode,
 }: Props) {
-  const [invitations, setInvitations] = React.useState<InvitationRow[]>(initialInvitations);
-  const [totalCount, setTotalCount] = React.useState(invitationTotal);
+  const router = useRouter();
+  const [addedInvitations, setAddedInvitations] = React.useState<InvitationRow[]>([]);
   const [statusFilter, setStatusFilter] = React.useState<"all" | InvitationRow["status"]>("all");
   const [page, setPage] = React.useState(0);
+  const [isRefreshing, startRefresh] = React.useTransition();
+
+  const unsyncedAdded = React.useMemo(
+    () => addedInvitations.filter((a) => !initialInvitations.some((i) => i.id === a.id)),
+    [addedInvitations, initialInvitations],
+  );
+  const invitations = React.useMemo(
+    () => [...unsyncedAdded, ...initialInvitations],
+    [unsyncedAdded, initialInvitations],
+  );
+  const totalCount = invitationTotal + unsyncedAdded.length;
+
+  React.useEffect(() => {
+    const onFocus = () => {
+      router.refresh();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [router]);
+
+  function handleRefresh() {
+    startRefresh(() => {
+      router.refresh();
+    });
+  }
 
   const activePct = Math.min(100, Math.round((vendors.active / TARGET) * 100));
   const verifiedPct = Math.min(100, Math.round((vendors.verified / TARGET) * 100));
@@ -291,8 +317,7 @@ export function AdminRecruitmentClient({
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
 
   function handleGenerated(row: InvitationRow) {
-    setInvitations((prev) => [row, ...prev]);
-    setTotalCount((c) => c + 1);
+    setAddedInvitations((prev) => [row, ...prev]);
   }
 
   return (
@@ -393,17 +418,28 @@ export function AdminRecruitmentClient({
 
       {/* ── 4. Invitation Generator ──────────────────────────────────────── */}
       <section>
-        <div className="mb-4 flex items-center justify-between">
+        <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="font-serif text-[1.1rem] font-semibold text-ink">
             Invitation links
           </h2>
-          <Link
-            href="/admin/policy#fee-waivers"
-            className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-leaf-700 hover:underline"
-          >
-            Manage fee waivers
-            <ExternalLink className="size-3" />
-          </Link>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+              className="inline-flex items-center gap-1.5 rounded-full border border-line-2 bg-surface-2 px-3 py-1.5 text-[12px] font-medium text-ink-2 hover:bg-surface hover:text-ink disabled:opacity-50"
+            >
+              <RefreshCw className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
+              Refresh
+            </button>
+            <Link
+              href="/admin/policy#fee-waivers"
+              className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-leaf-700 hover:underline"
+            >
+              Manage fee waivers
+              <ExternalLink className="size-3" />
+            </Link>
+          </div>
         </div>
 
         <div className="rounded-[14px] border border-line bg-surface p-5 shadow-soft">

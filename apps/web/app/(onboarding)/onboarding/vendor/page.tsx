@@ -1,9 +1,37 @@
 import { Suspense } from "react";
+import { cookies } from "next/headers";
+import { getDb } from "@servyn/db";
+import { createIdentityRepository } from "@servyn/domain-identity";
 import { VendorOnboardingWizard } from "@/components/onboarding/VendorOnboardingWizard";
 import { requireAuth } from "@/lib/auth";
+import { verifyInviteToken } from "@/lib/invite-token";
 
 async function VendorOnboardingContent({ inviteToken }: { inviteToken?: string }) {
   const session = await requireAuth();
+  const cookieStore = await cookies();
+  const effectiveInviteToken =
+    inviteToken || cookieStore.get("sv_vendor_invite")?.value?.trim() || undefined;
+
+  if (effectiveInviteToken) {
+    const secret = process.env["INVITE_TOKEN_SECRET"];
+    if (secret) {
+      const verified = await verifyInviteToken(effectiveInviteToken, secret).catch(() => ({
+        ok: false as const,
+      }));
+      if (verified.ok) {
+        try {
+          const repo = createIdentityRepository(getDb());
+          const invitation = await repo.findVendorInvitationByToken(effectiveInviteToken);
+          if (invitation && invitation.status === "pending") {
+            await repo.markVendorInvitationClaimed(invitation.id);
+          }
+        } catch {
+          // Non-fatal: onboarding wizard should still load.
+        }
+      }
+    }
+  }
+
   const existingName =
     session.identity.vendorProfile?.businessName ??
     session.identity.customerProfile?.displayName ??
@@ -12,7 +40,7 @@ async function VendorOnboardingContent({ inviteToken }: { inviteToken?: string }
   return (
     <VendorOnboardingWizard
       defaultBusinessName={existingName}
-      inviteToken={inviteToken}
+      inviteToken={effectiveInviteToken}
     />
   );
 }

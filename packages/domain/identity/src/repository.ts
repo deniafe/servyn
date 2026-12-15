@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import type { DbExecutor } from "@servyn/db";
 import {
   users,
@@ -826,6 +826,23 @@ export function createIdentityRepository(executor: DbExecutor) {
       };
     },
 
+    async markVendorInvitationClaimed(invitationId: string): Promise<boolean> {
+      const rows = await executor
+        .update(vendorInvitations)
+        .set({
+          status: "claimed",
+        })
+        .where(
+          and(
+            eq(vendorInvitations.id, invitationId),
+            eq(vendorInvitations.status, "pending"),
+            gt(vendorInvitations.expiresAt, new Date()),
+          ),
+        )
+        .returning({ id: vendorInvitations.id });
+      return rows.length > 0;
+    },
+
     async claimVendorInvitation(
       invitationId: string,
       vendorProfileId: string,
@@ -833,13 +850,19 @@ export function createIdentityRepository(executor: DbExecutor) {
       const rows = await executor
         .update(vendorInvitations)
         .set({
-          status: "claimed",
+          status: "onboarded",
           claimedVendorId: vendorProfileId,
         })
         .where(
           and(
             eq(vendorInvitations.id, invitationId),
-            eq(vendorInvitations.status, "pending"),
+            or(
+              eq(vendorInvitations.status, "pending"),
+              and(
+                eq(vendorInvitations.status, "claimed"),
+                isNull(vendorInvitations.claimedVendorId),
+              ),
+            ),
             gt(vendorInvitations.expiresAt, new Date()),
           ),
         )

@@ -116,7 +116,7 @@ export default async function SignUpPage({
         .
       </p>
 
-      <CustomSignUpForm redirectTo={redirectTo} />
+      <CustomSignUpForm redirectTo={redirectTo} inviteToken={invite} />
     </AuthShell>
   );
 }
