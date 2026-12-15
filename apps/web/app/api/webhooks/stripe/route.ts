@@ -1,7 +1,7 @@
 import "server-only";
 import { NextRequest, NextResponse } from "next/server";
 import type Stripe from "stripe";
-import { getDb, withTransaction } from "@servyn/db";
+import { eq, getDb, liveInvoices, withTransaction } from "@servyn/db";
 import { createLogger } from "@servyn/observability";
 import { createAdminRepository } from "@servyn/domain-admin";
 import { createBookingRepository } from "@servyn/domain-booking";
@@ -128,6 +128,37 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
               status: order?.status ?? "missing",
             });
           }
+        } else if (pi.metadata?.invoiceId) {
+          const [inv] = await db
+            .select({
+              id: liveInvoices.id,
+              refId: liveInvoices.refId,
+              status: liveInvoices.status,
+            })
+            .from(liveInvoices)
+            .where(eq(liveInvoices.id, pi.metadata.invoiceId))
+            .limit(1);
+
+          if (inv && inv.status === "sent") {
+            await db
+              .update(liveInvoices)
+              .set({
+                status: "paid_held",
+                stripeSessionId: pi.id,
+                paidAt: new Date(),
+              })
+              .where(eq(liveInvoices.id, inv.id));
+            logger.info("stripe_live_invoice_paid", {
+              invoiceId: inv.id,
+              refId: inv.refId,
+              piId: pi.id,
+            });
+          } else {
+            logger.info("stripe_live_invoice_succeeded_idempotent", {
+              invoiceId: pi.metadata.invoiceId,
+              status: inv?.status ?? "missing",
+            });
+          }
         } else {
           // Booking payment
           const payment = await paymentsRepo.findPaymentByStripePaymentIntentId(pi.id);
@@ -205,6 +236,41 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
               paymentId: payment.id,
               stripeRefundId: refund.id,
             });
+          } else if (!payment) {
+            const invoiceId = refund.metadata?.invoiceId;
+            const [inv] = invoiceId
+              ? await db
+                  .select({
+                    id: liveInvoices.id,
+                    refId: liveInvoices.refId,
+                    status: liveInvoices.status,
+                  })
+                  .from(liveInvoices)
+                  .where(eq(liveInvoices.id, invoiceId))
+                  .limit(1)
+              : typeof refund.payment_intent === "string"
+                ? await db
+                    .select({
+                      id: liveInvoices.id,
+                      refId: liveInvoices.refId,
+                      status: liveInvoices.status,
+                    })
+                    .from(liveInvoices)
+                    .where(eq(liveInvoices.stripeSessionId, refund.payment_intent))
+                    .limit(1)
+                : [];
+
+            if (inv && inv.status !== "refunded") {
+              await db
+                .update(liveInvoices)
+                .set({ status: "refunded", disputed: false, autoReleaseAt: null })
+                .where(eq(liveInvoices.id, inv.id));
+              logger.info("stripe_live_invoice_refunded", {
+                invoiceId: inv.id,
+                refId: inv.refId,
+                stripeRefundId: refund.id,
+              });
+            }
           }
         }
         break;

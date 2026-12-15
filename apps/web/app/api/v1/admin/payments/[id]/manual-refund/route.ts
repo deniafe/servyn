@@ -1,7 +1,7 @@
 import "server-only";
 import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod/v4";
-import { getDb, payments, auditLog } from "@servyn/db";
+import { getDb, payments, auditLog, liveInvoices } from "@servyn/db";
 import { eq } from "@servyn/db";
 import { transitionPayment, type PaymentState } from "@servyn/domain-payments";
 import { createLogger } from "@servyn/observability";
@@ -50,10 +50,85 @@ export async function POST(
       .limit(1);
 
     if (!payment) {
-      return NextResponse.json(
-        { ok: false, error: { code: "NOT_FOUND", message: "Payment not found" } },
-        { status: 404 },
-      );
+      const [inv] = await db
+        .select({
+          id: liveInvoices.id,
+          refId: liveInvoices.refId,
+          status: liveInvoices.status,
+          totalMinor: liveInvoices.totalMinor,
+          stripeSessionId: liveInvoices.stripeSessionId,
+        })
+        .from(liveInvoices)
+        .where(eq(liveInvoices.id, id))
+        .limit(1);
+
+      if (!inv) {
+        return NextResponse.json(
+          { ok: false, error: { code: "NOT_FOUND", message: "Payment not found" } },
+          { status: 404 },
+        );
+      }
+
+      if (refundMinor > inv.totalMinor) {
+        return NextResponse.json(
+          { ok: false, error: { code: "BAD_REQUEST", message: "Refund exceeds original amount" } },
+          { status: 400 },
+        );
+      }
+
+      if (inv.status !== "paid_held" && inv.status !== "delivered" && inv.status !== "disputed") {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: {
+              code: "INVALID_STATE",
+              message: `Cannot refund invoice payment in state '${inv.status}'`,
+            },
+          },
+          { status: 422 },
+        );
+      }
+
+      if (process.env["STRIPE_SECRET_KEY"] && inv.stripeSessionId?.startsWith("pi_")) {
+        await getStripeClient().refunds.create(
+          {
+            payment_intent: inv.stripeSessionId,
+            amount: refundMinor,
+            metadata: { invoiceId: inv.id, refId: inv.refId, actorId, reason: "admin_manual_refund" },
+          },
+          { idempotencyKey: `admin-manual-refund-${inv.id}-${refundMinor}` },
+        );
+      }
+
+      await db.transaction(async (tx) => {
+        await tx
+          .update(liveInvoices)
+          .set({
+            status: "refunded",
+            disputed: false,
+            autoReleaseAt: null,
+          })
+          .where(eq(liveInvoices.id, inv.id));
+
+        await tx.insert(auditLog).values({
+          id: newUlid(),
+          actorId,
+          action: "payment.manual_refund",
+          resourceType: "live_invoice",
+          resourceId: inv.id,
+          metadata: { refundMinor, reason, refId: inv.refId },
+          at: Date.now(),
+        });
+      });
+
+      logger.info("admin_live_invoice_manual_refund", {
+        invoiceId: inv.id,
+        refId: inv.refId,
+        refundMinor,
+        actorId,
+      });
+
+      return NextResponse.json({ ok: true, data: { paymentId: inv.id, state: "refunded" } });
     }
 
     if (refundMinor > payment.amountMinor) {

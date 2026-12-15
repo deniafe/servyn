@@ -23,6 +23,8 @@ import {
   services,
   categories,
   verifications,
+  liveInvoices,
+  type LiveInvoiceStatus,
   type SupportTicketRow,
   type NewSupportTicketRow,
   type ExportJobRow,
@@ -205,6 +207,108 @@ export function mapWebhookEvent(row: WebhookEventRow): WebhookEvent {
     processedAt: row.processedAt ?? null,
     createdAt: row.createdAt,
   };
+}
+
+function mapLiveInvoiceToPaymentState(status: LiveInvoiceStatus): string {
+  switch (status) {
+    case "sent":
+      return "requires_payment";
+    case "paid_held":
+      return "held";
+    case "delivered":
+      return "releasable";
+    case "disputed":
+      return "disputed";
+    case "released":
+      return "released";
+    case "refunded":
+      return "refunded";
+  }
+}
+
+function liveInvoiceStatusesForPaymentState(state: string): LiveInvoiceStatus[] {
+  switch (state) {
+    case "requires_payment":
+      return ["sent"];
+    case "held":
+      return ["paid_held"];
+    case "releasable":
+      return ["delivered"];
+    case "disputed":
+      return ["disputed"];
+    case "released":
+      return ["released"];
+    case "refunded":
+      return ["refunded"];
+    default:
+      return [];
+  }
+}
+
+function mapLiveInvoiceToBookingStatus(status: LiveInvoiceStatus): string {
+  switch (status) {
+    case "sent":
+      return "requested";
+    case "paid_held":
+      return "confirmed";
+    case "delivered":
+    case "released":
+      return "completed";
+    case "disputed":
+      return "under_review";
+    case "refunded":
+      return "cancelled";
+  }
+}
+
+function liveInvoiceStatusesForBookingStatus(status: string): LiveInvoiceStatus[] {
+  switch (status) {
+    case "requested":
+      return ["sent"];
+    case "confirmed":
+      return ["paid_held"];
+    case "completed":
+      return ["delivered", "released"];
+    case "under_review":
+      return ["disputed"];
+    case "cancelled":
+      return ["refunded"];
+    default:
+      return [];
+  }
+}
+
+function mapLiveInvoiceToOrderStatus(status: LiveInvoiceStatus): string {
+  switch (status) {
+    case "sent":
+      return "pending";
+    case "paid_held":
+      return "confirmed";
+    case "delivered":
+    case "released":
+      return "delivered";
+    case "disputed":
+      return "disputed";
+    case "refunded":
+      return "cancelled";
+  }
+}
+
+function liveInvoiceStatusesForOrderStatus(status: string): LiveInvoiceStatus[] {
+  switch (status) {
+    case "pending":
+      return ["sent"];
+    case "confirmed":
+      return ["paid_held"];
+    case "delivered":
+      return ["delivered", "released"];
+    case "disputed":
+      return ["disputed"];
+    case "cancelled":
+      return ["refunded"];
+    default:
+      return [];
+  }
 }
 
 export function createAdminRepository(executor: DbExecutor) {
@@ -924,7 +1028,7 @@ export function createAdminRepository(executor: DbExecutor) {
         .orderBy(desc(bookings.createdAt))
         .limit(lim);
 
-      return rows.map((r) => ({
+      const canonical: AdminBookingRow[] = rows.map((r) => ({
         id: r.id,
         serviceTitle: r.serviceTitle,
         vendorName: r.vendorName,
@@ -934,6 +1038,60 @@ export function createAdminRepository(executor: DbExecutor) {
         bookedAt: r.bookedAt,
         amountMinor: r.amountMinor,
       }));
+
+      const liveStatuses = filter.status
+        ? liveInvoiceStatusesForBookingStatus(filter.status)
+        : undefined;
+      if (liveStatuses && liveStatuses.length === 0) {
+        return canonical;
+      }
+
+      const liveRows = await executor
+        .select({
+          id: liveInvoices.id,
+          refId: liveInvoices.refId,
+          title: liveInvoices.title,
+          providerName: liveInvoices.providerName,
+          customerEmail: users.email,
+          status: liveInvoices.status,
+          paidAt: liveInvoices.paidAt,
+          createdAt: liveInvoices.createdAt,
+          totalMinor: liveInvoices.totalMinor,
+        })
+        .from(liveInvoices)
+        .innerJoin(users, eq(liveInvoices.customerUserId, users.id))
+        .where(
+          and(
+            eq(liveInvoices.kind, "service"),
+            liveStatuses ? inArray(liveInvoices.status, liveStatuses) : undefined,
+            filter.q
+              ? or(
+                  ilike(liveInvoices.providerName, `%${filter.q}%`),
+                  ilike(users.email, `%${filter.q}%`),
+                  ilike(liveInvoices.refId, `%${filter.q}%`),
+                  ilike(liveInvoices.id, `%${filter.q}%`),
+                  ilike(liveInvoices.title, `%${filter.q}%`),
+                )
+              : undefined,
+          ),
+        )
+        .orderBy(desc(liveInvoices.createdAt))
+        .limit(lim);
+
+      const bridged: AdminBookingRow[] = liveRows.map((r) => ({
+        id: r.refId,
+        serviceTitle: r.title,
+        vendorName: r.providerName,
+        customerEmail: r.customerEmail,
+        status: mapLiveInvoiceToBookingStatus(r.status),
+        paymentState: mapLiveInvoiceToPaymentState(r.status),
+        bookedAt: r.paidAt ?? r.createdAt,
+        amountMinor: r.totalMinor,
+      }));
+
+      return [...canonical, ...bridged]
+        .sort((a, b) => b.bookedAt.getTime() - a.bookedAt.getTime())
+        .slice(0, lim);
     },
 
     // ── Payments console ─────────────────────────────────────────────────────
@@ -974,7 +1132,7 @@ export function createAdminRepository(executor: DbExecutor) {
         .orderBy(desc(payments.createdAt))
         .limit(lim);
 
-      return rows.map((r) => ({
+      const canonical: AdminPaymentRow[] = rows.map((r) => ({
         id: r.id,
         bookingId: r.bookingId ?? null,
         orderId: r.orderId ?? null,
@@ -985,6 +1143,47 @@ export function createAdminRepository(executor: DbExecutor) {
         createdAt: r.createdAt,
         stripePaymentIntentId: r.stripePaymentIntentId ?? null,
       }));
+
+      const liveStatuses: LiveInvoiceStatus[] = filter.state
+        ? liveInvoiceStatusesForPaymentState(filter.state)
+        : ["paid_held", "delivered", "disputed", "released", "refunded"];
+      if (liveStatuses.length === 0) {
+        return canonical;
+      }
+
+      const liveRows = await executor
+        .select({
+          id: liveInvoices.id,
+          refId: liveInvoices.refId,
+          kind: liveInvoices.kind,
+          totalMinor: liveInvoices.totalMinor,
+          status: liveInvoices.status,
+          providerName: liveInvoices.providerName,
+          autoReleaseAt: liveInvoices.autoReleaseAt,
+          paidAt: liveInvoices.paidAt,
+          createdAt: liveInvoices.createdAt,
+          stripeSessionId: liveInvoices.stripeSessionId,
+        })
+        .from(liveInvoices)
+        .where(inArray(liveInvoices.status, liveStatuses))
+        .orderBy(desc(liveInvoices.createdAt))
+        .limit(lim);
+
+      const bridged: AdminPaymentRow[] = liveRows.map((inv) => ({
+        id: inv.id,
+        bookingId: inv.kind === "service" ? inv.refId : null,
+        orderId: inv.kind === "product" ? inv.refId : null,
+        amountMinor: inv.totalMinor,
+        state: mapLiveInvoiceToPaymentState(inv.status),
+        vendorName: inv.providerName,
+        autoReleaseAt: inv.autoReleaseAt ?? null,
+        createdAt: inv.paidAt ?? inv.createdAt,
+        stripePaymentIntentId: inv.stripeSessionId ?? null,
+      }));
+
+      return [...canonical, ...bridged]
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .slice(0, lim);
     },
 
     // ── Reconciliation helpers (U30) ─────────────────────────────────────────
@@ -1201,7 +1400,7 @@ export function createAdminRepository(executor: DbExecutor) {
         .orderBy(desc(orders.createdAt))
         .limit(lim);
 
-      return rows.map((r) => ({
+      const canonical: AdminOrderRow[] = rows.map((r) => ({
         id: r.id,
         sellerName: r.sellerName,
         customerEmail: r.customerEmail,
@@ -1211,6 +1410,59 @@ export function createAdminRepository(executor: DbExecutor) {
         paymentState: r.paymentState ?? null,
         placedAt: r.placedAt,
       }));
+
+      const liveStatuses = filter.status
+        ? liveInvoiceStatusesForOrderStatus(filter.status)
+        : undefined;
+      if (liveStatuses && liveStatuses.length === 0) {
+        return canonical;
+      }
+
+      const liveRows = await executor
+        .select({
+          id: liveInvoices.id,
+          refId: liveInvoices.refId,
+          providerName: liveInvoices.providerName,
+          customerEmail: users.email,
+          status: liveInvoices.status,
+          paidAt: liveInvoices.paidAt,
+          createdAt: liveInvoices.createdAt,
+          totalMinor: liveInvoices.totalMinor,
+        })
+        .from(liveInvoices)
+        .innerJoin(users, eq(liveInvoices.customerUserId, users.id))
+        .where(
+          and(
+            eq(liveInvoices.kind, "product"),
+            liveStatuses ? inArray(liveInvoices.status, liveStatuses) : undefined,
+            filter.q
+              ? or(
+                  ilike(users.email, `%${filter.q}%`),
+                  ilike(liveInvoices.refId, `%${filter.q}%`),
+                  ilike(liveInvoices.id, `%${filter.q}%`),
+                  ilike(liveInvoices.providerName, `%${filter.q}%`),
+                  ilike(liveInvoices.title, `%${filter.q}%`),
+                )
+              : undefined,
+          ),
+        )
+        .orderBy(desc(liveInvoices.createdAt))
+        .limit(lim);
+
+      const bridged: AdminOrderRow[] = liveRows.map((r) => ({
+        id: r.refId,
+        sellerName: r.providerName,
+        customerEmail: r.customerEmail,
+        itemCount: 1,
+        totalMinor: r.totalMinor,
+        status: mapLiveInvoiceToOrderStatus(r.status),
+        paymentState: mapLiveInvoiceToPaymentState(r.status),
+        placedAt: r.paidAt ?? r.createdAt,
+      }));
+
+      return [...canonical, ...bridged]
+        .sort((a, b) => b.placedAt.getTime() - a.placedAt.getTime())
+        .slice(0, lim);
     },
 
     // ── User management ──────────────────────────────────────────────────────

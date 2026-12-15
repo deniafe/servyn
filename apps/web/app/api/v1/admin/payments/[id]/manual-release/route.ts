@@ -1,7 +1,7 @@
 import "server-only";
 import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod/v4";
-import { getDb, payments, bookings, orders, vendorProfiles, auditLog } from "@servyn/db";
+import { getDb, payments, bookings, orders, vendorProfiles, auditLog, liveInvoices } from "@servyn/db";
 import { eq } from "@servyn/db";
 import { transitionPayment, type PaymentState } from "@servyn/domain-payments";
 import { createLogger } from "@servyn/observability";
@@ -51,10 +51,65 @@ export async function POST(
       .limit(1);
 
     if (!payment) {
-      return NextResponse.json(
-        { ok: false, error: { code: "NOT_FOUND", message: "Payment not found" } },
-        { status: 404 },
-      );
+      const [inv] = await db
+        .select({
+          id: liveInvoices.id,
+          refId: liveInvoices.refId,
+          status: liveInvoices.status,
+        })
+        .from(liveInvoices)
+        .where(eq(liveInvoices.id, id))
+        .limit(1);
+
+      if (!inv) {
+        return NextResponse.json(
+          { ok: false, error: { code: "NOT_FOUND", message: "Payment not found" } },
+          { status: 404 },
+        );
+      }
+
+      if (inv.status !== "paid_held" && inv.status !== "delivered" && inv.status !== "disputed") {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: {
+              code: "INVALID_STATE",
+              message: `Cannot release invoice payment in state '${inv.status}'`,
+            },
+          },
+          { status: 422 },
+        );
+      }
+
+      await db.transaction(async (tx) => {
+        await tx
+          .update(liveInvoices)
+          .set({
+            status: "released",
+            releasedAt: new Date(),
+            disputed: false,
+            autoReleaseAt: null,
+          })
+          .where(eq(liveInvoices.id, inv.id));
+
+        await tx.insert(auditLog).values({
+          id: newUlid(),
+          actorId,
+          action: "payment.manual_release",
+          resourceType: "live_invoice",
+          resourceId: inv.id,
+          metadata: { note, refId: inv.refId },
+          at: Date.now(),
+        });
+      });
+
+      logger.info("admin_live_invoice_manual_release", {
+        invoiceId: inv.id,
+        refId: inv.refId,
+        actorId,
+      });
+
+      return NextResponse.json({ ok: true, data: { paymentId: inv.id, state: "released" } });
     }
 
     if (payment.state !== "held" && payment.state !== "releasable") {

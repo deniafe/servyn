@@ -200,3 +200,154 @@ describe("createAdminRepository reconciliation queries", () => {
     expect(limitMock).toHaveBeenCalledWith(100);
   });
 });
+
+function makeSelectChain(resolvedRows: unknown[]) {
+  const limitMock = vi.fn().mockResolvedValue(resolvedRows);
+  const orderByMock = vi.fn().mockReturnValue({ limit: limitMock });
+  const whereMock = vi.fn().mockReturnValue({ orderBy: orderByMock });
+  const chain: Record<string, unknown> = {
+    where: whereMock,
+  };
+  chain["innerJoin"] = vi.fn().mockReturnValue(chain);
+  return {
+    from: vi.fn().mockReturnValue(chain),
+  };
+}
+
+describe("createAdminRepository live_invoices bridging", () => {
+  it("findPaymentsForAdmin merges live_invoices rows, maps paid_held -> held, and sets refId", async () => {
+    const t1 = new Date("2026-12-15T10:00:00.000Z");
+    const t2 = new Date("2026-12-15T12:00:00.000Z");
+    const selectMock = vi
+      .fn()
+      .mockReturnValueOnce(
+        makeSelectChain([
+          {
+            id: "pay-1",
+            bookingId: "bk-1",
+            orderId: null,
+            amountMinor: 3000,
+            state: "held",
+            autoReleaseAt: null,
+            createdAt: t1,
+            stripePaymentIntentId: "pi_canon_1",
+            vendorName: "Canonical Vendor",
+          },
+        ]),
+      )
+      .mockReturnValueOnce(
+        makeSelectChain([
+          {
+            id: "inv-1",
+            refId: "SRV-38QRC7",
+            kind: "service",
+            totalMinor: 4950,
+            status: "paid_held",
+            providerName: "yetunde jowosimi bamidele",
+            autoReleaseAt: null,
+            paidAt: t2,
+            createdAt: t1,
+            stripeSessionId: "pi_live_1",
+          },
+        ]),
+      );
+
+    const repo = createAdminRepository({ select: selectMock } as unknown as DbExecutor);
+    const rows = await repo.findPaymentsForAdmin({ state: "held", limit: 50 });
+
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({
+      id: "inv-1",
+      bookingId: "SRV-38QRC7",
+      orderId: null,
+      amountMinor: 4950,
+      state: "held",
+      vendorName: "yetunde jowosimi bamidele",
+      stripePaymentIntentId: "pi_live_1",
+    });
+    expect(rows[1]?.id).toBe("pay-1");
+  });
+
+  it("findPaymentsForAdmin skips live_invoices when state has no live_invoices mapping", async () => {
+    const selectMock = vi.fn().mockReturnValueOnce(makeSelectChain([]));
+    const repo = createAdminRepository({ select: selectMock } as unknown as DbExecutor);
+
+    const rows = await repo.findPaymentsForAdmin({ state: "processing", limit: 50 });
+
+    expect(rows).toEqual([]);
+    expect(selectMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("findBookingsForAdmin merges kind='service' live_invoices rows and maps paid_held -> confirmed", async () => {
+    const paidAt = new Date("2026-12-15T12:00:00.000Z");
+    const selectMock = vi
+      .fn()
+      .mockReturnValueOnce(makeSelectChain([]))
+      .mockReturnValueOnce(
+        makeSelectChain([
+          {
+            id: "inv-1",
+            refId: "SRV-38QRC7",
+            title: "Rental Services",
+            providerName: "yetunde jowosimi bamidele",
+            customerEmail: "customer@example.com",
+            status: "paid_held",
+            paidAt,
+            createdAt: paidAt,
+            totalMinor: 4950,
+          },
+        ]),
+      );
+
+    const repo = createAdminRepository({ select: selectMock } as unknown as DbExecutor);
+    const rows = await repo.findBookingsForAdmin({ status: "confirmed", limit: 50 });
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toEqual({
+      id: "SRV-38QRC7",
+      serviceTitle: "Rental Services",
+      vendorName: "yetunde jowosimi bamidele",
+      customerEmail: "customer@example.com",
+      status: "confirmed",
+      paymentState: "held",
+      bookedAt: paidAt,
+      amountMinor: 4950,
+    });
+  });
+
+  it("findOrdersForAdmin merges kind='product' live_invoices rows and maps released -> delivered", async () => {
+    const paidAt = new Date("2026-12-15T13:00:00.000Z");
+    const selectMock = vi
+      .fn()
+      .mockReturnValueOnce(makeSelectChain([]))
+      .mockReturnValueOnce(
+        makeSelectChain([
+          {
+            id: "inv-2",
+            refId: "SRV-SQ421T",
+            providerName: "Palm Seller",
+            customerEmail: "buyer@example.com",
+            status: "released",
+            paidAt,
+            createdAt: paidAt,
+            totalMinor: 7500,
+          },
+        ]),
+      );
+
+    const repo = createAdminRepository({ select: selectMock } as unknown as DbExecutor);
+    const rows = await repo.findOrdersForAdmin({ status: "delivered", limit: 50 });
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toEqual({
+      id: "SRV-SQ421T",
+      sellerName: "Palm Seller",
+      customerEmail: "buyer@example.com",
+      itemCount: 1,
+      totalMinor: 7500,
+      status: "delivered",
+      paymentState: "released",
+      placedAt: paidAt,
+    });
+  });
+});
