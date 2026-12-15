@@ -125,18 +125,6 @@ export function StripeCheckoutDialog({
     setError(null);
 
     try {
-      if (stripeRef.current && cardRef.current) {
-        const { error: pmError } = await stripeRef.current.createPaymentMethod({
-          type: "card",
-          card: cardRef.current,
-        });
-        if (pmError) {
-          setError(pmError.message ?? "Please check your card details.");
-          setLoading(false);
-          return;
-        }
-      }
-
       const res = await fetch("/api/demo/stripe/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -153,20 +141,42 @@ export function StripeCheckoutDialog({
 
       const data = (await res.json().catch(() => null)) as {
         ok?: boolean;
-        mode?: "stripe" | "test_checkout";
+        mode?: "payment_intent" | "test_checkout";
+        paymentIntentId?: string;
+        clientSecret?: string;
         sessionId?: string;
-        url?: string;
         error?: { message?: string };
       } | null;
 
       if (!res.ok || !data?.ok) {
-        setError(data?.error?.message ?? "Could not start Stripe checkout.");
+        setError(data?.error?.message ?? "Could not start Stripe payment.");
         setLoading(false);
         return;
       }
 
-      if (data.mode === "stripe" && data.url) {
-        window.location.assign(data.url);
+      if (data.mode === "payment_intent" && data.clientSecret) {
+        if (!stripeRef.current || !cardRef.current) {
+          setError("Payment form is still loading. Please wait a moment and try again.");
+          setLoading(false);
+          return;
+        }
+        const { error: confirmError, paymentIntent } = await stripeRef.current.confirmCardPayment(
+          data.clientSecret,
+          {
+            payment_method: {
+              card: cardRef.current,
+            },
+          },
+        );
+        if (confirmError) {
+          setError(confirmError.message ?? "Your card could not be confirmed.");
+          setLoading(false);
+          return;
+        }
+        markInvoicePaidHeld(invoice.id, paymentIntent?.id ?? data.paymentIntentId, false);
+        setPaidDone(true);
+        setLoading(false);
+        onPaid?.(invoice.id);
         return;
       }
 
@@ -175,7 +185,7 @@ export function StripeCheckoutDialog({
       setLoading(false);
       onPaid?.(invoice.id);
     } catch {
-      setError("Network error starting Stripe checkout.");
+      setError("Network error confirming Stripe payment.");
       setLoading(false);
     }
   }

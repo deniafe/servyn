@@ -1,5 +1,5 @@
-import { HomeLoadingSkeleton } from "@/components/ui/skeleton";
+import { ServynPageLoader } from "@/components/ui/servyn-spinner";
 
 export default function Loading() {
-  return <HomeLoadingSkeleton />;
+  return <ServynPageLoader />;
 }

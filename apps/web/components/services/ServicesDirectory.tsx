@@ -1171,7 +1171,7 @@ export function ServicesDirectory({
             </div>
 
             {searchMode !== "keyword" && query.trim().length > 0 ? (
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gold-300 bg-gold-50 px-4 py-3 text-xs text-ink-2">
+              <div className="mt-4 mb-5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gold-300 bg-gold-50 px-4 py-3 text-xs text-ink-2">
                 <div className="flex items-center gap-2">
                   <Sparkles className="size-4 shrink-0 text-gold-600" aria-hidden="true" />
                   <span>
