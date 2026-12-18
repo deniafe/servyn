@@ -5,7 +5,10 @@ import { requireAdminPermission } from "@/lib/auth";
 import { getDb } from "@servyn/db";
 import { createAdminRepository } from "@servyn/domain-admin";
 import type { SupportQueue, SupportTicketState } from "@servyn/domain-admin";
+import { createLogger } from "@servyn/observability";
 import { AdminSupportListClient } from "@/components/admin/support/AdminSupportListClient";
+
+const logger = createLogger({ service: "web", module: "admin.support" });
 
 export const metadata: Metadata = {
   title: "Support queue — Admin",
@@ -40,11 +43,21 @@ export default async function AdminSupportPage({ searchParams }: Props) {
     ? (state as SupportTicketState)
     : undefined;
 
-  const tickets = await repo.findSupportTicketsForAdmin({
-    queue: validQueue,
-    state: validState,
-    limit: 50,
-  });
+  let tickets: Awaited<ReturnType<typeof repo.findSupportTicketsForAdmin>> = [];
+  let loadError = false;
+
+  try {
+    tickets = await repo.findSupportTicketsForAdmin({
+      queue: validQueue,
+      state: validState,
+      limit: 50,
+    });
+  } catch (err) {
+    loadError = true;
+    logger.error("Failed to load support tickets", {
+      err: err instanceof Error ? err.message : String(err),
+    });
+  }
 
   const serialized = tickets.map((t) => ({
     id: t.id as string,
@@ -69,7 +82,13 @@ export default async function AdminSupportPage({ searchParams }: Props) {
           Manage inbound support tickets across all queues.
         </p>
       </div>
-      <AdminSupportListClient tickets={serialized} />
+      {loadError ? (
+        <div className="rounded-lg border border-line bg-blush px-4 py-3 text-[13px] text-blush-d">
+          Could not load support tickets right now. Please refresh or check server logs.
+        </div>
+      ) : (
+        <AdminSupportListClient tickets={serialized} />
+      )}
     </div>
   );
 }

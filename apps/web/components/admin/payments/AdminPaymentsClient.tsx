@@ -283,7 +283,11 @@ export function AdminPaymentsClient({ payments, webhookEvents, exceptionsSummary
   const [tab, setTab] = React.useState<"payments" | "webhooks">("payments");
   const [stateFilter, setStateFilter] = React.useState<string>("all");
   const [webhookStateFilter, setWebhookStateFilter] = React.useState<string>("all");
-  const [nowMs] = React.useState<number>(() => Date.now());
+  const nowMs = React.useSyncExternalStore(
+    () => () => {},
+    () => Math.floor(Date.now() / 60_000) * 60_000,
+    () => null,
+  );
   const [summary, setSummary] = React.useState<ExceptionsSummary | undefined>(exceptionsSummary);
   const [refreshing, setRefreshing] = React.useState(false);
   const [refreshError, setRefreshError] = React.useState<string | null>(null);
@@ -546,8 +550,10 @@ export function AdminPaymentsClient({ payments, webhookEvents, exceptionsSummary
                           <span className="text-mut">—</span>
                         )}
                       </td>
-                      <td className="px-3 py-2.5 text-mut">
-                        {new Date(p.createdAt).toLocaleDateString("en-GB")}
+                      <td className="px-3 py-2.5 text-mut" suppressHydrationWarning>
+                        {new Date(p.createdAt).toLocaleDateString("en-GB", {
+                          timeZone: "Europe/London",
+                        })}
                       </td>
                       <td className="px-3 py-2.5">
                         <div className="flex items-center gap-1.5">
@@ -623,8 +629,10 @@ export function AdminPaymentsClient({ payments, webhookEvents, exceptionsSummary
                           {ev.state}
                         </span>
                       </td>
-                      <td className="px-3 py-2.5 text-mut">
-                        {new Date(ev.createdAt).toLocaleString("en-GB")}
+                      <td className="px-3 py-2.5 text-mut" suppressHydrationWarning>
+                        {new Date(ev.createdAt).toLocaleString("en-GB", {
+                          timeZone: "Europe/London",
+                        })}
                       </td>
                     </tr>
                   ))}

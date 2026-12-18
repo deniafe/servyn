@@ -133,6 +133,7 @@ export function AdminAnalyticsDashboard({ data }: Props) {
           {RANGES.map((r) => (
             <button
               key={r.value}
+              type="button"
               onClick={() => navigate(data.tab, r.value)}
               className={`rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition-colors ${
                 data.range === r.value
@@ -148,6 +149,7 @@ export function AdminAnalyticsDashboard({ data }: Props) {
         {/* Action buttons */}
         <div className="flex items-center gap-2">
           <button
+            type="button"
             onClick={() => setDefsOpen(true)}
             className="inline-flex items-center gap-1.5 rounded-full border border-line-2 bg-surface px-3.5 py-1.5 text-[12.5px] font-medium text-ink-2 hover:bg-surface-2 hover:text-ink"
           >
@@ -155,6 +157,7 @@ export function AdminAnalyticsDashboard({ data }: Props) {
             Metric definitions
           </button>
           <button
+            type="button"
             onClick={handleExport}
             disabled={isExporting || data.tab === "search_performance"}
             title={
@@ -175,13 +178,20 @@ export function AdminAnalyticsDashboard({ data }: Props) {
       </div>
 
       {/* Tab bar */}
-      <div className="mb-6 flex flex-wrap gap-1 rounded-lg border border-line bg-surface-2 p-1">
+      <div
+        role="tablist"
+        aria-label="Analytics sections"
+        className="mb-6 flex flex-wrap gap-1 rounded-lg border border-line bg-surface-2 p-1"
+      >
         {TABS.map((t) => {
           const Icon = t.icon;
           const isActive = data.tab === t.id;
           return (
             <button
               key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
               onClick={() => navigate(t.id, data.range)}
               className={`flex items-center gap-1.5 rounded-md px-3 py-2 text-[12.5px] font-medium transition-colors ${
                 isActive

@@ -201,8 +201,10 @@ export function AdminSupportDetailClient({ ticket, adminAssignees = [] }: Props)
             >
               {ticket.queue.replace(/_/g, " ")}
             </span>
-            <span className="ml-auto text-[12px] text-mut">
-              {new Date(ticket.createdAt).toLocaleString("en-GB")}
+            <span className="ml-auto text-[12px] text-mut" suppressHydrationWarning>
+              {new Date(ticket.createdAt).toLocaleString("en-GB", {
+                timeZone: "Europe/London",
+              })}
             </span>
           </div>
           <p className="whitespace-pre-wrap text-[13.5px] leading-[1.6] text-ink-2">
@@ -228,8 +230,10 @@ export function AdminSupportDetailClient({ ticket, adminAssignees = [] }: Props)
                     <span className="text-[11.5px] text-ink-2">
                       {n.adminId.slice(0, 10)}…
                     </span>
-                    <span className="text-[12px] text-mut">
-                      {new Date(n.createdAt).toLocaleString("en-GB")}
+                    <span className="text-[12px] text-mut" suppressHydrationWarning>
+                      {new Date(n.createdAt).toLocaleString("en-GB", {
+                        timeZone: "Europe/London",
+                      })}
                     </span>
                   </div>
                   <p className="text-[13.5px] text-ink">{n.text}</p>

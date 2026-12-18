@@ -153,8 +153,10 @@ export function AdminVendorListClient({ vendors, totalCount }: Props) {
                     </span>
                   </td>
                   <td className="px-4 py-3 tabular-nums text-ink-2">{v.bookingCount}</td>
-                  <td className="px-4 py-3 text-mut">
-                    {new Date(v.joinedAt).toLocaleDateString("en-GB")}
+                  <td className="px-4 py-3 text-mut" suppressHydrationWarning>
+                    {new Date(v.joinedAt).toLocaleDateString("en-GB", {
+                      timeZone: "Europe/London",
+                    })}
                   </td>
                 </tr>
               ))}

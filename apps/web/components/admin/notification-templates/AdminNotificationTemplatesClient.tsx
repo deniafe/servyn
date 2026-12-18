@@ -253,8 +253,10 @@ export function AdminNotificationTemplatesClient({ templates, deliverySummary }:
                                   User {log.userId.slice(0, 10)}… ·{" "}
                                   <span className="capitalize">{log.channel}</span>
                                 </span>
-                                <span className="text-mut">
-                                  {new Date(log.createdAt).toLocaleString("en-GB")}
+                                <span className="text-mut" suppressHydrationWarning>
+                                  {new Date(log.createdAt).toLocaleString("en-GB", {
+                                    timeZone: "Europe/London",
+                                  })}
                                 </span>
                               </div>
                             ))}

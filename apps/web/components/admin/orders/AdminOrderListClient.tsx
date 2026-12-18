@@ -266,8 +266,10 @@ export function AdminOrderListClient({ orders }: Props) {
                       <span className="text-mut">—</span>
                     )}
                   </td>
-                  <td className="px-4 py-2.5 text-mut">
-                    {new Date(o.placedAt).toLocaleDateString("en-GB")}
+                  <td className="px-4 py-2.5 text-mut" suppressHydrationWarning>
+                    {new Date(o.placedAt).toLocaleDateString("en-GB", {
+                      timeZone: "Europe/London",
+                    })}
                   </td>
                   <td className="px-4 py-2.5">
                     {!["cancelled", "delivered"].includes(o.status) && (

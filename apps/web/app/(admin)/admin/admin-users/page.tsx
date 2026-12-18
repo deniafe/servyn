@@ -1,5 +1,4 @@
 import "server-only";
-import { Suspense } from "react";
 import type { Metadata } from "next";
 import { forbidden } from "next/navigation";
 import { requireAdminPermission } from "@/lib/auth";
@@ -16,7 +15,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-async function AdminAdminUsersContent() {
+export default async function AdminAdminUsersPage() {
   const gate = await requireAdminPermission("admin.admins.manage");
   if (!gate.allowed) {
     forbidden();
@@ -90,13 +89,5 @@ async function AdminAdminUsersContent() {
         />
       )}
     </div>
-  );
-}
-
-export default function AdminAdminUsersPage() {
-  return (
-    <Suspense fallback={<div className="h-64 animate-pulse rounded-lg bg-surface" />}>
-      <AdminAdminUsersContent />
-    </Suspense>
   );
 }

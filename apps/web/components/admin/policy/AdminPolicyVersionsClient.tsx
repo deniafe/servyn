@@ -103,8 +103,14 @@ function AddVersionDialog({ onSuccess }: { onSuccess: () => void }) {
     customerLess24hPct: 0,
     noShowRefundPct: 0,
     requireReacceptance: false,
-    effectiveDate: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+    effectiveDate: "",
   }));
+
+  const defaultEffectiveDate = React.useSyncExternalStore(
+    () => () => {},
+    () => new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+    () => "",
+  );
 
   function handleChange(field: keyof typeof form, value: number | string | boolean) {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -129,7 +135,7 @@ function AddVersionDialog({ onSuccess }: { onSuccess: () => void }) {
             noShowRefundPct: form.noShowRefundPct,
           },
           requireReacceptance: form.requireReacceptance,
-          effectiveDate: form.effectiveDate,
+          effectiveDate: form.effectiveDate || defaultEffectiveDate,
         }),
       });
       if (!res.ok) {
@@ -207,7 +213,7 @@ function AddVersionDialog({ onSuccess }: { onSuccess: () => void }) {
               </label>
               <input
                 type="date"
-                value={form.effectiveDate}
+                value={form.effectiveDate || defaultEffectiveDate}
                 onChange={(e) => handleChange("effectiveDate", e.target.value)}
                 className="w-full rounded-md border border-line-2 bg-surface-2 px-3 py-2 text-[13.5px] text-ink focus:border-gold-500 focus:bg-surface focus:outline-none"
               />
@@ -256,13 +262,17 @@ function AddVersionDialog({ onSuccess }: { onSuccess: () => void }) {
 export function AdminPolicyVersionsClient({ versions }: Props) {
   const router = useRouter();
   const [expandedId, setExpandedId] = React.useState<string | null>(null);
-  const [nowMs] = React.useState(() => Date.now());
+  const nowMs = React.useSyncExternalStore(
+    () => () => {},
+    () => Math.floor(Date.now() / 60_000) * 60_000,
+    () => null,
+  );
 
   // Sort versions descending by effectiveFrom to determine "current" = most recent past
   const sorted = [...versions].sort(
     (a, b) => new Date(b.effectiveFrom).getTime() - new Date(a.effectiveFrom).getTime(),
   );
-  const now = new Date(nowMs);
+  const now = nowMs !== null ? new Date(nowMs) : new Date(0);
   // "Current" = the most recent version whose effectiveFrom is not in the future
   const currentVersion = sorted.find((v) => new Date(v.effectiveFrom) <= now);
 

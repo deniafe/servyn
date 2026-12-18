@@ -1,5 +1,4 @@
 import "server-only";
-import { Suspense } from "react";
 import { forbidden } from "next/navigation";
 import type { Metadata } from "next";
 import { requireAdminPermission } from "@/lib/auth";
@@ -36,7 +35,7 @@ interface PageProps {
   searchParams: Promise<{ tab?: string; range?: string }>;
 }
 
-async function AnalyticsContent({ searchParams }: PageProps) {
+export default async function AdminAnalyticsPage({ searchParams }: PageProps) {
   const gate = await requireAdminPermission("admin.analytics.read");
   if (!gate.allowed) forbidden();
 
@@ -108,23 +107,4 @@ async function AnalyticsContent({ searchParams }: PageProps) {
   }
 
   return <AdminAnalyticsDashboard data={analyticsData} />;
-}
-
-export default function AdminAnalyticsPage(props: PageProps) {
-  return (
-    <Suspense
-      fallback={
-        <div className="space-y-4">
-          <div className="h-8 w-48 animate-pulse rounded-md bg-surface" />
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="h-28 animate-pulse rounded-lg bg-surface" />
-            ))}
-          </div>
-        </div>
-      }
-    >
-      <AnalyticsContent searchParams={props.searchParams} />
-    </Suspense>
-  );
 }

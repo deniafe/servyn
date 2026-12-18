@@ -37,6 +37,7 @@ import {
   type FeeConfigRow,
   type PolicyVersionRow,
 } from "@servyn/db";
+import type { FlaggedListingRow } from "./schema";
 import {
   asSupportTicketId,
   asExportJobId,
@@ -2397,6 +2398,107 @@ export function createAdminRepository(executor: DbExecutor) {
             listingStatus: row.listingStatus,
           }
         : null;
+    },
+
+    async findFlaggedListingsForAdmin(): Promise<{
+      serviceListings: FlaggedListingRow[];
+      productListings: FlaggedListingRow[];
+    }> {
+      const openListingReportTickets = await executor
+        .select({ notes: supportTickets.notes })
+        .from(supportTickets)
+        .where(
+          and(
+            eq(supportTickets.queue, "listing_reports"),
+            inArray(supportTickets.state, ["open", "in_progress"]),
+          ),
+        )
+        .limit(200);
+
+      const reportedIdSet = new Set<string>();
+      for (const ticket of openListingReportTickets) {
+        const parsedNotes = TicketNotesArraySchema.catch([]).parse(ticket.notes ?? []);
+        for (const entry of parsedNotes) {
+          if (
+            entry.subjectKind === "listing" &&
+            typeof entry.subjectId === "string" &&
+            entry.subjectId.length > 0
+          ) {
+            reportedIdSet.add(entry.subjectId);
+          }
+        }
+      }
+      const reportedIds = [...reportedIdSet];
+
+      const [flaggedServices, flaggedProducts] = await Promise.all([
+        executor
+          .select({
+            id: services.id,
+            title: services.title,
+            listingStatus: services.listingStatus,
+            createdAt: services.createdAt,
+            vendorId: services.vendorId,
+            vendorName: vendorProfiles.businessName,
+          })
+          .from(services)
+          .leftJoin(vendorProfiles, eq(services.vendorId, vendorProfiles.id))
+          .where(
+            reportedIds.length > 0
+              ? or(
+                  eq(services.listingStatus, "flagged"),
+                  eq(services.listingStatus, "edit_requested"),
+                  and(
+                    inArray(services.id, reportedIds),
+                    inArray(services.listingStatus, ["active", "paused", "draft"]),
+                  ),
+                )
+              : or(eq(services.listingStatus, "flagged"), eq(services.listingStatus, "edit_requested")),
+          )
+          .limit(100),
+        executor
+          .select({
+            id: products.id,
+            title: products.title,
+            listingStatus: products.listingStatus,
+            createdAt: products.createdAt,
+            sellerId: products.sellerId,
+            vendorName: vendorProfiles.businessName,
+          })
+          .from(products)
+          .leftJoin(vendorProfiles, eq(products.sellerId, vendorProfiles.userId))
+          .where(
+            reportedIds.length > 0
+              ? or(
+                  eq(products.listingStatus, "flagged"),
+                  eq(products.listingStatus, "edit_requested"),
+                  and(
+                    inArray(products.id, reportedIds),
+                    inArray(products.listingStatus, ["active", "paused", "draft"]),
+                  ),
+                )
+              : or(eq(products.listingStatus, "flagged"), eq(products.listingStatus, "edit_requested")),
+          )
+          .limit(100),
+      ]);
+
+      return {
+        serviceListings: flaggedServices.map((s) => ({
+          id: s.id,
+          kind: "service" as const,
+          title: s.title,
+          vendorName: s.vendorName ?? s.vendorId,
+          listingStatus: s.listingStatus,
+          createdAt: s.createdAt,
+        })),
+        productListings: flaggedProducts.map((p) => ({
+          id: p.id,
+          kind: "product" as const,
+          title: p.title,
+          vendorName: p.vendorName ?? p.sellerId,
+          listingStatus: p.listingStatus,
+          createdAt: p.createdAt,
+        })),
+      };
     },
   };
 }

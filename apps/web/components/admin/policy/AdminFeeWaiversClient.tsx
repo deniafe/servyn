@@ -310,11 +310,19 @@ export function AdminFeeWaiversClient({ waivers }: Props) {
                       <span className="text-mut">—</span>
                     )}
                   </td>
-                  <td className="px-4 py-2.5 text-mut">
-                    {new Date(w.startsOn).toLocaleDateString("en-GB")}
+                  <td className="px-4 py-2.5 text-mut" suppressHydrationWarning>
+                    {new Date(w.startsOn).toLocaleDateString("en-GB", {
+                      timeZone: "Europe/London",
+                    })}
                   </td>
-                  <td className="px-4 py-2.5 text-mut">
-                    {w.endsOn ? new Date(w.endsOn).toLocaleDateString("en-GB") : <span className="italic">Open-ended</span>}
+                  <td className="px-4 py-2.5 text-mut" suppressHydrationWarning>
+                    {w.endsOn ? (
+                      new Date(w.endsOn).toLocaleDateString("en-GB", {
+                        timeZone: "Europe/London",
+                      })
+                    ) : (
+                      <span className="italic">Open-ended</span>
+                    )}
                   </td>
                   <td className="px-4 py-2.5">
                     <RevokeWaiverDialog waiverId={w.id} onSuccess={() => router.refresh()} />

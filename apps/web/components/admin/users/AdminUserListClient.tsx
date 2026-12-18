@@ -159,8 +159,10 @@ export function AdminUserListClient({ users }: Props) {
                       {u.status}
                     </span>
                   </td>
-                  <td className="px-4 py-2.5 text-mut">
-                    {new Date(u.joinedAt).toLocaleDateString("en-GB")}
+                  <td className="px-4 py-2.5 text-mut" suppressHydrationWarning>
+                    {new Date(u.joinedAt).toLocaleDateString("en-GB", {
+                      timeZone: "Europe/London",
+                    })}
                   </td>
                   <td className="px-4 py-2.5">
                     <Link

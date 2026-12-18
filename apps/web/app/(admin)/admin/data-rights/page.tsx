@@ -1,5 +1,4 @@
 import "server-only";
-import { Suspense } from "react";
 import { forbidden } from "next/navigation";
 import type { Metadata } from "next";
 import { requireAdminPermission } from "@/lib/auth";
@@ -13,7 +12,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-async function AdminDataRightsContent() {
+export default async function AdminDataRightsPage() {
   const gate = await requireAdminPermission("admin.data_rights.manage");
   if (!gate.allowed) forbidden();
 
@@ -75,13 +74,5 @@ async function AdminDataRightsContent() {
       </div>
       <AdminDataRightsClient exportJobs={serialized} erasureRequests={serializedErasures} />
     </div>
-  );
-}
-
-export default function AdminDataRightsPage() {
-  return (
-    <Suspense fallback={<div className="h-64 animate-pulse rounded-lg bg-surface" />}>
-      <AdminDataRightsContent />
-    </Suspense>
   );
 }

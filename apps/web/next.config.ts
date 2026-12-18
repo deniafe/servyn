@@ -24,6 +24,13 @@ const nextConfig: NextConfig = {
   experimental: {
     authInterrupts: true,
   },
+  async redirects() {
+    return [
+      { source: "/account/gdpr", destination: "/account/data-export", permanent: false },
+      { source: "/account/data-rights", destination: "/account/data-export", permanent: false },
+      { source: "/admin/users/data-rights", destination: "/admin/data-rights", permanent: false },
+    ];
+  },
   transpilePackages: [
     "@servyn/core",
     "@servyn/db",

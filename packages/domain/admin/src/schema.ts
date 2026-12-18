@@ -254,3 +254,12 @@ export interface AdminDashboardChartsData {
   paymentFlow: AdminPaymentFlowPoint[];
   onboardingFunnel: AdminOnboardingFunnelPoint[];
 }
+
+export interface FlaggedListingRow {
+  id: string;
+  kind: "service" | "product";
+  title: string;
+  vendorName: string;
+  listingStatus: string;
+  createdAt: Date;
+}

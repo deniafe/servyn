@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import { forbidden } from "next/navigation";
 import type { Metadata } from "next";
 import { requireAdminPermission } from "@/lib/auth";
@@ -11,7 +10,7 @@ export const metadata: Metadata = {
   title: "Taxonomy manager — Servyn Admin",
 };
 
-async function TaxonomyContent() {
+export default async function TaxonomyPage() {
   const gate = await requireAdminPermission("admin.taxonomy.manage");
   if (!gate.allowed) forbidden();
 
@@ -43,13 +42,5 @@ async function TaxonomyContent() {
         locations={locations}
       />
     </div>
-  );
-}
-
-export default function TaxonomyPage() {
-  return (
-    <Suspense fallback={<div className="h-64 animate-pulse rounded-lg bg-surface" />}>
-      <TaxonomyContent />
-    </Suspense>
   );
 }

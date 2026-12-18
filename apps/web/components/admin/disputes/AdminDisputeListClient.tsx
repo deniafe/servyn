@@ -52,12 +52,21 @@ function pence(minor: number): string {
 }
 
 function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  return new Date(iso).toLocaleDateString("en-GB", {
+    timeZone: "Europe/London",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }
 
 export function AdminDisputeListClient({ disputes }: Props) {
   const [filter, setFilter] = React.useState<string>("all");
-  const [now] = React.useState(() => Date.now());
+  const now = React.useSyncExternalStore(
+    () => () => {},
+    () => Math.floor(Date.now() / 60_000) * 60_000,
+    () => null,
+  );
 
   const filtered = filter === "all" ? disputes : disputes.filter((d) => d.state === filter);
 
@@ -108,8 +117,14 @@ export function AdminDisputeListClient({ disputes }: Props) {
             <tbody>
               {filtered.map((d) => {
                 const pill = STATE_PILL[d.state] ?? { label: d.state, cls: "bg-line text-mut" };
-                const ageHours = Math.floor((now - new Date(d.openedAt).getTime()) / 3_600_000);
-                const urgent = (d.state === "open" || d.state === "under_review") && ageHours > 48;
+                const ageHours =
+                  now !== null
+                    ? Math.floor((now - new Date(d.openedAt).getTime()) / 3_600_000)
+                    : null;
+                const urgent =
+                  (d.state === "open" || d.state === "under_review") &&
+                  ageHours !== null &&
+                  ageHours > 48;
                 return (
                   <tr
                     key={d.id}
@@ -124,9 +139,11 @@ export function AdminDisputeListClient({ disputes }: Props) {
                     <td className="px-4 py-3 text-ink-2">{d.customerName}</td>
                     <td className="px-4 py-3 text-ink-2">{REASON_LABEL[d.reason] ?? d.reason}</td>
                     <td className="px-4 py-3 font-serif font-semibold text-ink">{pence(d.amountMinor)}</td>
-                    <td className="px-4 py-3 text-mut">{formatDate(d.openedAt)}</td>
+                    <td className="px-4 py-3 text-mut" suppressHydrationWarning>
+                      {formatDate(d.openedAt)}
+                    </td>
                     <td className={`px-4 py-3 ${urgent ? "font-semibold text-gold-600" : "text-mut"}`}>
-                      {ageHours}h
+                      {ageHours !== null ? `${ageHours}h` : "—"}
                     </td>
                     <td className="px-4 py-3">
                       <span className={`rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${pill.cls}`}>

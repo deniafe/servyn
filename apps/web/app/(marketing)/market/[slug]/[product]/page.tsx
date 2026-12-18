@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { Suspense } from "react";
 import type { Metadata } from "next";
 import { eq, getDb, liveListings } from "@servyn/db";
 import {
@@ -21,7 +20,6 @@ import { ProductGallery } from "@/components/market/ProductGallery";
 import { ProductPurchasePanel } from "@/components/market/ProductPurchasePanel";
 import { ProductReviewsSection } from "@/components/market/ProductReviewsSection";
 import { ReportListingDialog } from "@/components/market/ReportListingDialog";
-import { MarketWorkspaceSkeleton } from "@/components/ui/skeleton";
 import { createApiLogger } from "@/lib/api-guard";
 import { loadMarketplaceStatsMap, type ListingStats } from "@/lib/marketplace-stats";
 import {
@@ -197,7 +195,7 @@ async function resolveLiveProduct(slug: string): Promise<ProductPageData | null>
         row.bulkPriceMinor !== null && row.minBulkQty !== null
           ? [{ minQty: row.minBulkQty, priceMinor: row.bulkPriceMinor }]
           : [],
-      stock: row.stock ?? 20,
+      stock: row.stock ?? 0,
       photos: photos.map((url) => ({ url })),
       mockIllustrationId: null,
       categoryName: category.name,
@@ -271,7 +269,10 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug, product } = await params;
   const data = await resolveProduct(product);
-  if (!data || data.categorySlug !== slug) {
+  if (!data) {
+    notFound();
+  }
+  if (data.categorySlug !== slug) {
     return buildMetadata({
       title: "Product — Servyn African Market",
       description: "Browse African products on Servyn.",
@@ -502,29 +503,19 @@ async function ProductPageContent({
   );
 }
 
-export default function MarketProductPage({
-  params,
-}: {
-  params: Promise<{ slug: string; product: string }>;
-}) {
-  return (
-    <div id="top" className="flex min-h-screen flex-col bg-cream text-ink">
-      <SiteHeader />
-      <main className="flex-1 pt-[var(--sv-hdr-h)]">
-        <Suspense fallback={<MarketWorkspaceSkeleton />}>
-          <ProductPageContentWrapper params={params} />
-        </Suspense>
-      </main>
-      <SiteFooter />
-    </div>
-  );
-}
-
-async function ProductPageContentWrapper({
+export default async function MarketProductPage({
   params,
 }: {
   params: Promise<{ slug: string; product: string }>;
 }) {
   const { slug, product } = await params;
-  return <ProductPageContent slug={slug} product={product} />;
+  return (
+    <div id="top" className="flex min-h-screen flex-col bg-cream text-ink">
+      <SiteHeader />
+      <main className="flex-1 pt-[var(--sv-hdr-h)]">
+        <ProductPageContent slug={slug} product={product} />
+      </main>
+      <SiteFooter />
+    </div>
+  );
 }

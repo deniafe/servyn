@@ -36,7 +36,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const loc = await findLocationBySlugCached(slug);
-  if (!loc) return { title: "Not Found — Servyn" };
+  if (!loc) notFound();
 
   const providers = await loadAllProvidersForLocation(loc.name, 12);
 

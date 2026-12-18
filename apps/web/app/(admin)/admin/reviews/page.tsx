@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import { forbidden } from "next/navigation";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -19,7 +18,7 @@ export const metadata: Metadata = {
 
 const VALID_STATES: Array<ReviewModerationState> = ["pending", "published", "hidden"];
 
-async function AdminReviewsContent({
+export default async function AdminReviewsPage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -69,15 +68,5 @@ async function AdminReviewsContent({
       </div>
       <AdminReviewsClient items={items} activeState={activeState} />
     </div>
-  );
-}
-
-export default function AdminReviewsPage(props: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  return (
-    <Suspense fallback={<div className="h-96 rounded-lg bg-surface" />}>
-      <AdminReviewsContent searchParams={props.searchParams} />
-    </Suspense>
   );
 }

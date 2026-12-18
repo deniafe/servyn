@@ -210,7 +210,11 @@ export function ServiceProviderDetail({
     "Customer";
   const reduce = useReducedMotion();
   const headerReveal = useRevealMotion();
-  const [selectedOfferingId, setSelectedOfferingId] = React.useState<string | null>(null);
+  const defaultRealOfferingId =
+    provider.offerings.find((o) => o.isRealService)?.id ?? null;
+  const [selectedOfferingId, setSelectedOfferingId] = React.useState<string | null>(
+    defaultRealOfferingId,
+  );
   const selectedOffering =
     provider.offerings.find((item) => item.id === selectedOfferingId) ?? null;
   const activeRealServiceId = selectedOffering?.isRealService

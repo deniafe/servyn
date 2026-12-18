@@ -1,5 +1,4 @@
 import "server-only";
-import { Suspense } from "react";
 import { forbidden } from "next/navigation";
 import Link from "next/link";
 import { getDb } from "@servyn/db";
@@ -21,9 +20,14 @@ const STATE_LABELS: Record<SafeguardingReportDto["state"], string> = {
   closed: "Closed",
 };
 
-async function AdminSafetyContent({ state }: { state?: string }) {
+export default async function AdminSafetyPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ state?: string }>;
+}) {
   const gate = await requireAdminPermission("admin.safety.manage");
   if (!gate.allowed) forbidden();
+  const { state } = await searchParams;
 
   const db = getDb();
   const service = createSafeguardingService(db);
@@ -75,25 +79,4 @@ async function AdminSafetyContent({ state }: { state?: string }) {
       />
     </div>
   );
-}
-
-export default function AdminSafetyPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ state?: string }>;
-}) {
-  return (
-    <Suspense fallback={<div className="h-48 rounded-lg bg-surface" />}>
-      <AsyncAdminSafetyContent searchParams={searchParams} />
-    </Suspense>
-  );
-}
-
-async function AsyncAdminSafetyContent({
-  searchParams,
-}: {
-  searchParams: Promise<{ state?: string }>;
-}) {
-  const { state } = await searchParams;
-  return <AdminSafetyContent state={state} />;
 }

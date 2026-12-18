@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod/v4";
-import { createApiLogger } from "@/lib/api-guard";
+import { getClientIp } from "@servyn/observability";
+import { createApiLogger, enforceRateLimit } from "@/lib/api-guard";
+import { getCurrentIdentity } from "@/lib/auth";
 import { getStripeClient } from "@/lib/stripe";
 
 const logger = createApiLogger("api.demo.stripe.checkout");
@@ -16,6 +18,24 @@ const CheckoutRequestSchema = z.object({
 });
 
 export async function POST(request: Request): Promise<NextResponse> {
+  if (process.env["NODE_ENV"] === "production") {
+    return NextResponse.json(
+      { ok: false, error: { code: "NOT_FOUND", message: "Not found" } },
+      { status: 404 },
+    );
+  }
+
+  const current = await getCurrentIdentity();
+  if (!current) {
+    return NextResponse.json(
+      { ok: false, error: { code: "UNAUTHENTICATED", message: "Authentication required" } },
+      { status: 401 },
+    );
+  }
+
+  const rateLimitError = await enforceRateLimit("api", getClientIp(request));
+  if (rateLimitError) return rateLimitError;
+
   const body: unknown = await request.json().catch(() => null);
   const parsed = CheckoutRequestSchema.safeParse(body);
   if (!parsed.success) {
@@ -28,20 +48,6 @@ export async function POST(request: Request): Promise<NextResponse> {
   const stripeKey = process.env["STRIPE_SECRET_KEY"]?.trim();
 
   if (!stripeKey) {
-    if (process.env["NODE_ENV"] === "production") {
-      logger.error("stripe_secret_key_missing", { invoiceId: parsed.data.invoiceId });
-      return NextResponse.json(
-        {
-          ok: false,
-          error: {
-            code: "STRIPE_UNAVAILABLE",
-            message: "Stripe checkout is not configured.",
-          },
-        },
-        { status: 503 },
-      );
-    }
-
     const sessionId = `cs_test_servyn_${Date.now()}`;
     logger.info("demo_stripe_test_checkout", {
       invoiceId: parsed.data.invoiceId,
@@ -101,10 +107,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         ok: false,
         error: {
           code: "STRIPE_ERROR",
-          message:
-            err instanceof Error
-              ? err.message
-              : "Unable to reach Stripe checkout. Please try again.",
+          message: "Unable to reach Stripe checkout. Please try again.",
         },
       },
       { status: 502 },

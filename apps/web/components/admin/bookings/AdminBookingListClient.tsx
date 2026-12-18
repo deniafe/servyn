@@ -426,8 +426,10 @@ export function AdminBookingListClient({ bookings, nextCursor }: Props) {
                   <td className="px-3 py-2.5 tabular-nums text-ink-2">
                     {GBP.format(b.amountMinor / 100)}
                   </td>
-                  <td className="px-3 py-2.5 text-mut">
-                    {new Date(b.bookedAt).toLocaleDateString("en-GB")}
+                  <td className="px-3 py-2.5 text-mut" suppressHydrationWarning>
+                    {new Date(b.bookedAt).toLocaleDateString("en-GB", {
+                      timeZone: "Europe/London",
+                    })}
                   </td>
                   <td className="px-3 py-2.5">
                     <div className="flex flex-wrap items-center gap-1.5">

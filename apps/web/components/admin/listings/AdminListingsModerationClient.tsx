@@ -240,8 +240,10 @@ export function AdminListingsModerationClient({ listings }: Props) {
                     {item.listingStatus.replace(/_/g, " ")}
                   </span>
                 </td>
-                <td className="px-4 py-3 text-mut">
-                  {new Date(item.createdAt).toLocaleDateString("en-GB")}
+                <td className="px-4 py-3 text-mut" suppressHydrationWarning>
+                  {new Date(item.createdAt).toLocaleDateString("en-GB", {
+                    timeZone: "Europe/London",
+                  })}
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex flex-wrap items-center gap-1.5">
