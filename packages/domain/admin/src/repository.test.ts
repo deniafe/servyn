@@ -351,3 +351,93 @@ describe("createAdminRepository live_invoices bridging", () => {
     });
   });
 });
+
+describe("createAdminRepository admin sync fixes", () => {
+  it("flagReportedListing flags a service when matched, or falls back to product", async () => {
+    const returningServiceMock = vi.fn().mockResolvedValue([{ id: "svc-1" }]);
+    const whereServiceMock = vi.fn().mockReturnValue({ returning: returningServiceMock });
+    const setServiceMock = vi.fn().mockReturnValue({ where: whereServiceMock });
+    const updateServiceMock = vi.fn().mockReturnValue({ set: setServiceMock });
+
+    const repo1 = createAdminRepository({ update: updateServiceMock } as unknown as DbExecutor);
+    expect(await repo1.flagReportedListing("svc-1")).toBe("service");
+    expect(updateServiceMock).toHaveBeenCalledTimes(1);
+
+    const returningEmptyMock = vi.fn().mockResolvedValue([]);
+    const returningProductMock = vi.fn().mockResolvedValue([{ id: "prod-1" }]);
+    const updateProductMock = vi
+      .fn()
+      .mockReturnValueOnce({
+        set: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({ returning: returningEmptyMock }),
+        }),
+      })
+      .mockReturnValueOnce({
+        set: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({ returning: returningProductMock }),
+        }),
+      });
+
+    const repo2 = createAdminRepository({ update: updateProductMock } as unknown as DbExecutor);
+    expect(await repo2.flagReportedListing("prod-1")).toBe("product");
+    expect(updateProductMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("getAdminDashboardChartsData reads saved SLA config and returns queueBacklog", async () => {
+    const limitMock = vi.fn().mockResolvedValue([
+      {
+        metadata: {
+          config: [
+            { queue: "disputes", targetHours: 12 },
+            { queue: "verifications", targetHours: 24 },
+          ],
+        },
+      },
+    ]);
+    const orderByMock = vi.fn().mockReturnValue({ limit: limitMock });
+    const whereMock = vi.fn().mockReturnValue({ orderBy: orderByMock });
+    const fromMock = vi.fn().mockReturnValue({ where: whereMock });
+    const selectMock = vi.fn().mockReturnValue({ from: fromMock });
+
+    const executeMock = vi
+      .fn()
+      .mockResolvedValueOnce([]) // trendRes
+      .mockResolvedValueOnce([
+        {
+          disputes_open: 2,
+          disputes_breach: 1,
+          support_open: 3,
+          support_breach: 0,
+          verif_open: 5,
+          verif_breach: 2,
+          safety_open: 1,
+          safety_breach: 1,
+          reviews_open: 4,
+          reviews_breach: 0,
+        },
+      ]) // queueRes
+      .mockResolvedValueOnce([]) // paymentRes
+      .mockResolvedValueOnce([{ invited: 10, applied: 8, verified: 6, active: 4 }]); // funnelRes
+
+    const repo = createAdminRepository({
+      select: selectMock,
+      execute: executeMock,
+    } as unknown as DbExecutor);
+
+    const data = await repo.getAdminDashboardChartsData(30);
+    expect(selectMock).toHaveBeenCalledTimes(1);
+    expect(executeMock).toHaveBeenCalledTimes(4);
+    expect(data.queueBacklog.find((q) => q.queue === "Verification")).toEqual({
+      queue: "Verification",
+      open: 5,
+      slaBreached: 2,
+      href: "/admin/verification",
+    });
+    expect(data.queueBacklog.find((q) => q.queue === "Disputes")).toEqual({
+      queue: "Disputes",
+      open: 2,
+      slaBreached: 1,
+      href: "/admin/disputes",
+    });
+  });
+});

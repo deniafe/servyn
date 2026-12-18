@@ -40,6 +40,11 @@ const KIND_LABELS: Record<VerificationKindDto, { label: string; description: str
     description:
       "Written reference from a previous employer or professional contact relevant to your service category.",
   },
+  insurance: {
+    label: "Public liability insurance",
+    description:
+      "Current public liability insurance certificate covering childcare or in-person services.",
+  },
 };
 
 function ComplianceBanner({
@@ -158,9 +163,9 @@ export function VerificationPageClient({ initialData }: VerificationPageClientPr
   }
 
   const requiredKinds = data.requiredKinds;
-  const optionalKinds = (["dbs", "qualification", "reference"] as VerificationKindDto[]).filter(
-    (k) => !requiredKinds.includes(k),
-  );
+  const optionalKinds = (
+    ["dbs", "qualification", "reference", "insurance"] as VerificationKindDto[]
+  ).filter((k) => !requiredKinds.includes(k));
 
   return (
     <div className="max-w-[720px] mx-auto space-y-6">

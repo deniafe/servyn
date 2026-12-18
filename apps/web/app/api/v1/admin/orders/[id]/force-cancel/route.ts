@@ -71,6 +71,35 @@ export async function POST(
       );
     }
 
+    let stripePiSucceeded = false;
+    if (
+      payment &&
+      (payment.state === "processing" || payment.state === "requires_payment") &&
+      process.env["STRIPE_SECRET_KEY"] &&
+      payment.stripePaymentIntentId
+    ) {
+      const stripe = getStripeClient();
+      const pi = await stripe.paymentIntents.retrieve(payment.stripePaymentIntentId);
+      if (pi.status === "succeeded") {
+        stripePiSucceeded = true;
+      } else if (
+        pi.status === "requires_payment_method" ||
+        pi.status === "requires_confirmation" ||
+        pi.status === "requires_action" ||
+        pi.status === "processing" ||
+        pi.status === "requires_capture"
+      ) {
+        try {
+          await stripe.paymentIntents.cancel(pi.id);
+        } catch (cancelErr) {
+          const msg = cancelErr instanceof Error ? cancelErr.message : String(cancelErr);
+          if (!msg.toLowerCase().includes("unexpected_state")) {
+            throw cancelErr;
+          }
+        }
+      }
+    }
+
     let pendingPaymentState: PaymentState | null = null;
     await db.transaction(async (tx) => {
       await tx
@@ -78,18 +107,36 @@ export async function POST(
         .set({ status: "cancelled", updatedAt: new Date() })
         .where(eq(orders.id, id));
 
-      if (
-        payment &&
-        requestedRefundMinor > 0 &&
-        (payment.state === "held" || payment.state === "releasable")
-      ) {
-        pendingPaymentState = transitionPayment(payment.state as PaymentState, {
-          type: "refund_initiated",
-        });
-        await tx
-          .update(payments)
-          .set({ state: pendingPaymentState, updatedAt: new Date() })
-          .where(eq(payments.id, payment.id));
+      if (payment) {
+        if (
+          requestedRefundMinor > 0 &&
+          (payment.state === "held" || payment.state === "releasable")
+        ) {
+          pendingPaymentState = transitionPayment(payment.state as PaymentState, {
+            type: "refund_initiated",
+          });
+          await tx
+            .update(payments)
+            .set({ state: pendingPaymentState, updatedAt: new Date() })
+            .where(eq(payments.id, payment.id));
+        } else if (
+          payment.state === "processing" &&
+          stripePiSucceeded &&
+          requestedRefundMinor > 0
+        ) {
+          const heldState = transitionPayment(payment.state, { type: "payment_captured" });
+          pendingPaymentState = transitionPayment(heldState, { type: "refund_initiated" });
+          await tx
+            .update(payments)
+            .set({ state: pendingPaymentState, heldAt: new Date(), updatedAt: new Date() })
+            .where(eq(payments.id, payment.id));
+        } else if (payment.state === "processing" || payment.state === "requires_payment") {
+          const failedState = transitionPayment(payment.state, { type: "payment_failed" });
+          await tx
+            .update(payments)
+            .set({ state: failedState, updatedAt: new Date() })
+            .where(eq(payments.id, payment.id));
+        }
       }
 
       await tx.insert(auditLog).values({
@@ -114,14 +161,21 @@ export async function POST(
       }
 
       if (process.env["STRIPE_SECRET_KEY"] && payment.stripePaymentIntentId) {
-        await getStripeClient().refunds.create(
-          {
-            payment_intent: payment.stripePaymentIntentId,
-            amount: requestedRefundMinor,
-            metadata: { orderId: id, actorId, reason: "admin_force_cancel_order" },
-          },
-          { idempotencyKey: `admin-force-cancel-order-${id}-${payment.id}` },
-        );
+        try {
+          await getStripeClient().refunds.create(
+            {
+              payment_intent: payment.stripePaymentIntentId,
+              amount: requestedRefundMinor,
+              metadata: { orderId: id, actorId, reason: "admin_force_cancel_order" },
+            },
+            { idempotencyKey: `admin-force-cancel-order-${id}-${payment.id}` },
+          );
+        } catch (stripeErr) {
+          const msg = stripeErr instanceof Error ? stripeErr.message : String(stripeErr);
+          if (!msg.toLowerCase().includes("already been refunded")) {
+            throw stripeErr;
+          }
+        }
       }
 
       const settledState = transitionPayment(pendingPaymentState, { type: "refund_completed" });

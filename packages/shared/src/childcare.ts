@@ -30,7 +30,7 @@ export type ChildcareDetails = z.infer<typeof ChildcareDetailsSchema>;
 // POST /api/v1/safeguarding-reports
 
 export const SafeguardingReportSchema = z.object({
-  bookingId: z.string().min(1),
+  bookingId: z.string().trim().min(1).optional(),
   description: z.string().trim().min(10).max(5000),
   // R2 private bucket keys for any supporting attachments (optional)
   attachmentKeys: z.array(z.string()).max(5).optional(),
@@ -46,7 +46,7 @@ export type SafeguardingReportStateUpdate = z.infer<typeof SafeguardingReportSta
 // API response DTO
 export const SafeguardingReportDtoSchema = z.object({
   id: z.string(),
-  bookingId: z.string(),
+  bookingId: z.string().nullable(),
   reporterId: z.string(),
   description: z.string(),
   state: z.enum(["open", "under_review", "resolved", "closed"]),

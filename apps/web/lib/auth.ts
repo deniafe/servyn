@@ -196,11 +196,12 @@ export async function requireAuth(): Promise<CurrentSessionIdentity> {
 
 export async function requireRole(
   role: RoleContext,
-  _options: { returnTo?: string } = {},
+  options: { returnTo?: string } = {},
 ): Promise<
   | { allowed: true; session: CurrentSessionIdentity }
   | { allowed: false; status: 403; session: CurrentSessionIdentity }
 > {
+  void options;
   const session = await requireAuth();
   if (session.impersonatedBy && role !== "customer") {
     redirect("/dashboard");

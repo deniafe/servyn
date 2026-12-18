@@ -361,36 +361,46 @@ export function VendorBookingsClient({
                             Accept / Decline
                           </button>
                         )}
-                        {(booking.status === "accepted" || booking.status === "confirmed") && (
+                        {(booking.status === "accepted" ||
+                          booking.status === "confirmed" ||
+                          booking.status === "in_progress") && (
                           <>
-                            <button
-                              type="button"
-                              onClick={() => openBookingAction("propose", booking)}
-                              className="flex w-full cursor-pointer items-center px-4 py-2 text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink"
-                            >
-                              Propose new time
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openBookingAction("complete", booking)}
-                              className="flex w-full cursor-pointer items-center px-4 py-2 text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink"
-                            >
-                              Mark complete
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openBookingAction("no-show", booking)}
-                              className="flex w-full cursor-pointer items-center px-4 py-2 text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink"
-                            >
-                              Report no-show
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openBookingAction("cancel", booking)}
-                              className="flex w-full cursor-pointer items-center px-4 py-2 text-[13px] text-blush-d hover:bg-surface-2"
-                            >
-                              Cancel booking
-                            </button>
+                            {(booking.status === "accepted" || booking.status === "confirmed") && (
+                              <button
+                                type="button"
+                                onClick={() => openBookingAction("propose", booking)}
+                                className="flex w-full cursor-pointer items-center px-4 py-2 text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink"
+                              >
+                                Propose new time
+                              </button>
+                            )}
+                            {(booking.status === "confirmed" || booking.status === "in_progress") && (
+                              <button
+                                type="button"
+                                onClick={() => openBookingAction("complete", booking)}
+                                className="flex w-full cursor-pointer items-center px-4 py-2 text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink"
+                              >
+                                Mark complete
+                              </button>
+                            )}
+                            {booking.status === "confirmed" && (
+                              <button
+                                type="button"
+                                onClick={() => openBookingAction("no-show", booking)}
+                                className="flex w-full cursor-pointer items-center px-4 py-2 text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink"
+                              >
+                                Report no-show
+                              </button>
+                            )}
+                            {(booking.status === "accepted" || booking.status === "confirmed") && (
+                              <button
+                                type="button"
+                                onClick={() => openBookingAction("cancel", booking)}
+                                className="flex w-full cursor-pointer items-center px-4 py-2 text-[13px] text-blush-d hover:bg-surface-2"
+                              >
+                                Cancel booking
+                              </button>
+                            )}
                           </>
                         )}
                         <Link

@@ -1,9 +1,9 @@
 import { Suspense } from "react";
+import { forbidden } from "next/navigation";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Star } from "lucide-react";
 import { requireAdminPermission } from "@/lib/auth";
-import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 import { getDb } from "@servyn/db";
 import { createReviewsRepository } from "@servyn/domain-reviews";
 import type { ReviewModerationState } from "@servyn/domain-reviews";
@@ -25,7 +25,7 @@ async function AdminReviewsContent({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const gate = await requireAdminPermission("admin.reviews.moderate");
-  if (!gate.allowed) return <AdminForbiddenCard />;
+  if (!gate.allowed) forbidden();
 
   const sp = await searchParams;
   const rawState = typeof sp["state"] === "string" ? sp["state"] : "pending";

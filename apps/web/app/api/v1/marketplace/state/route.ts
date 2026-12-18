@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import {
   asc,
+  conversations as orderConversations,
+  customerProfiles,
   desc,
   eq,
   getDb,
@@ -9,7 +11,10 @@ import {
   liveInvoices,
   liveMessages,
   liveReviews,
+  messages as orderMessages,
   or,
+  orders,
+  vendorProfiles,
 } from "@servyn/db";
 import { getCurrentIdentity } from "@/lib/auth";
 import { canAutoReleaseAt48h } from "@/lib/payout-rules";
@@ -94,6 +99,77 @@ export async function GET(): Promise<NextResponse> {
           invoiceId: m.invoiceId ?? undefined,
         })),
     }));
+
+    // Bridge order conversations (`conversations` / `messages` tables) into `/messages` & `/seller/messages`
+    const orderConvRows = await db
+      .select({
+        convId: orderConversations.id,
+        orderId: orders.id,
+        customerId: orders.customerId,
+        sellerId: orders.sellerId,
+        createdAt: orderConversations.createdAt,
+      })
+      .from(orderConversations)
+      .innerJoin(orders, eq(orderConversations.orderId, orders.id))
+      .where(or(eq(orders.customerId, userId), eq(orders.sellerId, userId)));
+
+    if (orderConvRows.length > 0) {
+      const orderConvIds = orderConvRows.map((r) => r.convId);
+      const userIds = Array.from(
+        new Set(orderConvRows.flatMap((r) => [r.customerId, r.sellerId])),
+      );
+
+      const [orderMsgRows, cpRows, vpRows] = await Promise.all([
+        db
+          .select()
+          .from(orderMessages)
+          .where(inArray(orderMessages.conversationId, orderConvIds))
+          .orderBy(asc(orderMessages.createdAt)),
+        db
+          .select({ userId: customerProfiles.userId, displayName: customerProfiles.displayName })
+          .from(customerProfiles)
+          .where(inArray(customerProfiles.userId, userIds)),
+        db
+          .select({ userId: vendorProfiles.userId, businessName: vendorProfiles.businessName, slug: vendorProfiles.slug })
+          .from(vendorProfiles)
+          .where(inArray(vendorProfiles.userId, userIds)),
+      ]);
+
+      const cpMap = new Map(cpRows.map((c) => [c.userId, c.displayName]));
+      const vpMap = new Map(vpRows.map((v) => [v.userId, v]));
+
+      for (const oc of orderConvRows) {
+        const vp = vpMap.get(oc.sellerId);
+        const providerName = vp?.businessName ?? "Seller";
+        const customerName = cpMap.get(oc.customerId) ?? "Customer";
+        const msgs = orderMsgRows
+          .filter((m) => m.conversationId === oc.convId)
+          .map((m) => ({
+            id: m.id,
+            sender: (m.senderId === oc.sellerId ? "provider" : "customer") as "customer" | "provider",
+            senderName: m.senderId === oc.sellerId ? providerName : customerName,
+            text: m.redacted ? "[Message redacted by Servyn moderation]" : (m.body ?? ""),
+            at: m.createdAt.toISOString(),
+            invoiceId: undefined,
+          }));
+        const lastMsgAt = msgs[msgs.length - 1]?.at ?? oc.createdAt.toISOString();
+        conversations.push({
+          id: oc.convId,
+          kind: "product" as const,
+          listingId: oc.orderId,
+          providerName,
+          providerSlug: vp?.slug ?? "",
+          providerUserId: oc.sellerId,
+          customerUserId: oc.customerId,
+          listingTitle: `Order #${oc.orderId.slice(0, 8).toUpperCase()}`,
+          area: "Order chat",
+          customerName,
+          updatedAt: lastMsgAt,
+          messages: msgs,
+        });
+      }
+      conversations.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    }
 
     const now = new Date();
     for (const inv of invRows) {

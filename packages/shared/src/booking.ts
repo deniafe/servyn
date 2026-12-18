@@ -82,8 +82,12 @@ export const BookingActionSchema = z.discriminatedUnion("action", [
     ]),
     description: z.string().min(1).max(2000),
   }),
-  z.object({ action: z.literal("no_show") }),
-  z.object({ action: z.literal("reschedule_propose"), proposedAt: isoDateTimeSchema }),
+  z.object({ action: z.literal("no_show"), evidence: z.string().max(2000).optional() }),
+  z.object({
+    action: z.literal("reschedule_propose"),
+    proposedAt: isoDateTimeSchema,
+    note: z.string().max(500).optional(),
+  }),
   z.object({ action: z.literal("reschedule_confirm"), newScheduledAt: isoDateTimeSchema }),
 ]);
 export type BookingActionInput = z.infer<typeof BookingActionSchema>;

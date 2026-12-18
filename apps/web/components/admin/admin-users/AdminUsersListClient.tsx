@@ -623,7 +623,7 @@ export function AdminUsersListClient({ users, invitations, currentUserId }: Prop
           <table className="w-full text-[13.5px]">
             <thead>
               <tr className="bg-leaf-900">
-                {["Email", "Roles", "Status", "Promoted by", "Joined", "Actions"].map((h) => (
+                {["Email", "Roles", "Status", "Security", "Promoted by", "Joined", "Actions"].map((h) => (
                   <th
                     key={h}
                     className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-[0.08em] text-gold-300"
@@ -667,6 +667,11 @@ export function AdminUsersListClient({ users, invitations, currentUserId }: Prop
                         className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold capitalize ${u.status === "active" ? "bg-mint text-mint-d" : "bg-blush text-blush-d"}`}
                       >
                         {u.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <span className="rounded-full bg-leaf-50 px-2.5 py-0.5 text-[11px] font-semibold text-leaf-700">
+                        Google OAuth
                       </span>
                     </td>
                     <td className="px-4 py-2.5 text-ink-2">

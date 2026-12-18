@@ -36,6 +36,7 @@ import {
   createIdentityRepository,
   canPublishEnhancedListing,
 } from "@servyn/domain-identity";
+import { createNotificationsRepository } from "@servyn/domain-notifications";
 import {
   computeFee,
   createPaymentsRepository,
@@ -246,6 +247,30 @@ export async function createBookingOrchestrated(
       vendorId: svc.vendorId as string,
       dates: [booking.scheduledAt.toISOString().slice(0, 10)],
     });
+
+    try {
+      const vendorProfile = await createVendorRepository(getDb()).findVendorProfileById(
+        svc.vendorId as string,
+      );
+      if (vendorProfile?.userId) {
+        await createNotificationsRepository(getDb()).insertNotification({
+          userId: vendorProfile.userId,
+          channel: "in_app",
+          type: "booking_requested",
+          payload: {
+            title: "New booking request",
+            body: `You have a new booking request for ${svc.title}.`,
+            url: `/vendor/bookings/${booking.id as string}`,
+          },
+          readAt: null,
+        });
+      }
+    } catch (notifErr) {
+      logger.warn("booking created in-app notification failed", {
+        bookingId: booking.id,
+        error: notifErr instanceof Error ? notifErr.message : String(notifErr),
+      });
+    }
 
     await storeIdempotencyResult("bookings.create", options.idempotencyKey, booking.id);
 
@@ -499,9 +524,86 @@ export async function performBookingAction(
     });
   }
 
+  if (event.type === "vendor_accept" || event.type === "vendor_decline" || event.type === "reschedule_proposed") {
+    try {
+      const notifRepo = createNotificationsRepository(db);
+      if (event.type === "vendor_accept") {
+        await notifRepo.insertNotification({
+          userId: booking.customerId,
+          channel: "in_app",
+          type: "booking_accepted",
+          payload: {
+            title: "Booking accepted",
+            body: "Your booking request was accepted. Complete payment to confirm your slot.",
+            url: `/bookings/${booking.id as string}`,
+          },
+          readAt: null,
+        });
+      } else if (event.type === "vendor_decline") {
+        await notifRepo.insertNotification({
+          userId: booking.customerId,
+          channel: "in_app",
+          type: "booking_declined",
+          payload: {
+            title: "Booking declined",
+            body: "Your booking request was declined by the provider.",
+            url: `/bookings/${booking.id as string}`,
+          },
+          readAt: null,
+        });
+      } else {
+        const isCustomerActor = (actor.userId as string) === (booking.customerId as string);
+        const vendorProfile = await createVendorRepository(db).findVendorProfileById(
+          booking.vendorId as string,
+        );
+        const targetUserId = isCustomerActor ? vendorProfile?.userId : booking.customerId;
+        if (targetUserId) {
+          await notifRepo.insertNotification({
+            userId: targetUserId,
+            channel: "in_app",
+            type: "booking_reschedule_proposed",
+            payload: {
+              title: "New time proposed",
+              body: "A new time was proposed for your booking.",
+              url: isCustomerActor
+                ? `/vendor/bookings/${booking.id as string}`
+                : `/bookings/${booking.id as string}`,
+            },
+            readAt: null,
+          });
+        }
+      }
+    } catch (notifErr) {
+      logger.warn("booking action in-app notification failed", {
+        bookingId: booking.id,
+        action: action.action,
+        error: notifErr instanceof Error ? notifErr.message : String(notifErr),
+      });
+    }
+  }
+
   // ── U15 post-commit hooks ────────────────────────────────────────────────
 
   if (event.type === "mark_complete" && updated.status === "vendor_complete" && autoReleaseAt) {
+    try {
+      await createNotificationsRepository(db).insertNotification({
+        userId: booking.customerId,
+        channel: "in_app",
+        type: "booking_vendor_complete",
+        payload: {
+          title: "Service marked complete",
+          body: "Your provider marked the service complete. Confirm completion or report an issue within 48 hours.",
+          url: `/bookings/${booking.id as string}/completion`,
+        },
+        readAt: null,
+      });
+    } catch (notifErr) {
+      logger.warn("mark_complete in-app notification failed", {
+        bookingId: booking.id,
+        error: notifErr instanceof Error ? notifErr.message : String(notifErr),
+      });
+    }
+
     // Schedule the delayed Inngest function best-effort after commit; the
     // deadline is already persisted in payments.auto_release_at (U30 backstop).
     try {
@@ -644,7 +746,13 @@ function buildEventMetadata(action: BookingActionInput): BookingEventMetadata | 
     return action.reason ? { reason: action.reason } : undefined;
   }
   if (action.action === "reschedule_propose") {
-    return { proposedAt: action.proposedAt };
+    return {
+      proposedAt: action.proposedAt,
+      ...(action.note ? { note: action.note } : {}),
+    };
+  }
+  if (action.action === "no_show") {
+    return action.evidence ? { evidence: action.evidence } : undefined;
   }
   if (action.action === "reschedule_confirm") {
     return { confirmedAt: action.newScheduledAt, reason: "Reschedule confirmed" };
@@ -703,7 +811,7 @@ export async function captureTestPayment(
   bookingId: string,
   customerId: string,
 ): Promise<Booking> {
-  if (!isTestPaymentsEnabled() || (await getFeatureFlag("payments.protected_release"))) {
+  if (!isTestPaymentsEnabled() || (await getFeatureFlag("payments.protected_release", customerId))) {
     throw new AppError("CONFLICT", "Card payments are not enabled yet.", 409, {
       code: "payments_disabled",
     });

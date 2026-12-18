@@ -10,6 +10,7 @@ import {
   feeConfig,
   policyVersions,
   users,
+  customerProfiles,
   vendorProfiles,
   vendorInvitations,
   adminInvitations,
@@ -71,6 +72,7 @@ import {
   type AuditLogMetadata,
   type FeeConfigData,
   type SlaConfig,
+  type SlaQueue,
   type TicketNote,
   type AdminVendorRow,
   type AdminVendorDetail,
@@ -332,6 +334,64 @@ export function createAdminRepository(executor: DbExecutor) {
         .where(eq(supportTickets.id, id))
         .limit(1);
       return row ? mapSupportTicket(row) : null;
+    },
+
+    async findSupportTicketDetailById(
+      id: SupportTicketId,
+    ): Promise<(SupportTicket & { assignedAdminId: string | null; reporterEmail: string | null }) | null> {
+      const [row] = await executor
+        .select({
+          ticket: supportTickets,
+          reporterEmail: users.email,
+          reporterStatus: users.status,
+        })
+        .from(supportTickets)
+        .leftJoin(users, eq(supportTickets.userId, users.id))
+        .where(eq(supportTickets.id, id))
+        .limit(1);
+      if (!row) return null;
+      return {
+        ...mapSupportTicket(row.ticket),
+        assignedAdminId: row.ticket.assignedAdminId ?? null,
+        reporterEmail:
+          row.reporterStatus === "deleted" ? null : (row.reporterEmail ?? null),
+      };
+    },
+
+    async assignSupportTicketAdmin(
+      id: SupportTicketId,
+      assignedAdminId: string | null,
+      actorId: string,
+    ): Promise<SupportTicket> {
+      const nextFallbackState = assignedAdminId ? "in_progress" : "open";
+      const [row] = await executor
+        .update(supportTickets)
+        .set({
+          assignedAdminId,
+          state: sql`CASE WHEN ${supportTickets.state} = 'resolved' THEN 'resolved' ELSE ${nextFallbackState} END`,
+          updatedAt: new Date(),
+        })
+        .where(eq(supportTickets.id, id))
+        .returning();
+      if (!row) throw new Error("Support ticket update returned no row");
+      await executor.insert(auditLog).values({
+        id: newUlid(),
+        actorId,
+        action: "support.assign_admin",
+        resourceType: "support_ticket",
+        resourceId: id,
+        metadata: { assignedAdminId },
+        at: Date.now(),
+      });
+      return mapSupportTicket(row);
+    },
+
+    async listAdminAssignees(): Promise<Array<{ id: string; email: string }>> {
+      return executor
+        .select({ id: users.id, email: users.email })
+        .from(users)
+        .where(and(eq(users.isAdmin, true), eq(users.status, "active")))
+        .orderBy(users.email);
     },
 
     async updateSupportTicketState(
@@ -944,25 +1004,50 @@ export function createAdminRepository(executor: DbExecutor) {
 
     async flagListing(
       listingId: string,
-      _kind: "service" | "product",
+      kind: "service" | "product",
       actorId: string,
       reason: string,
     ): Promise<void> {
       await executor.transaction(async (tx) => {
-        await tx
-          .update(services)
-          .set({ listingStatus: "flagged", updatedAt: new Date() })
-          .where(eq(services.id, listingId));
+        if (kind === "service") {
+          await tx
+            .update(services)
+            .set({ listingStatus: "flagged", updatedAt: new Date() })
+            .where(eq(services.id, listingId));
+        } else {
+          await tx
+            .update(products)
+            .set({ listingStatus: "flagged", updatedAt: new Date() })
+            .where(eq(products.id, listingId));
+        }
         await tx.insert(auditLog).values({
           id: newUlid(),
           actorId,
           action: "listing.flag",
-          resourceType: "service",
+          resourceType: kind,
           resourceId: listingId,
           metadata: { reason },
           at: Date.now(),
         });
       });
+    },
+
+    async flagReportedListing(listingId: string): Promise<"service" | "product" | null> {
+      const updatedServices = await executor
+        .update(services)
+        .set({ listingStatus: "flagged", updatedAt: new Date() })
+        .where(and(eq(services.id, listingId), inArray(services.listingStatus, ["active", "paused", "draft"])))
+        .returning({ id: services.id });
+      if (updatedServices.length > 0) return "service";
+
+      const updatedProducts = await executor
+        .update(products)
+        .set({ listingStatus: "flagged", updatedAt: new Date() })
+        .where(and(eq(products.id, listingId), inArray(products.listingStatus, ["active", "paused", "draft"])))
+        .returning({ id: products.id });
+      if (updatedProducts.length > 0) return "product";
+
+      return null;
     },
 
     async moderateListing(
@@ -972,15 +1057,24 @@ export function createAdminRepository(executor: DbExecutor) {
       reason: string,
     ): Promise<void> {
       await executor.transaction(async (tx) => {
-        await tx
+        const updatedServices = await tx
           .update(services)
           .set({ listingStatus: newStatus, updatedAt: new Date() })
-          .where(eq(services.id, listingId));
+          .where(eq(services.id, listingId))
+          .returning({ id: services.id });
+        let resourceType: "service" | "product" = "service";
+        if (updatedServices.length === 0) {
+          await tx
+            .update(products)
+            .set({ listingStatus: newStatus, updatedAt: new Date() })
+            .where(eq(products.id, listingId));
+          resourceType = "product";
+        }
         await tx.insert(auditLog).values({
           id: newUlid(),
           actorId,
           action: `listing.${newStatus}`,
-          resourceType: "service",
+          resourceType,
           resourceId: listingId,
           metadata: { reason },
           at: Date.now(),
@@ -1754,22 +1848,35 @@ export function createAdminRepository(executor: DbExecutor) {
       }
 
       await executor.transaction(async (tx) => {
+        const anonEmail = `deleted-${userId}@anonymised.servyn.local`;
+        const anonClerkId = `deleted_${userId}`;
         await tx
           .update(users)
           .set({
             status: "deleted",
+            email: anonEmail,
+            phone: null,
+            clerkUserId: anonClerkId,
             isAdmin: false,
             adminRoles: [],
             updatedAt: new Date(),
           })
           .where(eq(users.id, userId));
+        await tx
+          .update(customerProfiles)
+          .set({ displayName: "Deleted User" })
+          .where(eq(customerProfiles.userId, userId));
+        await tx
+          .update(vendorProfiles)
+          .set({ businessName: "Deleted Business" })
+          .where(eq(vendorProfiles.userId, userId));
         await tx.insert(auditLog).values({
           id: newUlid(),
           actorId,
           action: "user.delete",
           resourceType: "user",
           resourceId: userId,
-          metadata: { email: target.email },
+          metadata: { anonymised: true },
           at: Date.now(),
         });
       });
@@ -1875,15 +1982,31 @@ export function createAdminRepository(executor: DbExecutor) {
     }> {
       const result = await executor.execute(sql`
         SELECT
-          (SELECT COUNT(*) FROM disputes WHERE state IN ('open', 'under_review'))::int AS open_disputes,
-          (SELECT EXTRACT(EPOCH FROM (NOW() - MIN(created_at))) / 3600 FROM disputes WHERE state IN ('open', 'under_review')) AS oldest_open_dispute_hours,
+          (
+            (SELECT COUNT(*) FROM disputes WHERE state IN ('open', 'under_review')) +
+            (SELECT COUNT(*) FROM live_invoices WHERE status = 'disputed')
+          )::int AS open_disputes,
+          (
+            SELECT EXTRACT(EPOCH FROM (NOW() - MIN(opened))) / 3600
+            FROM (
+              SELECT created_at AS opened FROM disputes WHERE state IN ('open', 'under_review')
+              UNION ALL
+              SELECT COALESCE(disputed_at, created_at) AS opened FROM live_invoices WHERE status = 'disputed'
+            ) open_d
+          ) AS oldest_open_dispute_hours,
           (SELECT COUNT(*) FROM verifications WHERE state = 'pending')::int AS pending_verifications,
           (SELECT COUNT(*) FROM safeguarding_reports WHERE state IN ('open', 'under_review'))::int AS open_safeguarding,
           (SELECT COUNT(*) FROM reviews WHERE moderation_state = 'pending')::int AS pending_reviews,
           (SELECT COUNT(*) FROM support_tickets WHERE state IN ('open', 'in_progress'))::int AS open_support_tickets,
           (SELECT COUNT(*) FROM support_tickets WHERE queue = 'listing_reports' AND state IN ('open', 'in_progress'))::int AS open_user_reports,
-          COALESCE((SELECT SUM(amount_minor) FROM payments WHERE state = 'held'), 0)::bigint AS payments_held_minor,
-          COALESCE((SELECT SUM(amount_minor) FROM payments WHERE state = 'released' AND released_at >= date_trunc('day', NOW())), 0)::bigint AS payments_released_today_minor
+          (
+            COALESCE((SELECT SUM(amount_minor) FROM payments WHERE state = 'held'), 0) +
+            COALESCE((SELECT SUM(total_minor) FROM live_invoices WHERE status = 'paid_held'), 0)
+          )::bigint AS payments_held_minor,
+          (
+            COALESCE((SELECT SUM(amount_minor) FROM payments WHERE state = 'released' AND released_at >= date_trunc('day', NOW())), 0) +
+            COALESCE((SELECT SUM(total_minor) FROM live_invoices WHERE status = 'released' AND released_at >= date_trunc('day', NOW())), 0)
+          )::bigint AS payments_released_today_minor
       `);
 
       // Neon/pg driver returns { rows: [...] } or the rows array directly — handle both
@@ -2022,6 +2145,35 @@ export function createAdminRepository(executor: DbExecutor) {
     async getAdminDashboardChartsData(days = 30): Promise<AdminDashboardChartsData> {
       const safeDays = Math.max(7, Math.min(90, Math.floor(days)));
 
+      const slaRows = await executor
+        .select()
+        .from(auditLog)
+        .where(and(eq(auditLog.resourceType, "sla_config"), eq(auditLog.resourceId, "current")))
+        .orderBy(desc(auditLog.at))
+        .limit(1)
+        .catch(() => [] as AuditLogRow[]);
+
+      const rawMeta = slaRows[0]?.metadata;
+      const rawConfig =
+        typeof rawMeta === "object" && rawMeta !== null && "config" in rawMeta
+          ? rawMeta.config
+          : undefined;
+      const parsedSla = rawConfig !== undefined ? SlaConfigSchema.catch([]).parse(rawConfig) : [];
+      const slaMap = new Map<SlaQueue, number>();
+      for (const entry of parsedSla) {
+        const clamped = Math.max(1, Math.min(720, Math.floor(entry.targetHours)));
+        slaMap.set(entry.queue, clamped);
+      }
+
+      const disputesHours = slaMap.get("disputes") ?? 48;
+      const verifHours = slaMap.get("verifications") ?? 72;
+      const safetyHours = slaMap.get("safeguarding") ?? 12;
+      const supportGeneralHours = slaMap.get("support_general") ?? 24;
+      const supportPaymentsHours = slaMap.get("support_payments") ?? 24;
+      const supportSafetyHours = slaMap.get("support_safety") ?? 24;
+      const supportTechnicalHours = slaMap.get("support_technical") ?? 24;
+      const reviewsHours = 48;
+
       const [trendRes, queueRes, paymentRes, funnelRes] = await Promise.all([
         executor.execute(sql`
           WITH days AS (
@@ -2061,26 +2213,50 @@ export function createAdminRepository(executor: DbExecutor) {
         `),
         executor.execute(sql`
           SELECT
-            (SELECT COUNT(*)::int FROM disputes WHERE state IN ('open', 'under_review')) AS disputes_open,
-            (SELECT COUNT(*)::int FROM disputes WHERE state IN ('open', 'under_review') AND opened_at < NOW() - INTERVAL '48 hours') AS disputes_breach,
+            (
+              (SELECT COUNT(*)::int FROM disputes WHERE state IN ('open', 'under_review')) +
+              (SELECT COUNT(*)::int FROM live_invoices WHERE status = 'disputed')
+            ) AS disputes_open,
+            (
+              (SELECT COUNT(*)::int FROM disputes WHERE state IN ('open', 'under_review') AND opened_at < NOW() - (${disputesHours}::int * INTERVAL '1 hour')) +
+              (SELECT COUNT(*)::int FROM live_invoices WHERE status = 'disputed' AND COALESCE(disputed_at, created_at) < NOW() - (${disputesHours}::int * INTERVAL '1 hour'))
+            ) AS disputes_breach,
             (SELECT COUNT(*)::int FROM support_tickets WHERE state IN ('open', 'in_progress')) AS support_open,
-            (SELECT COUNT(*)::int FROM support_tickets WHERE state IN ('open', 'in_progress') AND created_at < NOW() - INTERVAL '24 hours') AS support_breach,
-            (SELECT COUNT(*)::int FROM vendor_profiles WHERE verification_status = 'pending') AS verif_open,
-            (SELECT COUNT(*)::int FROM vendor_profiles WHERE verification_status = 'pending' AND updated_at < NOW() - INTERVAL '72 hours') AS verif_breach,
+            (SELECT COUNT(*)::int FROM support_tickets WHERE state IN ('open', 'in_progress') AND created_at < NOW() - ((CASE queue WHEN 'payments' THEN ${supportPaymentsHours}::int WHEN 'safety' THEN ${supportSafetyHours}::int WHEN 'technical' THEN ${supportTechnicalHours}::int ELSE ${supportGeneralHours}::int END) * INTERVAL '1 hour')) AS support_breach,
+            (SELECT COUNT(*)::int FROM verifications WHERE state = 'pending') AS verif_open,
+            (SELECT COUNT(*)::int FROM verifications WHERE state = 'pending' AND created_at < NOW() - (${verifHours}::int * INTERVAL '1 hour')) AS verif_breach,
             (SELECT COUNT(*)::int FROM safeguarding_reports WHERE state IN ('open', 'under_review')) AS safety_open,
-            (SELECT COUNT(*)::int FROM safeguarding_reports WHERE state IN ('open', 'under_review') AND created_at < NOW() - INTERVAL '12 hours') AS safety_breach,
+            (SELECT COUNT(*)::int FROM safeguarding_reports WHERE state IN ('open', 'under_review') AND created_at < NOW() - (${safetyHours}::int * INTERVAL '1 hour')) AS safety_breach,
             (SELECT COUNT(*)::int FROM reviews WHERE moderation_state = 'pending') AS reviews_open,
-            (SELECT COUNT(*)::int FROM reviews WHERE moderation_state = 'pending' AND created_at < NOW() - INTERVAL '48 hours') AS reviews_breach
+            (SELECT COUNT(*)::int FROM reviews WHERE moderation_state = 'pending' AND created_at < NOW() - (${reviewsHours}::int * INTERVAL '1 hour')) AS reviews_breach
         `),
         executor.execute(sql`
+          WITH combined AS (
+            SELECT created_at, state, amount_minor
+            FROM payments
+            WHERE created_at >= CURRENT_DATE - (${safeDays}::int * INTERVAL '1 day')
+            UNION ALL
+            SELECT
+              created_at,
+              CASE status
+                WHEN 'paid_held' THEN 'held'
+                WHEN 'delivered' THEN 'releasable'
+                WHEN 'released' THEN 'released'
+                WHEN 'refunded' THEN 'refunded'
+                ELSE 'other'
+              END AS state,
+              total_minor AS amount_minor
+            FROM live_invoices
+            WHERE created_at >= CURRENT_DATE - (${safeDays}::int * INTERVAL '1 day')
+              AND status IN ('paid_held', 'delivered', 'released', 'refunded')
+          )
           SELECT
             TO_CHAR(DATE_TRUNC('week', created_at)::date, 'DD Mon') AS label,
             DATE_TRUNC('week', created_at)::date AS week_start,
             COALESCE(SUM(CASE WHEN state IN ('held', 'releasable') THEN amount_minor ELSE 0 END), 0)::bigint AS held_minor,
             COALESCE(SUM(CASE WHEN state = 'released' THEN amount_minor ELSE 0 END), 0)::bigint AS released_minor,
             COALESCE(SUM(CASE WHEN state IN ('refund_pending', 'refunded') THEN amount_minor ELSE 0 END), 0)::bigint AS refunded_minor
-          FROM payments
-          WHERE created_at >= CURRENT_DATE - (${safeDays}::int * INTERVAL '1 day')
+          FROM combined
           GROUP BY 1, 2
           ORDER BY 2 ASC
         `),

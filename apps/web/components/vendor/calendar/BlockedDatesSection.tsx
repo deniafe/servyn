@@ -11,6 +11,10 @@ interface BlockedDatesSectionProps {
   mode: "block" | "override";
   /** Active booking dates for conflict indicators */
   activeBookingDates?: string[];
+  /** Existing blocked dates */
+  blockedDates?: string[];
+  /** Existing custom override dates */
+  overrideDates?: string[];
 }
 
 function formatExceptionDate(date: Date): string {
@@ -27,6 +31,8 @@ export function BlockedDatesSection({
   exceptions,
   mode,
   activeBookingDates = [],
+  blockedDates = [],
+  overrideDates = [],
 }: BlockedDatesSectionProps) {
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [deleting, setDeleting] = React.useState<string | null>(null);
@@ -110,6 +116,8 @@ export function BlockedDatesSection({
         onOpenChange={setDialogOpen}
         initialMode={mode}
         activeBookingDates={activeBookingDates}
+        blockedDates={blockedDates}
+        overrideDates={overrideDates}
       />
     </div>
   );

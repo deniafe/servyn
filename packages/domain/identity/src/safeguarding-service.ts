@@ -16,7 +16,7 @@ import { createIdentityRepository } from "./repository";
 
 function mapToDto(report: {
   id: { toString(): string };
-  bookingId: { toString(): string };
+  bookingId: { toString(): string } | null;
   reporterId: { toString(): string };
   description: string;
   state: "open" | "under_review" | "resolved" | "closed";
@@ -24,7 +24,7 @@ function mapToDto(report: {
 }): SafeguardingReportDto {
   return {
     id: report.id.toString(),
-    bookingId: report.bookingId.toString(),
+    bookingId: report.bookingId ? report.bookingId.toString() : null,
     reporterId: report.reporterId.toString(),
     description: report.description,
     state: report.state,
@@ -41,12 +41,12 @@ export function createSafeguardingService(executor: DbExecutor) {
      * Caller is responsible for emitting the notification/send event after this returns.
      */
     async submitReport(input: {
-      bookingId: string;
+      bookingId?: string | null;
       description: string;
       reporterId: string;
     }): Promise<SafeguardingReportDto> {
       const report = await repo.insertSafeguardingReport({
-        bookingId: input.bookingId,
+        bookingId: input.bookingId ?? null,
         reporterId: input.reporterId,
         description: input.description,
         state: "open",

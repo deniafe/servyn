@@ -2,6 +2,29 @@ import "server-only";
 import { z } from "zod";
 import { sanitizeTextForLlm } from "../../sanitize";
 
+const ALLOWED_COACH_ROUTES = new Set([
+  "/vendor",
+  "/vendor/profile",
+  "/vendor/services",
+  "/vendor/services/new",
+  "/vendor/availability",
+  "/vendor/connect",
+  "/vendor/verification",
+  "/vendor/earnings",
+  "/vendor/bookings",
+  "/vendor/requests",
+  "/vendor/quotes",
+  "/vendor/reviews",
+  "/vendor/exports",
+  "/seller",
+  "/seller/storefront",
+  "/seller/products",
+  "/seller/products/new",
+  "/seller/orders",
+  "/seller/enquiries",
+  "/seller/messages",
+]);
+
 export const VendorCoachRecommendationSchema = z.object({
   priority: z.enum(["high", "medium", "low"]),
   category: z.enum(["profile", "pricing", "listings", "trust"]),
@@ -9,11 +32,9 @@ export const VendorCoachRecommendationSchema = z.object({
   action: z.string().min(1).max(220),
   href: z
     .string()
+    .transform((v) => (v === "/seller/connect" ? "/vendor/connect" : v))
     .refine(
-      (v) =>
-        v.startsWith("/") &&
-        !v.startsWith("//") &&
-        (v.startsWith("/vendor/") || v.startsWith("/seller/")),
+      (v) => ALLOWED_COACH_ROUTES.has(v),
       "Must be a valid /vendor/* or /seller/* path",
     ),
 });

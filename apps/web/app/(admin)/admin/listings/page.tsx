@@ -1,9 +1,9 @@
 import "server-only";
 import type { Metadata } from "next";
+import { forbidden } from "next/navigation";
 import { requireAdminPermission } from "@/lib/auth";
-import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
-import { getDb, services, products } from "@servyn/db";
-import { eq, or } from "@servyn/db";
+import { getDb, services, products, vendorProfiles, supportTickets } from "@servyn/db";
+import { and, eq, inArray, or } from "@servyn/db";
 import { AdminListingsModerationClient } from "@/components/admin/listings/AdminListingsModerationClient";
 import type { FlaggedListing } from "@/components/admin/listings/AdminListingsModerationClient";
 
@@ -16,14 +16,45 @@ interface Props {
   searchParams: Promise<{ tab?: string }>;
 }
 
+function extractReportedListingIds(notesList: unknown[]): string[] {
+  const ids = new Set<string>();
+  for (const rawNotes of notesList) {
+    if (!Array.isArray(rawNotes)) continue;
+    for (const entry of rawNotes) {
+      if (typeof entry !== "object" || entry === null) continue;
+      const kind = "subjectKind" in entry ? entry.subjectKind : undefined;
+      const id = "subjectId" in entry ? entry.subjectId : undefined;
+      if (kind === "listing" && typeof id === "string" && id.length > 0) {
+        ids.add(id);
+      }
+    }
+  }
+  return [...ids];
+}
+
 export default async function AdminListingsPage({ searchParams }: Props) {
   const gate = await requireAdminPermission("admin.listings.moderate");
-  if (!gate.allowed) return <AdminForbiddenCard />;
+  if (!gate.allowed) forbidden();
 
   const { tab } = await searchParams;
   const activeTab = tab === "products" ? "products" : "services";
 
   const db = getDb();
+
+  const openListingReportTickets = await db
+    .select({ notes: supportTickets.notes })
+    .from(supportTickets)
+    .where(
+      and(
+        eq(supportTickets.queue, "listing_reports"),
+        inArray(supportTickets.state, ["open", "in_progress"]),
+      ),
+    )
+    .limit(200);
+
+  const reportedIds = extractReportedListingIds(
+    openListingReportTickets.map((t) => t.notes),
+  );
 
   const [flaggedServices, flaggedProducts] = await Promise.all([
     db
@@ -33,9 +64,22 @@ export default async function AdminListingsPage({ searchParams }: Props) {
         listingStatus: services.listingStatus,
         createdAt: services.createdAt,
         vendorId: services.vendorId,
+        vendorName: vendorProfiles.businessName,
       })
       .from(services)
-      .where(or(eq(services.listingStatus, "flagged"), eq(services.listingStatus, "edit_requested")))
+      .leftJoin(vendorProfiles, eq(services.vendorId, vendorProfiles.id))
+      .where(
+        reportedIds.length > 0
+          ? or(
+              eq(services.listingStatus, "flagged"),
+              eq(services.listingStatus, "edit_requested"),
+              and(
+                inArray(services.id, reportedIds),
+                inArray(services.listingStatus, ["active", "paused", "draft"]),
+              ),
+            )
+          : or(eq(services.listingStatus, "flagged"), eq(services.listingStatus, "edit_requested")),
+      )
       .limit(100),
     db
       .select({
@@ -44,9 +88,22 @@ export default async function AdminListingsPage({ searchParams }: Props) {
         listingStatus: products.listingStatus,
         createdAt: products.createdAt,
         sellerId: products.sellerId,
+        vendorName: vendorProfiles.businessName,
       })
       .from(products)
-      .where(or(eq(products.listingStatus, "flagged"), eq(products.listingStatus, "edit_requested")))
+      .leftJoin(vendorProfiles, eq(products.sellerId, vendorProfiles.userId))
+      .where(
+        reportedIds.length > 0
+          ? or(
+              eq(products.listingStatus, "flagged"),
+              eq(products.listingStatus, "edit_requested"),
+              and(
+                inArray(products.id, reportedIds),
+                inArray(products.listingStatus, ["active", "paused", "draft"]),
+              ),
+            )
+          : or(eq(products.listingStatus, "flagged"), eq(products.listingStatus, "edit_requested")),
+      )
       .limit(100),
   ]);
 
@@ -54,7 +111,7 @@ export default async function AdminListingsPage({ searchParams }: Props) {
     id: s.id,
     kind: "service" as const,
     title: s.title,
-    vendorName: s.vendorId,
+    vendorName: s.vendorName ?? s.vendorId,
     listingStatus: s.listingStatus,
     createdAt: s.createdAt instanceof Date ? s.createdAt.toISOString() : String(s.createdAt),
   }));
@@ -63,7 +120,7 @@ export default async function AdminListingsPage({ searchParams }: Props) {
     id: p.id,
     kind: "product" as const,
     title: p.title,
-    vendorName: p.sellerId,
+    vendorName: p.vendorName ?? p.sellerId,
     listingStatus: p.listingStatus,
     createdAt: p.createdAt instanceof Date ? p.createdAt.toISOString() : String(p.createdAt),
   }));

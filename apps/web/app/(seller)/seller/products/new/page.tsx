@@ -19,7 +19,7 @@ async function NewProductContent() {
     active: c.active,
   }));
 
-  return <ProductEditorForm categories={categories} />;
+  return <ProductEditorForm key="new" categories={categories} />;
 }
 
 export default function NewProductPage() {

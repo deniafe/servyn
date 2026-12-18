@@ -1,9 +1,9 @@
 import "server-only";
 import Link from "next/link";
+import { forbidden } from "next/navigation";
 import { getDb } from "@servyn/db";
 import { createIdentityRepository } from "@servyn/domain-identity";
 import { requireAdminPermission } from "@/lib/auth";
-import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 import { AdminVerifyActionDialogs } from "@/components/admin/verification/AdminVerifyActionDialogs";
 import type { Metadata } from "next";
 
@@ -22,7 +22,7 @@ const STATE_PILL: Record<string, string> = {
 
 export default async function AdminVerificationPage() {
   const gate = await requireAdminPermission("admin.verifications.review");
-  if (!gate.allowed) return <AdminForbiddenCard />;
+  if (!gate.allowed) forbidden();
 
   const db = getDb();
   const repo = createIdentityRepository(db);

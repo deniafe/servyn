@@ -11,6 +11,7 @@ import { asOrderId, asUserId } from "@servyn/core";
 import { SellerOrderDetailClient } from "@/components/seller/SellerOrderDetailClient";
 import { maskPartyDisplayName } from "@servyn/shared";
 import { buildOrderDto } from "@/lib/order-status";
+import { reconcileOrderPaymentIntent } from "@/lib/stripe-reconcile";
 
 export const metadata: Metadata = {
   title: "Order detail — Servyn Seller",
@@ -26,9 +27,16 @@ async function SellerOrderDetailContent({ id }: { id: string }) {
   const identityRepo = createIdentityRepository(db);
   const userId = asUserId(gate.session.identity.user.id);
 
-  const order = await commerceRepo.findOrderById(asOrderId(id)).catch(() => null);
+  let order = await commerceRepo.findOrderById(asOrderId(id)).catch(() => null);
   if (!order || String(order.sellerId) !== String(userId)) {
     notFound();
+  }
+  if (order.status === "pending" && order.paymentIntentId) {
+    const reconciled = await reconcileOrderPaymentIntent(id, db);
+    if (reconciled) {
+      const refreshed = await commerceRepo.findOrderById(asOrderId(id)).catch(() => null);
+      if (refreshed) order = refreshed;
+    }
   }
 
   // Privacy-safe customer display name: first name + last initial, never email

@@ -1,8 +1,8 @@
 import "server-only";
+import { forbidden } from "next/navigation";
 import type { Metadata } from "next";
 import { getDb, notifications, desc, sql } from "@servyn/db";
 import { requireAdminPermission } from "@/lib/auth";
-import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 import { ADMIN_NOTIFICATION_TEMPLATES } from "@/lib/admin-notification-templates";
 import {
   AdminNotificationTemplatesClient,
@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 
 export default async function AdminNotificationTemplatesPage() {
   const gate = await requireAdminPermission("admin.notifications.read");
-  if (!gate.allowed) return <AdminForbiddenCard />;
+  if (!gate.allowed) forbidden();
 
   const db = getDb();
   const [countsRaw, recentRaw] = await Promise.all([

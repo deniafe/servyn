@@ -12,6 +12,7 @@ import { ReportProblemDialog } from "./ReportProblemDialog";
 import { ReportOrBlockDialog } from "./ReportOrBlockDialog";
 import { AddToCalendarPopover } from "./AddToCalendarPopover";
 import { ChildcareBookingBadge } from "./ChildcareBookingBadge";
+import { BookingStripePaymentPanel } from "./BookingStripePaymentPanel";
 import Link from "next/link";
 
 export interface BookingDetailClientProps {
@@ -22,7 +23,9 @@ export interface BookingDetailClientProps {
   scheduledAtIso: string;
   durationMinutes: number;
   status: string;
+  protectedPaymentsEnabled?: boolean;
   testPaymentsEnabled: boolean;
+  customerTotalMinor?: number;
   outstandingProposal: string | null;
   proposalFromCounterparty: boolean;
   /** True when booking.childcareDetails is non-null (enhanced-tier childcare booking) */
@@ -40,8 +43,13 @@ export function BookingDetailClient(props: BookingDetailClientProps) {
   const [rebookOpen, setRebookOpen] = React.useState(false);
   const [reportOpen, setReportOpen] = React.useState(false);
   const [problemOpen, setProblemOpen] = React.useState(false);
+  const [payPanelOpen, setPayPanelOpen] = React.useState(false);
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const amountLabel =
+    props.customerTotalMinor !== undefined
+      ? `£${(props.customerTotalMinor / 100).toFixed(2)}`
+      : "now";
   async function handlePayTest() {
     setPending(true);
     setError(null);
@@ -119,10 +127,28 @@ export function BookingDetailClient(props: BookingDetailClientProps) {
 
       {error && <p className="text-[13px] text-blush-d">{error}</p>}
 
+      {props.status === "accepted" && props.protectedPaymentsEnabled && payPanelOpen && (
+        <BookingStripePaymentPanel
+          bookingId={props.bookingId}
+          amountLabel={amountLabel}
+          onClose={() => setPayPanelOpen(false)}
+        />
+      )}
+
       <div className="flex flex-wrap items-center gap-3">
         {props.status === "accepted" && (
           <>
-            {props.testPaymentsEnabled ? (
+            {props.protectedPaymentsEnabled ? (
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => setPayPanelOpen((v) => !v)}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-linear-to-b from-grad-gold-1 to-grad-gold-2 px-5 py-2.5 text-[13.5px] font-semibold text-gold-ink shadow-gold active:scale-[0.97] disabled:opacity-50"
+              >
+                <CreditCard className="size-4" aria-hidden="true" />
+                {payPanelOpen ? "Hide card form" : `Pay ${amountLabel}`}
+              </button>
+            ) : props.testPaymentsEnabled ? (
               <button
                 type="button"
                 disabled={pending}

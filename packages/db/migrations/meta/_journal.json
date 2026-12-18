@@ -211,6 +211,13 @@
       "when": 1797700000000,
       "tag": "0030_admin_rbac",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797800000000,
+      "tag": "0031_qa_fixes",
+      "breakpoints": true
     }
   ]
 }

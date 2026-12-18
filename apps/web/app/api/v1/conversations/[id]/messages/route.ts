@@ -20,10 +20,16 @@ export async function POST(
   context: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
   const session = await requireAuth();
+  if (session.impersonatedBy) {
+    return NextResponse.json(
+      { ok: false, error: { code: "IMPERSONATION_READ_ONLY", message: "Actions are disabled while impersonating a user." } },
+      { status: 403 },
+    );
+  }
   const { id } = await context.params;
   const userId = asUserId(session.identity.user.id);
 
-  const rl = await enforceRateLimit("bulkEnquiry", session.identity.user.id);
+  const rl = await enforceRateLimit("api", session.identity.user.id);
   if (rl) return rl;
 
   const body: unknown = await req.json().catch(() => ({}));
@@ -94,21 +100,28 @@ export async function POST(
         ? String(order.sellerId)
         : String(order.customerId);
 
-    await inngest.send({
-      name: "notification/send",
-      data: {
-        userId: otherUserId,
-        eventType: "new_message",
-        channels: ["in_app"],
-        inApp: {
-          title: "New message",
-          body: `You have a new message about order #${String(order.id).slice(0, 8).toUpperCase()}.`,
-          url: String(order.customerId) === otherUserId
-            ? `/orders/${String(order.id)}`
-            : `/seller/orders/${String(order.id)}`,
+    try {
+      await inngest.send({
+        name: "notification/send",
+        data: {
+          userId: otherUserId,
+          eventType: "new_message",
+          channels: ["in_app"],
+          inApp: {
+            title: "New message",
+            body: `You have a new message about order #${String(order.id).slice(0, 8).toUpperCase()}.`,
+            url: String(order.customerId) === otherUserId
+              ? `/orders/${String(order.id)}`
+              : `/seller/orders/${String(order.id)}`,
+          },
         },
-      },
-    });
+      });
+    } catch (inngestErr) {
+      logger.warn("message_inngest_notify_failed", {
+        conversationId: id,
+        error: inngestErr instanceof Error ? inngestErr.message : String(inngestErr),
+      });
+    }
 
     logger.info("message_sent", { conversationId: id, userId: String(userId) });
     return NextResponse.json({

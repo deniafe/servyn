@@ -42,7 +42,10 @@ export function AcceptDeclineDialog({
       const res = await fetch(`/api/v1/bookings/${bookingId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: mode === "accept" ? "accept" : "decline", reason: reason.trim() || undefined }),
+        body: JSON.stringify({
+          action: mode === "accept" ? "vendor_accept" : "vendor_decline",
+          reason: reason.trim() || undefined,
+        }),
       });
       const data = (await res.json()) as { ok: boolean; error?: { message: string } };
       if (!data.ok) throw new Error(data.error?.message ?? "Action failed");

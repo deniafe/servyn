@@ -47,12 +47,13 @@ export function OrderDetailClient({
           Order #{shortRef}
         </h1>
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
-          <p className="text-[13px] text-mut">
+          <p className="text-[13px] text-mut" suppressHydrationWarning>
             Placed{" "}
             {new Date(localOrder.createdAt).toLocaleDateString("en-GB", {
               day: "numeric",
               month: "long",
               year: "numeric",
+              timeZone: "Europe/London",
             })}
           </p>
           {localPaymentState && <PaymentStatePill state={localPaymentState} />}
@@ -138,9 +139,9 @@ export function OrderDetailClient({
             <div className="rounded-md border border-gold-300 bg-gold-50 p-4">
               <p className="text-[13px] font-semibold text-leaf-800">Return requested</p>
               <p className="mt-0.5 text-[12.5px] text-ink-2">{localOrder.returnReason}</p>
-              <p className="mt-1 text-[11.5px] text-mut">
+              <p className="mt-1 text-[11.5px] text-mut" suppressHydrationWarning>
                 {localOrder.returnRequestedAt
-                  ? `Requested ${new Date(localOrder.returnRequestedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`
+                  ? `Requested ${new Date(localOrder.returnRequestedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/London" })}`
                   : ""}
               </p>
             </div>

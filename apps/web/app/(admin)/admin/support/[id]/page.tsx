@@ -1,10 +1,9 @@
 import "server-only";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { forbidden, notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { requireAdminPermission } from "@/lib/auth";
-import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 import { getDb } from "@servyn/db";
 import { createAdminRepository } from "@servyn/domain-admin";
 import { asSupportTicketId } from "@servyn/core";
@@ -21,7 +20,7 @@ interface Props {
 
 export default async function AdminSupportDetailPage({ params }: Props) {
   const gate = await requireAdminPermission("admin.support.read");
-  if (!gate.allowed) return <AdminForbiddenCard />;
+  if (!gate.allowed) forbidden();
 
   const { id } = await params;
   const repo = createAdminRepository(getDb());
@@ -33,8 +32,18 @@ export default async function AdminSupportDetailPage({ params }: Props) {
     notFound();
   }
 
-  const ticket = await repo.findSupportTicketById(ticketId);
+  const [ticket, adminAssignees] = await Promise.all([
+    repo.findSupportTicketDetailById(ticketId),
+    repo.listAdminAssignees().catch(() => [] as Array<{ id: string; email: string }>),
+  ]);
   if (!ticket) notFound();
+
+  const maskEmail = (email: string | null) => {
+    if (!email) return null;
+    const [local, domain] = email.split("@");
+    if (!local || !domain) return "***";
+    return `${local.slice(0, Math.min(2, local.length))}***@${domain}`;
+  };
 
   const serialized = {
     id: ticket.id as string,
@@ -42,6 +51,8 @@ export default async function AdminSupportDetailPage({ params }: Props) {
     body: ticket.body,
     state: ticket.state,
     queue: ticket.queue,
+    assignedAdminId: ticket.assignedAdminId,
+    maskedReporterEmail: maskEmail(ticket.reporterEmail),
     notes: ticket.notes,
     createdAt:
       ticket.createdAt instanceof Date
@@ -71,7 +82,7 @@ export default async function AdminSupportDetailPage({ params }: Props) {
         </p>
       </div>
 
-      <AdminSupportDetailClient ticket={serialized} />
+      <AdminSupportDetailClient ticket={serialized} adminAssignees={adminAssignees} />
     </div>
   );
 }

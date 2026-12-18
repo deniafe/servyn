@@ -34,6 +34,12 @@ export async function PATCH(request: Request): Promise<NextResponse> {
       { status: 401 },
     );
   }
+  if (current.impersonatedBy) {
+    return NextResponse.json(
+      { ok: false, error: { code: "IMPERSONATION_READ_ONLY", message: "This action is disabled during read-only impersonation." } },
+      { status: 403 },
+    );
+  }
   if (current.identity.user.status !== "active") {
     return NextResponse.json(
       { ok: false, error: { code: "FORBIDDEN", message: "Account is not active" } },

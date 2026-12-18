@@ -39,6 +39,8 @@ async function VendorBookingDetailContent({ bookingId }: { bookingId: string }) 
     reason: ev.metadata?.reason ?? null,
     proposedAt: ev.metadata?.proposedAt ?? null,
     capturedVia: ev.metadata?.capturedVia ?? null,
+    actor: ev.metadata?.actor ?? null,
+    adminNote: ev.metadata?.adminNote ?? null,
   }));
 
   const booking: VendorBookingItemDto = {

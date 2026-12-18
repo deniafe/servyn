@@ -5,6 +5,8 @@ import { notFound } from "next/navigation";
 import { CheckCircle2 } from "lucide-react";
 import { requireAuth } from "@/lib/auth";
 import { loadBookingDetail } from "@/lib/booking-data";
+import { reconcileBookingPaymentIntent } from "@/lib/stripe-reconcile";
+import { getDb } from "@servyn/db";
 import { AddToCalendarPopover } from "@/components/booking/AddToCalendarPopover";
 
 export const metadata: Metadata = {
@@ -20,11 +22,21 @@ async function ConfirmationContent({ params }: { params: Promise<{ id: string }>
   const session = await requireAuth();
   const { id } = await params;
 
-  const detail = await loadBookingDetail(id, {
+  let detail = await loadBookingDetail(id, {
     userId: session.identity.user.id as string,
     vendorId: session.identity.vendorProfile?.id as string | undefined,
   });
   if (!detail) notFound();
+  if (detail.booking.status === "accepted" && detail.payment?.state === "processing") {
+    const reconciled = await reconcileBookingPaymentIntent(id, getDb());
+    if (reconciled) {
+      const refreshed = await loadBookingDetail(id, {
+        userId: session.identity.user.id as string,
+        vendorId: session.identity.vendorProfile?.id as string | undefined,
+      });
+      if (refreshed) detail = refreshed;
+    }
+  }
 
   const { booking, vendorName, service, payment, customerTotalMinor } = detail;
   const isTestModePaid = payment !== null && payment.stripePaymentIntentId === null;

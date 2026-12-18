@@ -1,13 +1,12 @@
 import "server-only";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { forbidden, notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { hasAdminPermission } from "@servyn/shared";
 import { requireAdminPermission } from "@/lib/auth";
 import { getDb, bookings, payments, exportJobs, eq, sql } from "@servyn/db";
 import { createAdminRepository } from "@servyn/domain-admin";
-import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 import { AdminSuspendUserDialog } from "@/components/admin/users/AdminSuspendUserDialog";
 import { AdminImpersonateDialog } from "@/components/admin/users/AdminImpersonateDialog";
 import { AdminDeleteUserDialog } from "@/components/admin/users/AdminDeleteUserDialog";
@@ -25,11 +24,12 @@ const STATUS_PILL: Record<string, string> = {
   active: "bg-mint text-mint-d",
   suspended: "bg-blush text-blush-d",
   pending: "bg-butter text-butter-d",
+  deleted: "bg-blush text-blush-d",
 };
 
 export default async function AdminUserDetailPage({ params }: Props) {
   const gate = await requireAdminPermission("admin.users.read");
-  if (!gate.allowed) return <AdminForbiddenCard />;
+  if (!gate.allowed) forbidden();
   const adminRoles = gate.session.identity.user.adminRoles;
   const canModerate = hasAdminPermission(adminRoles, "admin.users.moderate");
   const canDelete = hasAdminPermission(adminRoles, "admin.users.delete");
@@ -87,7 +87,7 @@ export default async function AdminUserDetailPage({ params }: Props) {
           Admin console
         </p>
         <h1 className="mt-1 font-serif text-[clamp(1.5rem,2.5vw,2rem)] font-semibold text-ink">
-          {user.email}
+          {user.status === "deleted" ? "Anonymised user (deleted)" : user.email}
         </h1>
         <div className="mt-2 flex items-center gap-2">
           <span
@@ -118,12 +118,14 @@ export default async function AdminUserDetailPage({ params }: Props) {
             <div>
               <dt className="text-[12px] text-mut">Clerk user ID</dt>
               <dd className="mt-0.5 text-[12.5px] text-ink-2 break-all">
-                {user.clerkUserId}
+                {user.status === "deleted" ? "Anonymised" : user.clerkUserId}
               </dd>
             </div>
             <div>
               <dt className="text-[12px] text-mut">Email</dt>
-              <dd className="mt-0.5 text-[13px] text-ink">{user.email}</dd>
+              <dd className="mt-0.5 text-[13px] text-ink">
+                {user.status === "deleted" ? "Anonymised" : user.email}
+              </dd>
             </div>
             <div>
               <dt className="text-[12px] text-mut">Joined</dt>
@@ -163,7 +165,7 @@ export default async function AdminUserDetailPage({ params }: Props) {
               <div>
                 <dt className="text-[12px] text-mut">Business</dt>
                 <dd className="mt-0.5 text-[13px] text-ink">
-                  {user.businessName ?? "—"}
+                  {user.status === "deleted" ? "Anonymised" : (user.businessName ?? "—")}
                 </dd>
               </div>
               <div>
@@ -231,14 +233,14 @@ export default async function AdminUserDetailPage({ params }: Props) {
 
       {/* Actions */}
       <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-line pt-6">
-        {canModerate && (
+        {canModerate && user.status !== "deleted" && (
           <AdminSuspendUserDialog
             userId={user.id}
             email={user.email}
             isSuspended={user.status === "suspended"}
           />
         )}
-        {canImpersonate && (
+        {canImpersonate && user.status !== "deleted" && (
           <AdminImpersonateDialog
             userId={user.id}
             email={user.email}
@@ -248,7 +250,7 @@ export default async function AdminUserDetailPage({ params }: Props) {
         {canDelete && (
           <AdminDeleteUserDialog
             userId={user.id}
-            email={user.email}
+            email={user.status === "deleted" ? "Anonymised user" : user.email}
             isDisabled={
               user.id === gate.session.identity.user.id ||
               user.adminRoles.includes("super_admin") ||
@@ -265,14 +267,16 @@ export default async function AdminUserDetailPage({ params }: Props) {
             }
           />
         )}
-        <a
-          href={`https://dashboard.clerk.com/users/${user.clerkUserId}`}
-          target="_blank"
-          rel="noreferrer noopener"
-          className="rounded-full border border-line-2 bg-surface-2 px-4 py-2 text-[13px] font-medium text-ink-2 hover:bg-surface hover:text-ink"
-        >
-          View in Clerk
-        </a>
+        {user.status !== "deleted" && (
+          <a
+            href={`https://dashboard.clerk.com/users/${user.clerkUserId}`}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="rounded-full border border-line-2 bg-surface-2 px-4 py-2 text-[13px] font-medium text-ink-2 hover:bg-surface hover:text-ink"
+          >
+            View in Clerk
+          </a>
+        )}
       </div>
     </div>
   );

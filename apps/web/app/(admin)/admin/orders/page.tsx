@@ -1,7 +1,7 @@
 import "server-only";
+import { forbidden } from "next/navigation";
 import type { Metadata } from "next";
 import { requireAdminPermission } from "@/lib/auth";
-import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 import { getDb } from "@servyn/db";
 import { createAdminRepository } from "@servyn/domain-admin";
 import { AdminOrderListClient } from "@/components/admin/orders/AdminOrderListClient";
@@ -17,7 +17,7 @@ interface Props {
 
 export default async function AdminOrdersPage({ searchParams }: Props) {
   const gate = await requireAdminPermission("admin.orders.read");
-  if (!gate.allowed) return <AdminForbiddenCard />;
+  if (!gate.allowed) forbidden();
 
   const { q, status } = await searchParams;
   const repo = createAdminRepository(getDb());

@@ -1,7 +1,7 @@
 import "server-only";
+import { forbidden } from "next/navigation";
 import type { Metadata } from "next";
 import { requireAdminPermission } from "@/lib/auth";
-import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 import { getDb } from "@servyn/db";
 import { createAdminRepository } from "@servyn/domain-admin";
 import { AdminVendorListClient } from "@/components/admin/vendors/AdminVendorListClient";
@@ -17,7 +17,7 @@ interface Props {
 
 export default async function AdminVendorsPage({ searchParams }: Props) {
   const gate = await requireAdminPermission("admin.vendors.read");
-  if (!gate.allowed) return <AdminForbiddenCard />;
+  if (!gate.allowed) forbidden();
 
   const { q, status } = await searchParams;
   const validStatus = (status === "pending" || status === "suspended") ? status : "all";

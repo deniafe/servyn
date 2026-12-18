@@ -1,12 +1,11 @@
 import "server-only";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { forbidden, notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import fs from "node:fs";
 import path from "node:path";
 import { requireAdminPermission } from "@/lib/auth";
-import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 
 const VALID_SLUGS = ["complaints", "moderation", "payment-exceptions"] as const;
 type PlaybookSlug = (typeof VALID_SLUGS)[number];
@@ -122,7 +121,7 @@ interface Props {
 
 export default async function AdminOpsSlugPage({ params }: Props) {
   const gate = await requireAdminPermission("admin.ops.read");
-  if (!gate.allowed) return <AdminForbiddenCard />;
+  if (!gate.allowed) forbidden();
 
   const { slug } = await params;
 

@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   insertUserReport: vi.fn(),
   setConversationRetentionHeld: vi.fn(),
   insertSupportTicket: vi.fn(),
+  flagReportedListing: vi.fn(),
   insertAuditLogEntry: vi.fn(),
   getCurrentIdentity: vi.fn(),
   enforceRateLimit: vi.fn(),
@@ -27,6 +28,7 @@ vi.mock("@servyn/domain-admin", () => ({
   createAdminRepository: vi.fn(() => ({
     insertAuditLogEntry: mocks.insertAuditLogEntry,
     insertSupportTicket: mocks.insertSupportTicket,
+    flagReportedListing: mocks.flagReportedListing,
   })),
 }));
 vi.mock("@/lib/auth", () => ({
@@ -77,6 +79,7 @@ describe("POST /api/v1/reports", () => {
     });
     mocks.insertAuditLogEntry.mockResolvedValue(undefined);
     mocks.insertSupportTicket.mockResolvedValue({ id: "ticket-1" });
+    mocks.flagReportedListing.mockResolvedValue(null);
   });
 
   it("returns 422 for invalid body", async () => {
@@ -127,6 +130,20 @@ describe("POST /api/v1/reports", () => {
   it("does NOT create a support ticket for review reports", async () => {
     await POST(makeRequest({ subjectKind: "review", subjectId: "review-1", reason: "offensive" }));
     expect(mocks.insertSupportTicket).not.toHaveBeenCalled();
+    expect(mocks.flagReportedListing).not.toHaveBeenCalled();
+  });
+
+  it("creates a listing_reports ticket without immediately delisting for listing reports", async () => {
+    await POST(makeRequest({ subjectKind: "listing", subjectId: "prod-1", reason: "misleading" }));
+    expect(mocks.flagReportedListing).not.toHaveBeenCalled();
+    expect(mocks.insertSupportTicket).toHaveBeenCalledWith(
+      expect.objectContaining({ queue: "listing_reports" }),
+    );
+  });
+
+  it("does NOT call flagReportedListing for vendor or message reports", async () => {
+    await POST(makeRequest({ subjectKind: "vendor", subjectId: "vendor-1", reason: "spam" }));
+    expect(mocks.flagReportedListing).not.toHaveBeenCalled();
   });
 
   it("writes an audit log entry for every report", async () => {

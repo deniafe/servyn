@@ -290,10 +290,11 @@ export function OrderChatPanel({ orderId, currentUserId, enableAiReplies = false
                 >
                   {msg.body}
                 </div>
-                <span className="mt-0.5 text-[10.5px] text-mut">
+                <span className="mt-0.5 text-[10.5px] text-mut" suppressHydrationWarning>
                   {new Date(msg.createdAt).toLocaleTimeString("en-GB", {
                     hour: "2-digit",
                     minute: "2-digit",
+                    timeZone: "Europe/London",
                   })}
                 </span>
               </div>

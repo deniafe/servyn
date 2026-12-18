@@ -37,6 +37,7 @@ export function CustomSignUpForm({ redirectTo, inviteToken }: CustomSignUpFormPr
 
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
+  const [acceptedTerms, setAcceptedTerms] = React.useState(false);
   const [showPassword, setShowPassword] = React.useState(false);
   const [pendingVerification, setPendingVerification] = React.useState(false);
   const [verificationCode, setVerificationCode] = React.useState("");
@@ -68,6 +69,10 @@ export function CustomSignUpForm({ redirectTo, inviteToken }: CustomSignUpFormPr
   async function handlePasswordSignUp(e: React.FormEvent) {
     e.preventDefault();
     if (!isLoaded || !signUp || isSubmitting) return;
+    if (!acceptedTerms) {
+      setError("Please confirm you are 18+ and agree to our Terms & Privacy Policy.");
+      return;
+    }
     setError(null);
     setIsSubmitting(true);
     try {
@@ -134,6 +139,10 @@ export function CustomSignUpForm({ redirectTo, inviteToken }: CustomSignUpFormPr
 
   async function handleGoogleSignUp() {
     if (!isLoaded || !signUp) return;
+    if (!acceptedTerms) {
+      setError("Please confirm you are 18+ and agree to our Terms & Privacy Policy.");
+      return;
+    }
     setError(null);
     try {
       await signUp.authenticateWithRedirect({
@@ -258,10 +267,10 @@ export function CustomSignUpForm({ redirectTo, inviteToken }: CustomSignUpFormPr
               type={showPassword ? "text" : "password"}
               autoComplete="new-password"
               required
-              minLength={8}
+              minLength={15}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="At least 8 characters"
+              placeholder="At least 15 characters"
               className="w-full rounded-md border-[1.5px] border-line-2 bg-surface-2 px-3.5 py-2.5 pr-10 text-sm text-ink placeholder:text-mut focus:border-gold-500 focus:bg-surface focus:outline-none"
             />
             <button
@@ -278,6 +287,36 @@ export function CustomSignUpForm({ redirectTo, inviteToken }: CustomSignUpFormPr
             </button>
           </div>
         </div>
+
+        <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-ink-2">
+          <input
+            type="checkbox"
+            checked={acceptedTerms}
+            onChange={(e) => setAcceptedTerms(e.target.checked)}
+            className="mt-0.5 size-4 rounded border-line-2 accent-leaf-700"
+          />
+          <span>
+            I confirm that I am at least 18 years old and agree to Servyn&apos;s{" "}
+            <Link
+              href="/terms"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-leaf-700 hover:underline"
+            >
+              Terms
+            </Link>{" "}
+            and{" "}
+            <Link
+              href="/privacy"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-leaf-700 hover:underline"
+            >
+              Privacy Policy
+            </Link>
+            .
+          </span>
+        </label>
 
         <button
           type="submit"

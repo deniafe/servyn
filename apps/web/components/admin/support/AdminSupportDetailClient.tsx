@@ -3,17 +3,19 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles } from "lucide-react";
+import { z } from "zod";
 import { extractApiError } from "@/components/admin/admin-fetch";
 import { AdminReportedConversationSheet } from "@/components/admin/messaging/AdminReportedConversationSheet";
 
-interface SupportAiDraft {
-  urgency: "low" | "medium" | "high" | "urgent";
-  category: string;
-  summary: string;
-  suggestedQueue: string;
-  draftReply: string;
-  internalChecklist: string[];
-}
+const SupportAiDraftSchema = z.object({
+  urgency: z.enum(["low", "medium", "high", "urgent"]),
+  category: z.string(),
+  summary: z.string(),
+  suggestedQueue: z.string(),
+  draftReply: z.string(),
+  internalChecklist: z.array(z.string()),
+});
+type SupportAiDraft = z.infer<typeof SupportAiDraftSchema>;
 
 interface TicketNote {
   id: string;
@@ -31,12 +33,15 @@ export interface SupportTicketDetail {
   body: string | null;
   state: string;
   queue: string;
+  assignedAdminId?: string | null;
+  maskedReporterEmail?: string | null;
   notes: TicketNote[];
   createdAt: string; // ISO
 }
 
 interface Props {
   ticket: SupportTicketDetail;
+  adminAssignees?: Array<{ id: string; email: string }>;
 }
 
 const STATE_PILL: Record<string, string> = {
@@ -64,15 +69,51 @@ const ALL_QUEUES = [
   "listing_reports",
 ] as const;
 
-export function AdminSupportDetailClient({ ticket }: Props) {
+export function AdminSupportDetailClient({ ticket, adminAssignees = [] }: Props) {
   const router = useRouter();
   const [note, setNote] = React.useState("");
   const [queue, setQueue] = React.useState(ticket.queue);
+  const [assigneeId, setAssigneeId] = React.useState(ticket.assignedAdminId ?? "");
+  const [reporterEmail, setReporterEmail] = React.useState<string | null>(
+    ticket.maskedReporterEmail ?? null,
+  );
+  const [unmasked, setUnmasked] = React.useState(false);
+  const [unmasking, setUnmasking] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [aiDraft, setAiDraft] = React.useState<SupportAiDraft | null>(null);
   const [aiLoading, setAiLoading] = React.useState(false);
   const [aiError, setAiError] = React.useState<string | null>(null);
+
+  async function handleRevealEmail() {
+    if (unmasked || unmasking) return;
+    setUnmasking(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/v1/admin/support/${ticket.id}?unmask=true`);
+      const json: unknown = await res.json();
+      const isOk = typeof json === "object" && json !== null && "ok" in json && json.ok === true;
+      if (!res.ok || !isOk) {
+        throw new Error(extractApiError(json, "Could not unmask reporter email."));
+      }
+      const unmaskedEmail =
+        typeof json === "object" &&
+        json !== null &&
+        "data" in json &&
+        typeof json.data === "object" &&
+        json.data !== null &&
+        "reporterEmail" in json.data &&
+        typeof json.data.reporterEmail === "string"
+          ? json.data.reporterEmail
+          : null;
+      setReporterEmail(unmaskedEmail);
+      setUnmasked(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not unmask reporter email.");
+    } finally {
+      setUnmasking(false);
+    }
+  }
 
   async function handleGenerateAiDraft() {
     setAiLoading(true);
@@ -83,15 +124,15 @@ export function AdminSupportDetailClient({ ticket }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ticketId: ticket.id }),
       });
-      const json = (await res.json()) as {
-        ok: boolean;
-        data?: SupportAiDraft;
-        error?: { message?: string };
-      };
-      if (!res.ok || !json.ok || !json.data) {
+      const json: unknown = await res.json();
+      const isOk = typeof json === "object" && json !== null && "ok" in json && json.ok === true;
+      const rawData =
+        typeof json === "object" && json !== null && "data" in json ? json.data : undefined;
+      const parsedDraft = SupportAiDraftSchema.safeParse(rawData);
+      if (!res.ok || !isOk || !parsedDraft.success) {
         throw new Error(extractApiError(json, "Could not generate AI draft."));
       }
-      setAiDraft(json.data);
+      setAiDraft(parsedDraft.data);
     } catch (err) {
       setAiError(err instanceof Error ? err.message : "Could not generate AI draft.");
     } finally {
@@ -99,7 +140,7 @@ export function AdminSupportDetailClient({ ticket }: Props) {
     }
   }
 
-  async function sendAction(body: Record<string, string>) {
+  async function sendAction(body: Record<string, string | null>) {
     setLoading(true);
     setError(null);
     try {
@@ -303,6 +344,56 @@ export function AdminSupportDetailClient({ ticket }: Props) {
               conversationId={reportedMessageNote.subjectId}
               ticketId={ticket.id}
             />
+          </div>
+        )}
+
+        {/* Reporter PII */}
+        {reporterEmail && (
+          <div className="rounded-lg border border-line bg-surface p-5 shadow-soft">
+            <p className="mb-1 text-[12.5px] font-semibold text-ink-2">Reporter</p>
+            <p className="mb-3 break-all text-[13px] text-ink">{reporterEmail}</p>
+            {!unmasked && (
+              <button
+                type="button"
+                onClick={() => void handleRevealEmail()}
+                disabled={unmasking}
+                className="w-full cursor-pointer rounded-full border border-line-2 bg-surface-2 px-4 py-2 text-[12.5px] font-semibold text-ink-2 hover:border-leaf-500 disabled:opacity-50"
+              >
+                {unmasking ? "Revealing…" : "Reveal email (logged)"}
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Assign to admin */}
+        {adminAssignees.length > 0 && (
+          <div className="rounded-lg border border-line bg-surface p-5 shadow-soft">
+            <p className="mb-3 text-[12.5px] font-semibold text-ink-2">Assign to admin</p>
+            <select
+              value={assigneeId}
+              onChange={(e) => setAssigneeId(e.target.value)}
+              className="mb-3 w-full rounded-md border border-line-2 bg-surface-2 px-3 py-2 text-[13.5px] text-ink focus:border-gold-500 focus:bg-surface focus:outline-none"
+            >
+              <option value="">Unassigned</option>
+              {adminAssignees.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.email}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() =>
+                void sendAction({
+                  action: "assign_admin",
+                  assignedAdminId: assigneeId || null,
+                })
+              }
+              disabled={loading}
+              className="w-full cursor-pointer rounded-full bg-leaf-800 px-4 py-2 text-[13px] font-medium text-cream hover:bg-leaf-700 disabled:opacity-50"
+            >
+              {loading ? "Saving…" : "Save assignee"}
+            </button>
           </div>
         )}
 

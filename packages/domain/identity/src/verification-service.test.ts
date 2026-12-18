@@ -198,9 +198,10 @@ describe("canPublishEnhancedListing", () => {
     makeVerification({ kind: "dbs", state: "verified" }),
     makeVerification({ kind: "qualification", state: "verified" }),
     makeVerification({ kind: "reference", state: "verified" }),
+    makeVerification({ kind: "insurance", state: "verified" }),
   ];
 
-  it("returns true when all five kinds verified, verificationStatus verified, and policy accepted", () => {
+  it("returns true when all six kinds verified, verificationStatus verified, and policy accepted", () => {
     expect(
       canPublishEnhancedListing(
         { verificationStatus: "verified", safeguardingPolicyAcceptedAt: new Date() },

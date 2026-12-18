@@ -7,10 +7,12 @@ import { requireAuth } from "@/lib/auth";
 import { loadBookingDetail } from "@/lib/booking-data";
 import { isTestPaymentsEnabled } from "@/lib/booking-service";
 import { getFeeConfig } from "@/lib/fee-config";
+import { reconcileBookingPaymentIntent } from "@/lib/stripe-reconcile";
 import { getDb } from "@servyn/db";
 import { createReviewsRepository } from "@servyn/domain-reviews";
 import { asBookingId } from "@servyn/core";
 import { StatusTimeline } from "@/components/booking/StatusTimeline";
+import { getFeatureFlag } from "@servyn/observability";
 import { BookingDetailClient } from "@/components/booking/BookingDetailClient";
 import { AutoReleaseCountdownBanner } from "@/components/booking/AutoReleaseCountdownBanner";
 import { UnderReviewExplainer } from "@/components/booking/UnderReviewExplainer";
@@ -44,11 +46,21 @@ async function BookingDetailContent({ params }: { params: Promise<{ id: string }
   const session = await requireAuth();
   const { id } = await params;
 
-  const detail = await loadBookingDetail(id, {
+  let detail = await loadBookingDetail(id, {
     userId: session.identity.user.id as string,
     vendorId: session.identity.vendorProfile?.id as string | undefined,
   });
   if (!detail) notFound();
+  if (detail.booking.status === "accepted" && detail.payment?.state === "processing") {
+    const reconciled = await reconcileBookingPaymentIntent(id, getDb());
+    if (reconciled) {
+      const refreshed = await loadBookingDetail(id, {
+        userId: session.identity.user.id as string,
+        vendorId: session.identity.vendorProfile?.id as string | undefined,
+      });
+      if (refreshed) detail = refreshed;
+    }
+  }
 
   const { booking, events, service, vendorName, vendorSlug, payment, customerTotalMinor } = detail;
   const feeModel = getFeeConfig().model;
@@ -58,6 +70,11 @@ async function BookingDetailContent({ params }: { params: Promise<{ id: string }
 
   // U17: check if a review exists for this booking (server-side, no extra round trip)
   const isBookingCustomer = (booking.customerId as string) === (session.identity.user.id as string);
+  const protectedPaymentsEnabled = await getFeatureFlag(
+    "payments.protected_release",
+    session.identity.user.id as string,
+  );
+  const testPaymentsEnabled = isTestPaymentsEnabled();
   let existingReview: { rating: number; body: string | null } | null = null;
   if (isBookingCustomer && booking.status === "completed") {
     try {
@@ -152,7 +169,9 @@ async function BookingDetailContent({ params }: { params: Promise<{ id: string }
           scheduledAtIso={booking.scheduledAt.toISOString()}
           durationMinutes={booking.durationMinutes}
           status={booking.status}
-          testPaymentsEnabled={isTestPaymentsEnabled()}
+          protectedPaymentsEnabled={protectedPaymentsEnabled}
+          testPaymentsEnabled={testPaymentsEnabled}
+          customerTotalMinor={customerTotalMinor}
           outstandingProposal={detail.outstandingRescheduleProposal}
           proposalFromCounterparty={
             detail.outstandingRescheduleActorId !== null &&
@@ -234,9 +253,12 @@ async function BookingDetailContent({ params }: { params: Promise<{ id: string }
             reason: e.metadata?.reason ?? null,
             proposedAt: e.metadata?.proposedAt ?? null,
             capturedVia: e.metadata?.capturedVia ?? null,
+            actor: e.metadata?.actor ?? null,
+            adminNote: e.metadata?.adminNote ?? null,
           }))}
           currentStatus={booking.status}
           customerId={booking.customerId as string}
+          viewerRole="customer"
         />
       </div>
 

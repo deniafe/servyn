@@ -1,8 +1,8 @@
 import "server-only";
+import { forbidden } from "next/navigation";
 import type { Metadata } from "next";
 import { hasAdminPermission } from "@servyn/shared";
 import { requireAnyAdminPermission } from "@/lib/auth";
-import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 import { getDb, feeWaivers, vendorProfiles, or, isNull, gte, eq, type PolicyVersionRow } from "@servyn/db";
 import { createAdminRepository } from "@servyn/domain-admin";
 import { AdminFeeConfigForm } from "@/components/admin/policy/AdminFeeConfigForm";
@@ -21,7 +21,7 @@ export default async function AdminPolicyPage() {
     "admin.fee_config.manage",
     "admin.fee_waivers.manage",
   ]);
-  if (!gate.allowed) return <AdminForbiddenCard />;
+  if (!gate.allowed) forbidden();
   const adminRoles = gate.session.identity.user.adminRoles;
   const canManageFeeConfig = hasAdminPermission(adminRoles, "admin.fee_config.manage");
   const canManagePolicy = hasAdminPermission(adminRoles, "admin.policy.manage");

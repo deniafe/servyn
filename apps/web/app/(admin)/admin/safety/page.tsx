@@ -1,11 +1,11 @@
 import "server-only";
 import { Suspense } from "react";
+import { forbidden } from "next/navigation";
 import Link from "next/link";
 import { getDb } from "@servyn/db";
 import { createSafeguardingService } from "@servyn/domain-identity";
 import { AdminSafetyClient } from "@/components/admin/AdminSafetyClient";
 import { requireAdminPermission } from "@/lib/auth";
-import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 import type { Metadata } from "next";
 import type { SafeguardingReportDto } from "@servyn/shared";
 
@@ -23,7 +23,7 @@ const STATE_LABELS: Record<SafeguardingReportDto["state"], string> = {
 
 async function AdminSafetyContent({ state }: { state?: string }) {
   const gate = await requireAdminPermission("admin.safety.manage");
-  if (!gate.allowed) return <AdminForbiddenCard />;
+  if (!gate.allowed) forbidden();
 
   const db = getDb();
   const service = createSafeguardingService(db);

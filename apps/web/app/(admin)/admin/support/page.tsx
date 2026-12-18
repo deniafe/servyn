@@ -1,7 +1,7 @@
 import "server-only";
+import { forbidden } from "next/navigation";
 import type { Metadata } from "next";
 import { requireAdminPermission } from "@/lib/auth";
-import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 import { getDb } from "@servyn/db";
 import { createAdminRepository } from "@servyn/domain-admin";
 import type { SupportQueue, SupportTicketState } from "@servyn/domain-admin";
@@ -28,7 +28,7 @@ interface Props {
 
 export default async function AdminSupportPage({ searchParams }: Props) {
   const gate = await requireAdminPermission("admin.support.read");
-  if (!gate.allowed) return <AdminForbiddenCard />;
+  if (!gate.allowed) forbidden();
 
   const { queue, state } = await searchParams;
   const repo = createAdminRepository(getDb());

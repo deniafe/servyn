@@ -3,9 +3,10 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Edit, Package, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, Edit, Package, Plus, Trash2 } from "lucide-react";
 import type { ProductDto } from "@servyn/shared";
 import { ConfirmDeleteProductDialog } from "./ConfirmDeleteProductDialog";
+import { SellerCsvUploadDialog } from "./SellerCsvUploadDialog";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -39,6 +40,9 @@ export function SellerProductsClient({ initialProducts, categories }: Props) {
   const draft = products.filter(
     (p) => p.listingStatus === "draft" || p.listingStatus === "paused",
   ).length;
+  const lowStockProducts = products.filter(
+    (p) => p.listingStatus !== "deleted" && p.stock <= 5,
+  );
 
   async function handleDelete() {
     if (!deleteTarget) return;
@@ -87,6 +91,21 @@ export function SellerProductsClient({ initialProducts, categories }: Props) {
         </div>
       )}
 
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SellerCsvUploadDialog
+          categories={categories}
+          onImported={(created) => setProducts((prev) => [...created, ...prev])}
+        />
+        {lowStockProducts.length > 0 && (
+          <div className="flex items-center gap-2 rounded-full bg-butter px-3.5 py-1.5 text-[12px] font-semibold text-butter-d">
+            <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              {lowStockProducts.length} product{lowStockProducts.length === 1 ? "" : "s"} low or out of stock
+            </span>
+          </div>
+        )}
+      </div>
+
       {/* Product list */}
       {products.length === 0 ? (
         <div className="rounded-[22px] border border-line bg-surface p-12 text-center shadow-soft">
@@ -123,6 +142,15 @@ export function SellerProductsClient({ initialProducts, categories }: Props) {
                     <span className="text-[11px] text-mut">
                       {product.stock} in stock
                     </span>
+                    {product.stock === 0 ? (
+                      <span className="rounded-full bg-blush px-2 py-0.5 text-[11px] font-bold text-blush-d">
+                        Out of stock
+                      </span>
+                    ) : product.stock <= 5 ? (
+                      <span className="rounded-full bg-butter px-2 py-0.5 text-[11px] font-bold text-butter-d">
+                        Low stock
+                      </span>
+                    ) : null}
                   </div>
                 </div>
                 <div className="flex items-center gap-3">

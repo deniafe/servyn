@@ -1,9 +1,8 @@
 import "server-only";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { forbidden, notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { requireAdminPermission } from "@/lib/auth";
-import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 import { getDb, auditLog, and, desc, eq } from "@servyn/db";
 import { createAdminRepository } from "@servyn/domain-admin";
 import { createIdentityRepository } from "@servyn/domain-identity";
@@ -40,7 +39,7 @@ interface Props {
 
 export default async function AdminVendorDetailPage({ params }: Props) {
   const gate = await requireAdminPermission("admin.vendors.read");
-  if (!gate.allowed) return <AdminForbiddenCard />;
+  if (!gate.allowed) forbidden();
 
   const { id } = await params;
   const db = getDb();

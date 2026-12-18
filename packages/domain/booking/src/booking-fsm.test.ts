@@ -190,6 +190,7 @@ describe("booking-fsm transition()", () => {
       "requested:vendor_accept",
       "accepted:payment_captured",
       "confirmed:start_service",
+      "confirmed:mark_complete",
       "in_progress:mark_complete",
       "vendor_complete:customer_confirm_complete",
       "vendor_complete:auto_release_complete",

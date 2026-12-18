@@ -85,5 +85,19 @@ export const BookingEventMetadataSchema = z.object({  reason: z.string().optiona
   releaseBasis: z.string().optional(),
   /** Auto-release deadline scheduled at mark_complete (U15). */
   autoReleaseAt: z.string().optional(),
+  /** Actor role recorded on admin/system overrides. */
+  actor: z.enum(["customer", "vendor", "admin", "system"]).optional(),
+  /** Admin note recorded on adjust-status / force-cancel. */
+  adminNote: z.string().optional(),
+  /** Specific action tag (e.g. admin_adjust, admin_force_cancel). */
+  action: z.string().optional(),
+  /** Target status for admin_adjust. */
+  targetStatus: z.string().optional(),
+  /** Refund amount in minor units for admin_force_cancel. */
+  refundMinor: z.number().int().optional(),
+  /** Optional note attached to reschedule proposals. */
+  note: z.string().optional(),
+  /** Evidence notes attached to no-show reports. */
+  evidence: z.string().optional(),
 });
 export type BookingEventMetadata = z.infer<typeof BookingEventMetadataSchema>;

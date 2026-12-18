@@ -7,6 +7,7 @@ import { createCommerceRepository } from "@servyn/domain-commerce";
 import { createProductRepository } from "@servyn/domain-catalog";
 import { asOrderId } from "@servyn/core";
 import { OrderConfirmationClient } from "@/components/orders/OrderConfirmationClient";
+import { reconcileOrderPaymentIntent } from "@/lib/stripe-reconcile";
 import type { OrderDto } from "@servyn/shared";
 
 export const metadata: Metadata = {
@@ -24,9 +25,16 @@ async function ConfirmationContent({ id }: { id: string }) {
   const commerceRepo = createCommerceRepository(db);
   const productRepo = createProductRepository(db);
 
-  const order = await commerceRepo.findOrderById(asOrderId(id)).catch(() => null);
+  let order = await commerceRepo.findOrderById(asOrderId(id)).catch(() => null);
   if (!order || String(order.customerId) !== session.identity.user.id) {
     notFound();
+  }
+  if (order.status === "pending" && order.paymentIntentId) {
+    const reconciled = await reconcileOrderPaymentIntent(id, db);
+    if (reconciled) {
+      const refreshed = await commerceRepo.findOrderById(asOrderId(id)).catch(() => null);
+      if (refreshed) order = refreshed;
+    }
   }
 
   const rawItems = await commerceRepo.findOrderItemsByOrderId(order.id);

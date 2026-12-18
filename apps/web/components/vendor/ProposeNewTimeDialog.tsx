@@ -48,7 +48,7 @@ export function ProposeNewTimeDialog({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "reschedule",
+          action: "reschedule_propose",
           proposedAt: proposed.toISOString(),
           note: note.trim() || undefined,
         }),

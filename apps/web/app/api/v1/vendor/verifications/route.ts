@@ -1,13 +1,15 @@
 import "server-only";
 import { type NextRequest, NextResponse } from "next/server";
-import { getDb } from "@servyn/db";
-import { createIdentityRepository } from "@servyn/domain-identity";
+import { categories, getDb, services, eq } from "@servyn/db";
 import {
-  computeRolledUpStatus,
-  getRequiredKinds,
-  getMissingKinds,
+  canPublishEnhancedListing,
   canPublishListing,
+  computeRolledUpStatus,
+  createIdentityRepository,
+  getMissingKinds,
+  getRequiredKinds,
 } from "@servyn/domain-identity";
+import { createCatalogRepository, createVendorRepository } from "@servyn/domain-catalog";
 import { createLogger } from "@servyn/observability";
 import { requireAuth } from "@/lib/auth";
 import { generateR2PresignedUrl, getR2Config } from "@/lib/r2-presign";
@@ -29,12 +31,30 @@ export async function GET(_req: NextRequest): Promise<NextResponse> {
   try {
     const db = getDb();
     const repo = createIdentityRepository(db);
-    const verificationList = await repo.findVerificationsByVendorId(identity.vendorProfile.id);
+    const [verificationList, catalogVendor, serviceTiers] = await Promise.all([
+      repo.findVerificationsByVendorId(identity.vendorProfile.id),
+      createVendorRepository(db).findVendorProfileById(identity.vendorProfile.id),
+      db
+        .select({ tier: categories.trustTier })
+        .from(services)
+        .innerJoin(categories, eq(services.categoryId, categories.id))
+        .where(eq(services.vendorId, identity.vendorProfile.id))
+        .catch(() => [] as Array<{ tier: string }>),
+    ]);
+    let hasEnhancedCategory = serviceTiers.some((r) => r.tier === "enhanced");
+    if (!hasEnhancedCategory && catalogVendor?.categoryId) {
+      const cat = await createCatalogRepository(db)
+        .findCategoryById(catalogVendor.categoryId)
+        .catch(() => null);
+      if (cat?.trustTier === "enhanced") hasEnhancedCategory = true;
+    }
 
-    const required = getRequiredKinds("standard");
+    const required = getRequiredKinds(hasEnhancedCategory ? "enhanced" : "standard");
     const missing = getMissingKinds(verificationList, required);
     const rolledUpStatus = computeRolledUpStatus(verificationList, required);
-    const publishable = canPublishListing(identity.vendorProfile);
+    const publishable = hasEnhancedCategory
+      ? canPublishEnhancedListing(identity.vendorProfile, verificationList)
+      : canPublishListing(identity.vendorProfile);
 
     return NextResponse.json({
       ok: true,
@@ -116,8 +136,29 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     });
 
     // Update the rolled-up status on vendor_profiles synchronously (AD-N3)
-    const allVerifications = await repo.findVerificationsByVendorId(identity.vendorProfile.id);
-    const required = getRequiredKinds("standard");
+    const [allVerifications, catalogVendor, tierRows] = await Promise.all([
+      repo.findVerificationsByVendorId(identity.vendorProfile.id),
+      createVendorRepository(db).findVendorProfileById(identity.vendorProfile.id),
+      db
+        .select({ tier: categories.trustTier })
+        .from(services)
+        .innerJoin(categories, eq(services.categoryId, categories.id))
+        .where(eq(services.vendorId, identity.vendorProfile.id))
+        .catch(() => [] as Array<{ tier: string }>),
+    ]);
+    let hasEnhanced =
+      tierRows.some((r) => r.tier === "enhanced") ||
+      parsed.data.kind === "dbs" ||
+      parsed.data.kind === "qualification" ||
+      parsed.data.kind === "reference" ||
+      parsed.data.kind === "insurance";
+    if (!hasEnhanced && catalogVendor?.categoryId) {
+      const cat = await createCatalogRepository(db)
+        .findCategoryById(catalogVendor.categoryId)
+        .catch(() => null);
+      if (cat?.trustTier === "enhanced") hasEnhanced = true;
+    }
+    const required = getRequiredKinds(hasEnhanced ? "enhanced" : "standard");
     const newStatus = computeRolledUpStatus(allVerifications, required);
     await repo.updateVendorVerificationStatus(identity.vendorProfile.id, newStatus);
 

@@ -15,7 +15,7 @@ interface Props {
   orderId: string;
   open: boolean;
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (result?: { status?: "cancelled" | "refunded"; paymentState?: string }) => void;
 }
 
 export function SellerCancelOrderDialog({ orderId, open, onClose, onSuccess }: Props) {
@@ -47,7 +47,17 @@ export function SellerCancelOrderDialog({ orderId, open, onClose, onSuccess }: P
         setError(msg);
         return;
       }
-      onSuccess();
+      let dataObj: { status?: "cancelled" | "refunded"; paymentState?: string } | undefined;
+      if (typeof raw === "object" && raw !== null && "data" in raw && typeof raw.data === "object" && raw.data !== null) {
+        const d = raw.data;
+        const statusVal = "status" in d && (d.status === "cancelled" || d.status === "refunded") ? d.status : undefined;
+        const paymentStateVal = "paymentState" in d && typeof d.paymentState === "string" ? d.paymentState : undefined;
+        dataObj = {
+          ...(statusVal ? { status: statusVal } : {}),
+          ...(paymentStateVal ? { paymentState: paymentStateVal } : {}),
+        };
+      }
+      onSuccess(dataObj);
       handleClose();
     } catch {
       setError("Could not cancel the order. Please try again.");

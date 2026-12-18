@@ -1,8 +1,8 @@
 import "server-only";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { forbidden } from "next/navigation";
 import { requireAdminPermission } from "@/lib/auth";
-import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 import { FileText, ShieldAlert, CreditCard } from "lucide-react";
 
 export const metadata: Metadata = {
@@ -42,7 +42,7 @@ const PLAYBOOKS = [
 
 export default async function AdminOpsPage() {
   const gate = await requireAdminPermission("admin.ops.read");
-  if (!gate.allowed) return <AdminForbiddenCard />;
+  if (!gate.allowed) forbidden();
 
   return (
     <div>

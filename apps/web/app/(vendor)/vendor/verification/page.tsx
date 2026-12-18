@@ -1,6 +1,6 @@
 import "server-only";
 import { redirect } from "next/navigation";
-import { getDb } from "@servyn/db";
+import { getDb, services, categories, eq } from "@servyn/db";
 import {
   createIdentityRepository,
   computeRolledUpStatus,
@@ -31,13 +31,21 @@ export default async function VendorVerificationPage() {
   const db = getDb();
   const repo = createIdentityRepository(db);
 
-  // Detect trust tier from the vendor's category.
-  // The identity VendorProfile doesn't carry categoryId, so look it up via catalog repo.
+  // Detect trust tier from the vendor's category or any of their services.
   let trustTier: "standard" | "enhanced" = "standard";
   try {
-    const vendorRepo = createVendorRepository(db);
-    const catalogVendor = await vendorRepo.findVendorProfileById(identity.vendorProfile.id as string);
-    if (catalogVendor?.categoryId) {
+    const [catalogVendor, serviceTiers] = await Promise.all([
+      createVendorRepository(db).findVendorProfileById(identity.vendorProfile.id as string),
+      db
+        .select({ tier: categories.trustTier })
+        .from(services)
+        .innerJoin(categories, eq(services.categoryId, categories.id))
+        .where(eq(services.vendorId, identity.vendorProfile.id as string))
+        .catch(() => [] as Array<{ tier: string }>),
+    ]);
+    if (serviceTiers.some((r) => r.tier === "enhanced")) {
+      trustTier = "enhanced";
+    } else if (catalogVendor?.categoryId) {
       const catalogRepo = createCatalogRepository(db);
       const category = await catalogRepo.findCategoryById(catalogVendor.categoryId);
       if (category?.trustTier === "enhanced") {

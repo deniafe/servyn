@@ -7,6 +7,7 @@ import { createLogger } from "@servyn/observability";
 import { appErrorResponse } from "@/lib/api-guard";
 import { getCurrentIdentity } from "@/lib/auth";
 import { buildOrderDto } from "@/lib/order-status";
+import { reconcileOrderPaymentIntent } from "@/lib/stripe-reconcile";
 
 const logger = createLogger({ service: "web", module: "api.orders.id" });
 
@@ -29,12 +30,19 @@ export async function GET(
     const db = getDb();
     const commerceRepo = createCommerceRepository(db);
 
-    const order = await commerceRepo.findOrderById(asOrderId(id));
+    let order = await commerceRepo.findOrderById(asOrderId(id));
     if (!order || String(order.customerId) !== session.identity.user.id) {
       return NextResponse.json(
         { ok: false, error: { code: "NOT_FOUND", message: "Order not found." } },
         { status: 404 },
       );
+    }
+    if (order.status === "pending" && order.paymentIntentId) {
+      const reconciled = await reconcileOrderPaymentIntent(id, db);
+      if (reconciled) {
+        const refreshed = await commerceRepo.findOrderById(asOrderId(id));
+        if (refreshed) order = refreshed;
+      }
     }
 
     const orderDto = await buildOrderDto(db, order, { includePaymentState: true });

@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { Package, MapPin, Truck, AlertCircle, Pencil } from "lucide-react";
 import {
   OrderActionResponseSchema,
@@ -44,6 +45,7 @@ interface Props {
 }
 
 export function SellerOrderDetailClient({ order, currentUserId, customerDisplayName, paymentState }: Props) {
+  const router = useRouter();
   const [localOrder, setLocalOrder] = React.useState(order);
   const [localPaymentState, setLocalPaymentState] = React.useState<string | null>(
     paymentState ?? null,
@@ -139,9 +141,9 @@ export function SellerOrderDetailClient({ order, currentUserId, customerDisplayN
           Order #{shortRef}
         </h1>
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
-          <p className="text-[13px] text-mut">
+          <p className="text-[13px] text-mut" suppressHydrationWarning>
             Customer: <span className="font-semibold text-ink">{customerDisplayName}</span> ·{" "}
-            {new Date(localOrder.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}
+            {new Date(localOrder.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/London" })}
           </p>
           {localPaymentState && <PaymentStatePill state={localPaymentState} />}
         </div>
@@ -424,9 +426,17 @@ export function SellerOrderDetailClient({ order, currentUserId, customerDisplayN
         orderId={localOrder.id}
         open={cancelOpen}
         onClose={() => setCancelOpen(false)}
-        onSuccess={() => {
-          setLocalOrder((prev) => ({ ...prev, status: "refunded" }));
-          setLocalPaymentState((prev) => (prev ? "refunded" : prev));
+        onSuccess={(result) => {
+          const nextStatus = result?.status ?? "refunded";
+          setLocalOrder((prev) => ({ ...prev, status: nextStatus }));
+          setLocalPaymentState((prev) =>
+            result?.paymentState === "refunded" || result?.paymentState === "error"
+              ? result.paymentState
+              : prev
+                ? "refunded"
+                : prev,
+          );
+          router.refresh();
         }}
       />
       <AcceptReturnDialog
@@ -437,6 +447,7 @@ export function SellerOrderDetailClient({ order, currentUserId, customerDisplayN
         onSuccess={() => {
           setLocalOrder((prev) => ({ ...prev, status: "refunded" }));
           setLocalPaymentState((prev) => (prev ? "refunded" : prev));
+          router.refresh();
         }}
       />
       <DeclineReturnDialog

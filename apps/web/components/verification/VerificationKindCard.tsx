@@ -33,9 +33,10 @@ const KIND_ICON_TILE: Record<VerificationKindDto, string> = {
   dbs: "bg-mint text-mint-d",
   qualification: "bg-lav text-lav-d",
   reference: "bg-peach text-peach-d",
+  insurance: "bg-butter text-butter-d",
 };
 
-const EXPIRY_KINDS: VerificationKindDto[] = ["dbs", "qualification", "reference"];
+const EXPIRY_KINDS: VerificationKindDto[] = ["dbs", "qualification", "reference", "insurance"];
 
 function StatePill({ state }: { state: VerificationDto["state"] | null }) {
   if (!state || state === "unverified") {

@@ -59,9 +59,12 @@ export async function generateMetadata({
 
   const providers = await loadCategoryLocationProviders(categorySlug, loc.name);
 
+  const areaLabel =
+    loc.name.toLowerCase() === "manchester" ? "Manchester" : `${loc.name}, Manchester`;
+
   return buildMetadata({
-    title: `${categoryNode.name} in ${loc.name}, Manchester — Servyn`,
-    description: `Book verified ${categoryNode.name} providers in ${loc.name}, Manchester. Browse profiles, compare prices, and book with protected payment.`,
+    title: `${categoryNode.name} in ${areaLabel} — Servyn`,
+    description: `Book verified ${categoryNode.name} providers in ${areaLabel}. Browse profiles, compare prices, and book with protected payment.`,
     canonical: `${SITE_URL}/services/${categorySlug}/${locationSlug}`,
     noindex: providers.length < 2,
   });
@@ -157,7 +160,7 @@ export default async function CategoryLocationPage({
 
             <p className="inline-flex items-center gap-2 text-[11px] font-bold tracking-[0.14em] uppercase text-gold-300">
               <span aria-hidden="true" className="inline-block h-[1.5px] w-6 bg-gold-400" />
-              {loc.name}, Manchester
+              {loc.name.toLowerCase() === "manchester" ? "Manchester" : `${loc.name}, Manchester`}
             </p>
             <h1 className="mt-3 font-serif text-[clamp(2rem,4vw,2.75rem)] font-semibold leading-[1.1] tracking-[-0.02em] text-cream">
               {categoryNode.name} in {loc.name}

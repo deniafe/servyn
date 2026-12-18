@@ -1,7 +1,7 @@
 import "server-only";
+import { forbidden } from "next/navigation";
 import type { Metadata } from "next";
 import { requireAdminPermission } from "@/lib/auth";
-import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 import { getDb } from "@servyn/db";
 import { createAdminRepository } from "@servyn/domain-admin";
 import { AdminUserListClient } from "@/components/admin/users/AdminUserListClient";
@@ -17,7 +17,7 @@ interface Props {
 
 export default async function AdminUsersPage({ searchParams }: Props) {
   const gate = await requireAdminPermission("admin.users.read");
-  if (!gate.allowed) return <AdminForbiddenCard />;
+  if (!gate.allowed) forbidden();
 
   const { q } = await searchParams;
   const repo = createAdminRepository(getDb());

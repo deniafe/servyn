@@ -1,6 +1,5 @@
 import "server-only";
 import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
 import { asBookingId } from "@servyn/core";
 import { getDb } from "@servyn/db";
 import { createAdminRepository } from "@servyn/domain-admin";
@@ -8,7 +7,7 @@ import { createBookingRepository } from "@servyn/domain-booking";
 import { createSafeguardingService } from "@servyn/domain-identity";
 import { createMessagingRepository } from "@servyn/domain-messaging";
 import { SafeguardingReportSchema } from "@servyn/shared";
-import { createLogger, getClientIp } from "@servyn/observability";
+import { createLogger } from "@servyn/observability";
 import { requireAuth } from "@/lib/auth";
 import { enforceRateLimit, appErrorResponse } from "@/lib/api-guard";
 import { inngest } from "@/inngest/client";
@@ -53,59 +52,64 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
   try {
     const db = getDb();
-    const booking = await createBookingRepository(db).findBookingById(
-      asBookingId(parsed.data.bookingId),
-    );
-    if (!booking) {
-      return NextResponse.json(
-        { ok: false, error: { code: "NOT_FOUND", message: "Booking not found." } },
-        { status: 404 },
-      );
-    }
-
     const userId = session.identity.user.id as string;
     const vendorId = session.identity.vendorProfile?.id as string | undefined;
-    const isParticipant =
-      (booking.customerId as string) === userId ||
-      (vendorId !== undefined && (booking.vendorId as string) === vendorId) ||
-      session.identity.user.isAdmin;
 
-    if (!isParticipant) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error: {
-            code: "FORBIDDEN",
-            message: "You can only file a safeguarding report for your own bookings.",
-          },
-        },
-        { status: 403 },
+    if (parsed.data.bookingId) {
+      const booking = await createBookingRepository(db).findBookingById(
+        asBookingId(parsed.data.bookingId),
       );
+      if (!booking) {
+        return NextResponse.json(
+          { ok: false, error: { code: "NOT_FOUND", message: "Booking not found." } },
+          { status: 404 },
+        );
+      }
+
+      const isParticipant =
+        (booking.customerId as string) === userId ||
+        (vendorId !== undefined && (booking.vendorId as string) === vendorId) ||
+        session.identity.user.isAdmin;
+
+      if (!isParticipant) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: {
+              code: "FORBIDDEN",
+              message: "You can only file a safeguarding report for your own bookings.",
+            },
+          },
+          { status: 403 },
+        );
+      }
     }
 
     const service = createSafeguardingService(db);
 
     const report = await service.submitReport({
-      bookingId: parsed.data.bookingId,
+      bookingId: parsed.data.bookingId ?? null,
       description: parsed.data.description,
       reporterId: userId,
     });
 
     // U32: Hold the booking's conversation for retention when a safeguarding report is filed
-    try {
-      const messagingRepo = createMessagingRepository(db);
-      const conversation = await messagingRepo.findConversationByBookingId(
-        asBookingId(parsed.data.bookingId),
-      );
-      if (conversation) {
-        await messagingRepo.setConversationRetentionHeld(conversation.id, true);
-      }
-    } catch (retentionErr) {
-      // Non-fatal — the report is saved regardless
-      logger.warn("safeguarding retention hold failed", {
+    if (parsed.data.bookingId) {
+      try {
+        const messagingRepo = createMessagingRepository(db);
+        const conversation = await messagingRepo.findConversationByBookingId(
+          asBookingId(parsed.data.bookingId),
+        );
+        if (conversation) {
+          await messagingRepo.setConversationRetentionHeld(conversation.id, true);
+        }
+      } catch (retentionErr) {
+        // Non-fatal — the report is saved regardless
+        logger.warn("safeguarding retention hold failed", {
         bookingId: parsed.data.bookingId,
         error: retentionErr instanceof Error ? retentionErr.message : String(retentionErr),
       });
+      }
     }
 
     await createAdminRepository(db).insertAuditLogEntry({

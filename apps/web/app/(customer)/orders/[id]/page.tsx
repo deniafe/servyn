@@ -10,6 +10,7 @@ import { createReviewsRepository } from "@servyn/domain-reviews";
 import { asOrderId } from "@servyn/core";
 import { OrderDetailClient } from "@/components/orders/OrderDetailClient";
 import { buildOrderDto } from "@/lib/order-status";
+import { reconcileOrderPaymentIntent } from "@/lib/stripe-reconcile";
 
 export const metadata: Metadata = {
   title: "Order detail — Servyn",
@@ -24,9 +25,16 @@ async function OrderDetailContent({ id }: { id: string }) {
   const commerceRepo = createCommerceRepository(db);
   const reviewsRepo = createReviewsRepository(db);
 
-  const order = await commerceRepo.findOrderById(asOrderId(id)).catch(() => null);
+  let order = await commerceRepo.findOrderById(asOrderId(id)).catch(() => null);
   if (!order || String(order.customerId) !== session.identity.user.id) {
     notFound();
+  }
+  if (order.status === "pending" && order.paymentIntentId) {
+    const reconciled = await reconcileOrderPaymentIntent(id, db);
+    if (reconciled) {
+      const refreshed = await commerceRepo.findOrderById(asOrderId(id)).catch(() => null);
+      if (refreshed) order = refreshed;
+    }
   }
 
   const [orderDto, existingReview] = await Promise.all([

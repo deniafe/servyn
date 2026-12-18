@@ -1,8 +1,8 @@
 import "server-only";
 import { Suspense } from "react";
+import { forbidden } from "next/navigation";
 import type { Metadata } from "next";
 import { requireAdminPermission } from "@/lib/auth";
-import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 import { getDb } from "@servyn/db";
 import {
   getAnalyticsMetrics,
@@ -38,7 +38,7 @@ interface PageProps {
 
 async function AnalyticsContent({ searchParams }: PageProps) {
   const gate = await requireAdminPermission("admin.analytics.read");
-  if (!gate.allowed) return <AdminForbiddenCard />;
+  if (!gate.allowed) forbidden();
 
   const { tab: rawTab, range: rawRange } = await searchParams;
   const tab = parseTab(rawTab);

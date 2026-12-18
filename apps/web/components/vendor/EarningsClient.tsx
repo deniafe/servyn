@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import { ExternalLink } from "lucide-react";
+import Link from "next/link";
+import { CreditCard, ExternalLink } from "lucide-react";
 import type { TransactionItemDto } from "@servyn/shared";
 import { TransactionDetailSheet } from "./TransactionDetailSheet";
 import { WhenDoIGetPaidPopover } from "./WhenDoIGetPaidPopover";
@@ -88,7 +89,7 @@ export function EarningsClient({
       {/* Actions strip */}
       <div className="flex flex-wrap items-center gap-3">
         <WhenDoIGetPaidPopover />
-        {hasStripeAccount && (
+        {hasStripeAccount ? (
           <a
             href="https://connect.stripe.com/express_login"
             target="_blank"
@@ -98,6 +99,14 @@ export function EarningsClient({
             <ExternalLink className="size-4" aria-hidden="true" />
             View Stripe dashboard
           </a>
+        ) : (
+          <Link
+            href="/vendor/connect"
+            className="inline-flex items-center gap-1.5 rounded-full bg-linear-to-b from-grad-gold-1 to-grad-gold-2 px-4 py-1.5 text-[13px] font-semibold text-gold-ink shadow-gold hover:brightness-105"
+          >
+            <CreditCard className="size-4" aria-hidden="true" />
+            Connect Stripe for payouts
+          </Link>
         )}
       </div>
 

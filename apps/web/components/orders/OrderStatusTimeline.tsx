@@ -79,13 +79,14 @@ export function OrderStatusTimeline({ order, showCancelledDetail = false }: Prop
                     {step === "placed" ? "Order placed" : step.charAt(0).toUpperCase() + step.slice(1)}
                   </p>
                   {ts && (
-                    <p className="text-[11.5px] text-mut">
+                    <p className="text-[11.5px] text-mut" suppressHydrationWarning>
                       {new Date(ts).toLocaleDateString("en-GB", {
                         day: "numeric",
                         month: "short",
                         year: "numeric",
                         hour: "2-digit",
                         minute: "2-digit",
+                        timeZone: "Europe/London",
                       })}
                     </p>
                   )}

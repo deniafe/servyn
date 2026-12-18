@@ -105,6 +105,8 @@ async function AvailabilityContent() {
           exceptions={unavailable}
           mode="block"
           activeBookingDates={bookingDates}
+          blockedDates={unavailable.map((e) => e.date.toISOString().slice(0, 10))}
+          overrideDates={overrides.map((e) => e.date.toISOString().slice(0, 10))}
         />
       </section>
 
@@ -113,6 +115,8 @@ async function AvailabilityContent() {
           exceptions={overrides}
           mode="override"
           activeBookingDates={bookingDates}
+          blockedDates={unavailable.map((e) => e.date.toISOString().slice(0, 10))}
+          overrideDates={overrides.map((e) => e.date.toISOString().slice(0, 10))}
         />
       </section>
 

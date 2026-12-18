@@ -1,8 +1,8 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { newUlid } from "@servyn/core";
-import { closeDb, customerProfiles, feeWaivers, getDb, users, vendorProfiles } from "../index";
+import { closeDb, customerProfiles, feeWaivers, getDb, users, vendorProfiles, verifications } from "../index";
 
 for (const envFile of [".env", ".env.local"]) {
   const fullPath = path.resolve(process.cwd(), envFile);
@@ -280,6 +280,34 @@ async function upsertDbAccount(spec: QaAccountSpec, clerkUserId: string) {
     }
 
     if (vp.slug === "nadia-hair-childcare-qa" && vendorProfileId) {
+      const existingVerifs = await db
+        .select({ kind: verifications.kind })
+        .from(verifications)
+        .where(eq(verifications.vendorId, vendorProfileId));
+      const existingKinds = new Set(existingVerifs.map((v) => v.kind));
+      const requiredKinds = [
+        "identity",
+        "business",
+        "dbs",
+        "qualification",
+        "reference",
+        "insurance",
+      ] as const;
+      for (const kind of requiredKinds) {
+        if (!existingKinds.has(kind)) {
+          await db.insert(verifications).values({
+            id: newUlid(),
+            vendorId: vendorProfileId,
+            kind,
+            state: "verified",
+            objectKey: `qa/verifications/${vendorProfileId}/${kind}.pdf`,
+            expiresOn: new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000),
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+      }
+
       const [existingWaiver] = await db
         .select({ id: feeWaivers.id })
         .from(feeWaivers)

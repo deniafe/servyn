@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { CheckCircle2, Mail, MapPin, Phone, Send } from "lucide-react";
+import { TurnstileWidget } from "@/components/security/TurnstileWidget";
 
 export function ContactFormClient() {
   const [firstName, setFirstName] = React.useState("");
@@ -10,16 +11,64 @@ export function ContactFormClient() {
   const [roleType, setRoleType] = React.useState("Customer");
   const [subject, setSubject] = React.useState("General Enquiry");
   const [message, setMessage] = React.useState("");
+  const [turnstileToken, setTurnstileToken] = React.useState<string | null>(null);
+  const [turnstileResetKey, setTurnstileResetKey] = React.useState(0);
+  const [submitting, setSubmitting] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
   const [submitted, setSubmitted] = React.useState(false);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!email.trim() || !message.trim()) return;
-    setSubmitted(true);
-    setFirstName("");
-    setLastName("");
-    setEmail("");
-    setMessage("");
+    setSubmitting(true);
+    setError(null);
+    setSubmitted(false);
+    try {
+      const res = await fetch("/api/v1/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          firstName,
+          lastName,
+          email,
+          roleType,
+          subject,
+          message,
+          turnstileToken,
+        }),
+      });
+      const data: unknown = await res.json();
+      const isOk = typeof data === "object" && data !== null && "ok" in data && data.ok === true;
+      if (!res.ok || !isOk) {
+        const errMsg =
+          typeof data === "object" &&
+          data !== null &&
+          "error" in data &&
+          typeof data.error === "object" &&
+          data.error !== null &&
+          "message" in data.error &&
+          typeof data.error.message === "string"
+            ? data.error.message
+            : "Could not send message. Please try again.";
+        setError(errMsg);
+        setTurnstileToken(null);
+        setTurnstileResetKey((k) => k + 1);
+        return;
+      }
+      setSubmitted(true);
+      setFirstName("");
+      setLastName("");
+      setEmail("");
+      setMessage("");
+      setTurnstileToken(null);
+      setTurnstileResetKey((k) => k + 1);
+    } catch {
+      setError("Network error while sending message. Please try again.");
+      setTurnstileToken(null);
+      setTurnstileResetKey((k) => k + 1);
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -160,12 +209,21 @@ export function ContactFormClient() {
           />
         </div>
 
+        <TurnstileWidget onToken={setTurnstileToken} resetKey={turnstileResetKey} />
+
+        {error && (
+          <p className="rounded-md bg-blush px-3 py-2 text-xs font-semibold text-blush-d">
+            {error}
+          </p>
+        )}
+
         <button
           type="submit"
-          className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-linear-to-b from-grad-gold-1 to-grad-gold-2 px-6 py-2.5 text-sm font-semibold text-gold-ink shadow-gold hover:brightness-105"
+          disabled={submitting}
+          className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-linear-to-b from-grad-gold-1 to-grad-gold-2 px-6 py-2.5 text-sm font-semibold text-gold-ink shadow-gold hover:brightness-105 disabled:opacity-60"
         >
           <Send className="size-4" aria-hidden="true" />
-          <span>Send Message</span>
+          <span>{submitting ? "Sending…" : "Send Message"}</span>
         </button>
 
         {submitted ? (

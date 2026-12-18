@@ -1,7 +1,7 @@
 import "server-only";
+import { forbidden } from "next/navigation";
 import type { Metadata } from "next";
 import { requireAdminPermission } from "@/lib/auth";
-import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 import { getDb } from "@servyn/db";
 import { createAdminRepository } from "@servyn/domain-admin";
 import { AdminBookingListClient } from "@/components/admin/bookings/AdminBookingListClient";
@@ -17,7 +17,7 @@ interface Props {
 
 export default async function AdminBookingsPage({ searchParams }: Props) {
   const gate = await requireAdminPermission("admin.bookings.read");
-  if (!gate.allowed) return <AdminForbiddenCard />;
+  if (!gate.allowed) forbidden();
 
   const { q, status, cursor } = await searchParams;
   const repo = createAdminRepository(getDb());

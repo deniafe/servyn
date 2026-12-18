@@ -24,7 +24,7 @@ export function MarkCompleteDialog({ open, onOpenChange, bookingId, serviceTitle
       const res = await fetch(`/api/v1/bookings/${bookingId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "complete" }),
+        body: JSON.stringify({ action: "mark_complete" }),
       });
       const data = (await res.json()) as { ok: boolean; error?: { message: string } };
       if (!data.ok) throw new Error(data.error?.message ?? "Action failed");

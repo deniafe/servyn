@@ -160,7 +160,7 @@ export const verifications = pgTable(
       .references(() => vendorProfiles.id),
     kind: text("kind")
       .notNull()
-      .$type<"identity" | "business" | "dbs" | "qualification" | "reference">(),
+      .$type<"identity" | "business" | "dbs" | "qualification" | "reference" | "insurance">(),
     state: text("state")
       .notNull()
       .default("pending")
@@ -175,7 +175,7 @@ export const verifications = pgTable(
     index("verifications_vendor_id_idx").on(t.vendorId),
     check(
       "verifications_kind_check",
-      sql`${t.kind} IN ('identity', 'business', 'dbs', 'qualification', 'reference')`,
+      sql`${t.kind} IN ('identity', 'business', 'dbs', 'qualification', 'reference', 'insurance')`,
     ),
     check(
       "verifications_state_check",
@@ -193,7 +193,7 @@ export const safeguardingReports = pgTable(
   "safeguarding_reports",
   {
     id: text("id").primaryKey(), // ULID
-    bookingId: text("booking_id").notNull(), // FK enforced at app layer (avoid circular dep)
+    bookingId: text("booking_id"), // Optional; FK enforced at app layer (avoid circular dep)
     reporterId: text("reporter_id")
       .notNull()
       .references(() => users.id),

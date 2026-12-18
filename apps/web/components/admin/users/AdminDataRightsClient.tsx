@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { Dialog } from "radix-ui";
 import { useRouter } from "next/navigation";
 import { Check, Copy, X } from "lucide-react";
@@ -14,8 +15,17 @@ export interface ExportJobRow {
   createdAt: string; // ISO
 }
 
+export interface ErasureRequestRow {
+  id: string;
+  userId: string;
+  userEmail: string;
+  state: string;
+  createdAt: string; // ISO
+}
+
 interface Props {
   exportJobs: ExportJobRow[];
+  erasureRequests?: ErasureRequestRow[];
 }
 
 const STATE_PILL: Record<string, string> = {
@@ -169,7 +179,7 @@ function CopySignedUrlButton({ jobId }: { jobId: string }) {
   );
 }
 
-export function AdminDataRightsClient({ exportJobs }: Props) {
+export function AdminDataRightsClient({ exportJobs, erasureRequests = [] }: Props) {
   const [tab, setTab] = React.useState<"exports" | "erasure">("exports");
 
   return (
@@ -184,7 +194,9 @@ export function AdminDataRightsClient({ exportJobs }: Props) {
               tab === t ? "bg-leaf-900 text-cream" : "text-ink-2 hover:bg-surface-2"
             }`}
           >
-            {t === "exports" ? `GDPR exports (${exportJobs.length})` : "Erasure requests"}
+            {t === "exports"
+              ? `GDPR exports (${exportJobs.length})`
+              : `Erasure requests (${erasureRequests.length})`}
           </button>
         ))}
       </div>
@@ -266,25 +278,79 @@ export function AdminDataRightsClient({ exportJobs }: Props) {
       )}
 
       {tab === "erasure" && (
-        <div className="max-w-[600px] rounded-lg border border-line bg-surface p-6 shadow-soft">
-          <p className="font-serif text-[1.05rem] font-semibold text-ink">
-            Erasure requests
-          </p>
-          <p className="mt-2 text-[13.5px] leading-[1.6] text-ink-2">
-            Erasure requests (Right to be Forgotten under UK GDPR) are processed by our privacy
-            operations team. When a user submits an erasure request, record it in your compliance
-            log and follow the erasure runbook.
-          </p>
-          <p className="mt-3 text-[13.5px] leading-[1.6] text-ink-2">
-            For questions on erasure obligations, contact{" "}
-            <a
-              href="mailto:privacy@servyn.co.uk"
-              className="font-medium text-leaf-700 hover:text-leaf-900 hover:underline"
-            >
-              privacy@servyn.co.uk
-            </a>
-            .
-          </p>
+        <div className="space-y-4">
+          {erasureRequests.length === 0 ? (
+            <div className="max-w-[600px] rounded-lg border border-dashed border-line bg-surface p-8 text-center shadow-soft">
+              <p className="font-serif text-[1.05rem] font-semibold text-ink">
+                No erasure requests yet
+              </p>
+              <p className="mt-1.5 text-[13px] text-mut">
+                When a user submits a Right to be Forgotten request from /account/delete, it appears here for review.
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-line bg-surface shadow-soft">
+              <table className="w-full text-[13.5px]">
+                <thead>
+                  <tr className="bg-leaf-900">
+                    {["Ticket ID", "User", "Status", "Submitted", "Actions"].map((h) => (
+                      <th
+                        key={h}
+                        className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-[0.08em] text-gold-300"
+                      >
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {erasureRequests.map((req, i) => (
+                    <tr
+                      key={req.id}
+                      className={`border-b border-line last:border-0 ${i % 2 === 1 ? "bg-surface-2" : "bg-surface"}`}
+                    >
+                      <td className="px-4 py-2.5 text-[12px] text-ink-2">{req.id}</td>
+                      <td className="px-4 py-2.5">
+                        <Link
+                          href={`/admin/users/${req.userId}`}
+                          className="font-medium text-leaf-700 hover:underline"
+                        >
+                          {req.userEmail}
+                        </Link>
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold capitalize ${
+                            req.state === "resolved" || req.state === "closed"
+                              ? "bg-mint text-mint-d"
+                              : "bg-butter text-butter-d"
+                          }`}
+                        >
+                          {req.state.replace(/_/g, " ")}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2.5 text-[12px] text-mut" suppressHydrationWarning>
+                        {new Date(req.createdAt).toLocaleDateString("en-GB", {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                          timeZone: "Europe/London",
+                        })}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <Link
+                          href={`/admin/support/${req.id}`}
+                          className="rounded-full border border-line-2 bg-surface-2 px-3 py-1 text-[12px] font-semibold text-ink-2 hover:border-leaf-500"
+                        >
+                          Review ticket
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
     </div>

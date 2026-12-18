@@ -117,7 +117,7 @@ export interface VendorMember {
 export interface Verification {
   id: VerificationId;
   vendorId: VendorId;
-  kind: "identity" | "business" | "dbs" | "qualification" | "reference";
+  kind: "identity" | "business" | "dbs" | "qualification" | "reference" | "insurance";
   state: "unverified" | "pending" | "verified" | "rejected" | "expired";
   objectKey: string | null;
   expiresOn: Date | null;
@@ -128,7 +128,7 @@ export interface Verification {
 
 export interface SafeguardingReport {
   id: SafeguardingReportId;
-  bookingId: BookingId;
+  bookingId: BookingId | null;
   reporterId: UserId;
   description: string;
   state: "open" | "under_review" | "resolved" | "closed";
@@ -246,7 +246,7 @@ export function mapVerification(row: VerificationRow): Verification {
 export function mapSafeguardingReport(row: SafeguardingReportRow): SafeguardingReport {
   return {
     id: asSafeguardingReportId(row.id),
-    bookingId: asBookingId(row.bookingId),
+    bookingId: row.bookingId ? asBookingId(row.bookingId) : null,
     reporterId: asUserId(row.reporterId),
     description: row.description,
     state: row.state,

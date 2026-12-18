@@ -91,7 +91,9 @@ export function transition(
       return ok({ status: "in_progress" });
     }
     case "mark_complete": {
-      if (booking.status !== "in_progress") return invalidTransition(booking, event);
+      if (booking.status !== "in_progress" && booking.status !== "confirmed") {
+        return invalidTransition(booking, event);
+      }
       return ok({ status: "vendor_complete" });
     }
     case "customer_confirm_complete": {

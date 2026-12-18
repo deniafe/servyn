@@ -26,6 +26,7 @@ function estimatedDelivery(method: string): string {
     day: "numeric",
     month: "long",
     year: "numeric",
+    timeZone: "Europe/London",
   });
 }
 
@@ -60,7 +61,7 @@ export function OrderConfirmationClient({ order }: Props) {
         </p>
         <p className="mt-1 text-[12.5px] text-mut">
           Estimated delivery by{" "}
-          <span className="font-semibold text-ink">{estimated}</span>
+          <span className="font-semibold text-ink" suppressHydrationWarning>{estimated}</span>
         </p>
       </div>
 

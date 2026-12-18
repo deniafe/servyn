@@ -31,6 +31,7 @@ export function EnquiryRowCard({ enquiry, onViewDetails }: Props) {
             alt={enquiry.productTitle}
             width={56}
             height={56}
+            unoptimized
             className="size-full object-cover"
           />
         ) : (

@@ -9,6 +9,7 @@ import {
   CalendarDays,
   CheckCircle2,
   Clock,
+  CreditCard,
   Receipt,
   ShieldCheck,
   Star,
@@ -212,6 +213,7 @@ export function VendorDashboardHomeClient({
               { href: "/vendor/requests", icon: BookOpen, label: "Booking requests", sub: `${pendingCount} pending`, tint: "bg-gold-50" },
               { href: "/vendor/bookings", icon: CalendarDays, label: "All bookings", sub: "List & calendar view", tint: "bg-leaf-50" },
               { href: "/vendor/earnings", icon: Receipt, label: "Earnings & payouts", sub: "Balance & history", tint: "bg-mint" },
+              { href: "/vendor/connect", icon: CreditCard, label: "Payout setup", sub: "Stripe Connect onboarding", tint: "bg-gold-50" },
               { href: "/vendor/exports", icon: BarChart3, label: "Reports & exports", sub: "CSV, PDF, statements", tint: "bg-sky" },
             ].map(({ href, icon: Icon, label, sub, tint }) => (
               <Link
@@ -262,7 +264,16 @@ export function VendorDashboardHomeClient({
                   ) : (
                     <AlertCircle className="size-3.5 shrink-0 text-gold-500" aria-hidden="true" />
                   )}
-                  <span className={done ? "text-mut line-through" : "text-ink-2"}>{label}</span>
+                  {label.toLowerCase().includes("stripe") || label.toLowerCase().includes("payout") ? (
+                    <Link
+                      href="/vendor/connect"
+                      className={done ? "text-mut line-through hover:text-leaf-700" : "font-medium text-leaf-700 hover:underline"}
+                    >
+                      {label}
+                    </Link>
+                  ) : (
+                    <span className={done ? "text-mut line-through" : "text-ink-2"}>{label}</span>
+                  )}
                 </li>
               ))}
             </ul>

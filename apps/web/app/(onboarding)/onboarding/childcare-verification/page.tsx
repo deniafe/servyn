@@ -69,7 +69,7 @@ export default async function ChildcareVerificationPage() {
               Childcare enhanced verification
             </h1>
             <p className="mt-1 text-[13.5px] text-mut">
-              Upload all five documents and accept the safeguarding policy before you can publish
+              Upload all six documents and accept the safeguarding policy before you can publish
               childcare listings. Servyn verifies your ID and current DBS certificate — we do not
               certify suitability.
             </p>

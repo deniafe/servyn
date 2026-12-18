@@ -10,6 +10,7 @@ import { createVendorRepository } from "@servyn/domain-catalog";
 import { createCommerceRepository } from "@servyn/domain-commerce";
 import { asOrderId } from "@servyn/core";
 import { inngest } from "@/inngest/client";
+import { appendStatusHistory } from "@/lib/order-status";
 import { getStripeClient } from "@/lib/stripe";
 
 const logger = createLogger({ service: "web", module: "api.webhooks.stripe" });
@@ -102,24 +103,32 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
                 }
               }
 
-              await txCommerce.updateOrderStatus(orderId, "confirmed");
+              const nextDelivery = appendStatusHistory(order.delivery, "confirmed");
+              await txCommerce.updateOrderStatus(orderId, "confirmed", nextDelivery);
               await txCommerce.clearCartForUser(order.customerId);
             });
 
             if (pi.metadata.customerId) {
-              await inngest.send({
-                name: "notification/send",
-                data: {
-                  userId: pi.metadata.customerId,
-                  eventType: "order_placed",
-                  channels: ["email", "in_app"],
-                  inApp: {
-                    title: "Order confirmed",
-                    body: "Your order has been placed.",
-                    url: `/orders/${String(orderId)}`,
+              try {
+                await inngest.send({
+                  name: "notification/send",
+                  data: {
+                    userId: pi.metadata.customerId,
+                    eventType: "order_placed",
+                    channels: ["email", "in_app"],
+                    inApp: {
+                      title: "Order confirmed",
+                      body: "Your order has been placed.",
+                      url: `/orders/${String(orderId)}`,
+                    },
                   },
-                },
-              });
+                });
+              } catch (inngestErr) {
+                logger.warn("stripe_order_inngest_send_failed", {
+                  orderId: String(orderId),
+                  error: inngestErr instanceof Error ? inngestErr.message : String(inngestErr),
+                });
+              }
             }
             logger.info("stripe_order_confirmed", { orderId: String(orderId), piId: pi.id });
           } else {

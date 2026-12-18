@@ -1,12 +1,15 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
+import { asUserId } from "@servyn/core";
 import { getDb } from "@servyn/db";
 import {
   createCatalogRepository,
   createProductRepository,
   productRecordToDto,
 } from "@servyn/domain-catalog";
+import { createCommerceRepository } from "@servyn/domain-commerce";
+import { createNotificationsRepository } from "@servyn/domain-notifications";
 import { createLogger } from "@servyn/observability";
 import { UpdateProductInputSchema } from "@servyn/shared";
 import { requireRole } from "@/lib/auth";
@@ -97,6 +100,41 @@ export async function PATCH(
 
     // U24: durable back-in-stock fan-out — fire-and-forget, never blocks the PATCH.
     if (parsed.data.stock !== undefined && parsed.data.stock !== existing.stock) {
+      if (existing.stock === 0 && updated.stock > 0) {
+        try {
+          const commerceRepo = createCommerceRepository(db);
+          const notifRepo = createNotificationsRepository(db);
+          const alerts = await commerceRepo.listUnnotifiedStockAlerts(id);
+          const category = await createCatalogRepository(db).findCategoryById(updated.categoryId);
+          const productUrl = `/market/${category?.slug ?? "market"}/${updated.slug}`;
+          const inAppAlertIds: string[] = [];
+          for (const alert of alerts) {
+            if (alert.userId) {
+              await notifRepo.insertNotification({
+                userId: asUserId(alert.userId),
+                channel: "in_app",
+                type: "product_back_in_stock",
+                payload: {
+                  title: "Back in stock",
+                  body: `${updated.title} is back in stock.`,
+                  url: productUrl,
+                },
+                readAt: null,
+              });
+              inAppAlertIds.push(alert.id);
+            }
+          }
+          if (!process.env["INNGEST_EVENT_KEY"] && inAppAlertIds.length > 0) {
+            await commerceRepo.markStockAlertsNotified(inAppAlertIds);
+          }
+        } catch (inAppErr) {
+          logger.warn("product_back_in_stock_in_app_failed", {
+            productId: id,
+            error: inAppErr instanceof Error ? inAppErr.message : String(inAppErr),
+          });
+        }
+      }
+
       await inngest
         .send({
           name: "product/stock.updated",

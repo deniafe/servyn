@@ -1,10 +1,11 @@
 import "server-only";
 import { Suspense } from "react";
+import { forbidden } from "next/navigation";
 import type { Metadata } from "next";
 import { requireAdminPermission } from "@/lib/auth";
-import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
-import { getDb } from "@servyn/db";
+import { desc, eq, getDb, supportTickets, users } from "@servyn/db";
 import { createAdminRepository } from "@servyn/domain-admin";
+import { ERASURE_TICKET_SUBJECT } from "@servyn/domain-gdpr";
 import { AdminDataRightsClient } from "@/components/admin/users/AdminDataRightsClient";
 
 export const metadata: Metadata = {
@@ -14,12 +15,27 @@ export const metadata: Metadata = {
 
 async function AdminDataRightsContent() {
   const gate = await requireAdminPermission("admin.data_rights.manage");
-  if (!gate.allowed) return <AdminForbiddenCard />;
+  if (!gate.allowed) forbidden();
 
-  const repo = createAdminRepository(getDb());
-  const [gdprJobs, auditJobs] = await Promise.all([
+  const db = getDb();
+  const repo = createAdminRepository(db);
+  const [gdprJobs, auditJobs, erasureRows] = await Promise.all([
     repo.findExportJobsForAdmin({ kind: "gdpr_export", limit: 50 }),
     repo.findExportJobsForAdmin({ kind: "audit_log", limit: 25 }),
+    db
+      .select({
+        id: supportTickets.id,
+        userId: supportTickets.userId,
+        userEmail: users.email,
+        userStatus: users.status,
+        state: supportTickets.state,
+        createdAt: supportTickets.createdAt,
+      })
+      .from(supportTickets)
+      .leftJoin(users, eq(supportTickets.userId, users.id))
+      .where(eq(supportTickets.subject, ERASURE_TICKET_SUBJECT))
+      .orderBy(desc(supportTickets.createdAt))
+      .limit(50),
   ]);
   const exportJobs = [...gdprJobs, ...auditJobs].sort((a, b) => {
     const aMs = a.createdAt instanceof Date ? a.createdAt.getTime() : Date.parse(String(a.createdAt));
@@ -36,6 +52,14 @@ async function AdminDataRightsContent() {
       j.createdAt instanceof Date ? j.createdAt.toISOString() : String(j.createdAt),
   }));
 
+  const serializedErasures = erasureRows.map((r) => ({
+    id: r.id,
+    userId: r.userId,
+    userEmail: r.userStatus === "deleted" ? "Anonymised (deleted)" : (r.userEmail ?? r.userId),
+    state: r.state,
+    createdAt: r.createdAt instanceof Date ? r.createdAt.toISOString() : String(r.createdAt),
+  }));
+
   return (
     <div>
       <div className="mb-7">
@@ -49,7 +73,7 @@ async function AdminDataRightsContent() {
           GDPR export jobs and erasure requests (Subject Access Requests).
         </p>
       </div>
-      <AdminDataRightsClient exportJobs={serialized} />
+      <AdminDataRightsClient exportJobs={serialized} erasureRequests={serializedErasures} />
     </div>
   );
 }

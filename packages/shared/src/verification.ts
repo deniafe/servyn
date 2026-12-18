@@ -6,6 +6,7 @@ export const VERIFICATION_KINDS = [
   "dbs",
   "qualification",
   "reference",
+  "insurance",
 ] as const;
 export const VerificationKindDtoSchema = z.enum(VERIFICATION_KINDS);
 export type VerificationKindDto = z.infer<typeof VerificationKindDtoSchema>;

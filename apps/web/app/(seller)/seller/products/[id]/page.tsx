@@ -38,7 +38,7 @@ async function EditProductContent({ id }: { id: string }) {
     <div className="space-y-6">
       <ProductStatusBar product={product} />
       <div className="rounded-[22px] border border-line bg-surface p-6 shadow-soft sm:p-8">
-        <ProductEditorForm categories={categories} initialValues={product} />
+        <ProductEditorForm key={product.id} categories={categories} initialValues={product} />
       </div>
     </div>
   );

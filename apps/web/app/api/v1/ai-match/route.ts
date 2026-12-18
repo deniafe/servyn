@@ -20,6 +20,14 @@ function parseMaxTokens(): number {
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  const current = await getCurrentIdentity();
+  if (current?.impersonatedBy) {
+    return NextResponse.json(
+      { ok: false, error: { code: "IMPERSONATION_READ_ONLY", message: "AI Match is disabled during read-only impersonation." } },
+      { status: 403 },
+    );
+  }
+
   const ip = getClientIp(req);
   const rateLimitError = await enforceRateLimit("aiMatch", ip);
   if (rateLimitError) return rateLimitError;
@@ -44,7 +52,6 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     ? await resolvePostcode(parsed.data.location)
     : null;
 
-  const current = await getCurrentIdentity();
   const hasConsent = current
     ? current.identity.user.consentPreferences?.ai_match === true
     : req.headers.get("x-sv-ai-consent") === "1";

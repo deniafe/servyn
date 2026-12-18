@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Package, ShoppingBag, Store, TrendingUp } from "lucide-react";
+import { AlertTriangle, Package, ShoppingBag, Store, TrendingUp } from "lucide-react";
 import type { ProductDto } from "@servyn/shared";
 import { VendorAiCoachCard } from "@/components/vendor/VendorAiCoachCard";
 
@@ -11,10 +11,16 @@ interface Props {
   initialProducts: ProductDto[];
 }
 
-export function SellerDashboardHomeClient({ storefrontName, initialProducts }: Props) {
+export function SellerDashboardHomeClient({
+  storefrontName,
+  initialProducts,
+}: Props) {
   const active = initialProducts.filter((p) => p.listingStatus === "active");
   const draft = initialProducts.filter(
     (p) => p.listingStatus === "draft" || p.listingStatus === "paused",
+  );
+  const lowStock = initialProducts.filter(
+    (p) => p.listingStatus !== "deleted" && p.stock <= 5,
   );
 
   const stockValue = active.reduce((sum, p) => sum + p.priceMinor * p.stock, 0);
@@ -82,6 +88,23 @@ export function SellerDashboardHomeClient({ storefrontName, initialProducts }: P
           </div>
         </div>
       </div>
+
+      {/* Low-stock alert */}
+      {lowStock.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gold-300 bg-butter/40 px-5 py-3.5 text-[13px] text-butter-d">
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+            <span>
+              <strong>{lowStock.length}</strong> product{lowStock.length === 1 ? " is" : "s are"} low or out of stock:{" "}
+              {lowStock.slice(0, 3).map((p) => `${p.title} (${p.stock})`).join(", ")}
+              {lowStock.length > 3 ? "…" : ""}
+            </span>
+          </div>
+          <Link href="/seller/products" className="font-semibold underline">
+            Manage stock
+          </Link>
+        </div>
+      )}
 
       {/* Quick nav */}
       <VendorAiCoachCard role="seller" />

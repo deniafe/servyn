@@ -34,4 +34,11 @@ describe("getFeatureFlag", () => {
     expect(await getFeatureFlag("childcare.enhanced", "usr_1", mockClient)).toBe(true);
     expect(mockClient.isFeatureEnabled).toHaveBeenCalledWith("childcare.enhanced", "usr_1");
   });
+
+  it("falls back to env kill-switch when PostHog client is not configured", async () => {
+    process.env["FEATURE_PAYMENTS_PROTECTED_RELEASE"] = "true";
+    delete process.env["NEXT_PUBLIC_POSTHOG_KEY"];
+
+    expect(await getFeatureFlag("payments.protected_release", "usr_1")).toBe(true);
+  });
 });

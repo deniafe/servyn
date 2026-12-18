@@ -77,9 +77,11 @@ async function CompletionContent({ params }: { params: Promise<{ id: string }> }
           </span>
         </p>
         <p className="mt-2.5 text-[13.5px] leading-[1.6] text-ink-2">
-          {vendorName} marked this service complete. Confirm when you&apos;re happy —
-          or report a problem to pause the payment. If you do nothing, the payment
-          releases automatically 48 hours after the service was marked complete.
+          {booking.status === "vendor_complete"
+            ? `${vendorName} marked this service complete. Confirm when you're happy — or report a problem to pause the payment. If you do nothing, the payment releases automatically 48 hours after the service was marked complete.`
+            : booking.status === "completed"
+              ? `This service has been confirmed complete and the protected payment has been released.`
+              : `This booking is currently ${booking.status.replace(/_/g, " ")}. Completion confirmation becomes available once ${vendorName} marks the service complete.`}
         </p>
       </div>
 

@@ -16,7 +16,7 @@ export function SafeguardingReportForm({ bookingId, userEmail }: SafeguardingRep
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!bId.trim() || description.trim().length < 10) return;
+    if (description.trim().length < 10) return;
     setPending(true);
     setError(null);
 
@@ -25,7 +25,7 @@ export function SafeguardingReportForm({ bookingId, userEmail }: SafeguardingRep
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          bookingId: bId.trim(),
+          bookingId: bId.trim() || undefined,
           description: description.trim(),
         }),
       });
@@ -63,7 +63,7 @@ export function SafeguardingReportForm({ bookingId, userEmail }: SafeguardingRep
     <form onSubmit={handleSubmit} className="space-y-5">
       <div>
         <label htmlFor="sg-booking-id" className="block text-[12.5px] font-semibold text-ink-2">
-          Booking reference
+          Booking reference <span className="font-normal text-mut">(optional)</span>
         </label>
         <input
           id="sg-booking-id"
@@ -115,7 +115,7 @@ export function SafeguardingReportForm({ bookingId, userEmail }: SafeguardingRep
 
       <button
         type="submit"
-        disabled={pending || !bId.trim() || description.trim().length < 10}
+        disabled={pending || description.trim().length < 10}
         className="w-full rounded-full bg-leaf-800 px-5 py-2.5 text-[13.5px] font-semibold text-cream hover:bg-leaf-700 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
       >
         {pending ? "Submitting…" : "Submit safeguarding report"}

@@ -57,7 +57,7 @@ const DISPUTE_REASONS = [
 
 export function MessagesWorkspace({ customerName }: { customerName: string }) {
   const searchParams = useSearchParams();
-  const threadParam = searchParams.get("thread");
+  const threadParam = searchParams.get("thread") ?? searchParams.get("conversation");
 
   const { conversations, invoices, reviews, currentUserId } = useDemoFlow();
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
@@ -334,11 +334,19 @@ export function MessagesWorkspace({ customerName }: { customerName: string }) {
                     i.status === "disputed"),
               );
 
+              const rowIsProvider = Boolean(
+                currentUserId && conv.providerUserId === currentUserId,
+              );
+              const rowCounterpartyName = rowIsProvider ? conv.customerName : conv.providerName;
+
               return (
                 <div key={conv.id} className="group relative">
                   <button
                     type="button"
                     onClick={() => {
+                      if (conv.id !== selectedId) {
+                        setDraft("");
+                      }
                       setSelectedId(conv.id);
                       setMobileShowChat(true);
                     }}
@@ -365,7 +373,7 @@ export function MessagesWorkspace({ customerName }: { customerName: string }) {
                       ) : null}
                     </div>
                     <p className="mt-1 truncate font-serif text-sm font-semibold text-cream">
-                      {isRealProviderThread ? conv.customerName : conv.providerName}
+                      {rowCounterpartyName}
                     </p>
                     <p className="truncate text-[11.5px] text-cream-75">{conv.listingTitle}</p>
                     {lastMsg ? (
@@ -376,9 +384,7 @@ export function MessagesWorkspace({ customerName }: { customerName: string }) {
                   {!convHasActiveOrder ? (
                     <button
                       type="button"
-                      aria-label={`Delete conversation with ${
-                        isRealProviderThread ? conv.customerName : conv.providerName
-                      }`}
+                      aria-label={`Delete conversation with ${rowCounterpartyName}`}
                       title="Delete conversation"
                       onClick={(e) => {
                         e.stopPropagation();
@@ -418,7 +424,10 @@ export function MessagesWorkspace({ customerName }: { customerName: string }) {
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={() => setMobileShowChat(false)}
+                  onClick={() => {
+                    setDraft("");
+                    setMobileShowChat(false);
+                  }}
                   aria-label="Back to conversations"
                   className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-line-2 bg-surface text-ink lg:hidden"
                 >

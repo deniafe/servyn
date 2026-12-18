@@ -11,6 +11,8 @@ export interface TimelineEventItem {
   readonly reason?: string | null;
   readonly proposedAt?: string | null;
   readonly capturedVia?: string | null;
+  readonly actor?: "customer" | "vendor" | "admin" | "system" | null;
+  readonly adminNote?: string | null;
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -61,17 +63,30 @@ export function StatusTimeline({
   events,
   currentStatus,
   customerId,
+  viewerRole = "customer",
 }: {
   events: ReadonlyArray<TimelineEventItem>;
   currentStatus: string;
   customerId: string;
+  viewerRole?: "customer" | "vendor";
 }) {
   return (
     <ol className="space-y-4">
       {events.map((ev, idx) => {
         const isLast = idx === events.length - 1;
         const label = STATUS_LABELS[ev.status] ?? ev.status;
-        const actorLabel = ev.actorId === customerId ? "You" : "Vendor";
+        const actorLabel =
+          ev.actor === "admin"
+            ? "Servyn Admin"
+            : ev.actor === "system"
+              ? "System"
+              : ev.actorId === customerId
+                ? viewerRole === "customer"
+                  ? "You"
+                  : "Customer"
+                : viewerRole === "vendor"
+                  ? "You"
+                  : "Vendor";
 
         return (
           <li key={ev.id} className="relative flex gap-3.5 pl-1">
@@ -102,6 +117,9 @@ export function StatusTimeline({
               </div>
 
               {ev.reason && <p className="mt-1 text-[13px] text-ink-2">{ev.reason}</p>}
+              {ev.adminNote && ev.adminNote !== ev.reason && (
+                <p className="mt-1 text-[12.5px] text-mut">Admin note: {ev.adminNote}</p>
+              )}
               {ev.proposedAt && (
                 <p className="mt-1 text-[13px] text-ink-2">
                   Proposed new time:{" "}

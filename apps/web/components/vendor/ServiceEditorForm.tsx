@@ -105,7 +105,9 @@ export function ServiceEditorForm({
     })();
   }, []);
 
-  const selectedCategory = categories.find((c) => c.id === categoryId);
+  const selectedCategory =
+    categories.find((c) => c.id === categoryId) ??
+    categories.flatMap((c) => c.children ?? []).find((c) => c.id === categoryId);
 
   async function handleSave(publish: boolean) {
     const parsedPrice = Number.parseFloat(priceGBP);
@@ -244,11 +246,22 @@ export function ServiceEditorForm({
             onChange={(e) => setCategoryId(e.target.value)}
             className="w-full rounded-md border-[1.5px] border-line-2 bg-surface-2 px-3.5 py-2.5 text-[14px] font-medium text-ink focus:border-gold-500 focus:bg-surface focus:outline-none"
           >
-            {categories.map((cat) => (
-              <option key={cat.id} value={cat.id}>
-                {cat.name}
-              </option>
-            ))}
+            {categories.map((cat) =>
+              cat.children && cat.children.length > 0 ? (
+                <optgroup key={cat.id} label={cat.name}>
+                  <option value={cat.id}>{cat.name} (General)</option>
+                  {cat.children.map((child) => (
+                    <option key={child.id} value={child.id}>
+                      {child.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name}
+                </option>
+              ),
+            )}
           </select>
         )}
       </div>

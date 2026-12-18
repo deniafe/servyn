@@ -116,7 +116,10 @@ export function AdminSafetyClient({ reports, activeStateLabel }: AdminSafetyClie
 
               <div className="mb-2 flex flex-wrap gap-4 text-[12px] text-mut">
                 <span>
-                  Booking: <span className="font-medium text-ink-2">{report.bookingId}</span>
+                  Booking:{" "}
+                  <span className="font-medium text-ink-2">
+                    {report.bookingId ?? "No booking linked"}
+                  </span>
                 </span>
                 <span>
                   Reporter: <span className="font-medium text-ink-2">{report.reporterId}</span>
@@ -192,7 +195,8 @@ export function AdminSafetyClient({ reports, activeStateLabel }: AdminSafetyClie
                   Safeguarding report
                 </DialogTitle>
                 <DialogDescription className="text-[12.5px] text-mut">
-                  Booking {selected.bookingId} · Reporter {selected.reporterId}
+                  {selected.bookingId ? `Booking ${selected.bookingId}` : "No booking linked"} · Reporter{" "}
+                  {selected.reporterId}
                 </DialogDescription>
               </DialogHeader>
 

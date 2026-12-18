@@ -68,11 +68,12 @@ export function OrderRowCard({ order, href, maskCustomer }: Props) {
             ? (order.customerDisplayName ?? "Customer")
             : (firstItem?.title ?? `${order.items.length} item${order.items.length !== 1 ? "s" : ""}`)}
         </p>
-        <p className="text-[11.5px] text-mut">
+        <p className="text-[11.5px] text-mut" suppressHydrationWarning>
           {new Date(order.createdAt).toLocaleDateString("en-GB", {
             day: "numeric",
             month: "short",
             year: "numeric",
+            timeZone: "Europe/London",
           })}
         </p>
       </div>

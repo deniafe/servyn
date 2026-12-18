@@ -1,7 +1,7 @@
 import "server-only";
+import { forbidden } from "next/navigation";
 import type { Metadata } from "next";
 import { requireAdminPermission } from "@/lib/auth";
-import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 import { getDb } from "@servyn/db";
 import { createAdminRepository } from "@servyn/domain-admin";
 import { AdminSlaSettingsForm } from "@/components/admin/sla/AdminSlaSettingsForm";
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 
 export default async function AdminSlaPage() {
   const gate = await requireAdminPermission("admin.sla.manage");
-  if (!gate.allowed) return <AdminForbiddenCard />;
+  if (!gate.allowed) forbidden();
 
   const repo = createAdminRepository(getDb());
   const config = await repo.getSlaConfig();

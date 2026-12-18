@@ -17,7 +17,7 @@ import { withTransaction, type DbExecutor } from "@servyn/db";
 export interface CreatePaymentIntentParams {
   bookingId: string;
   vendorId: string;
-  vendorStripeAccountId: string;
+  vendorStripeAccountId: string | null;
   /** Customer total in pence (from computeFee().customerTotal, accounts for on_top vs taken_out). */
   customerTotalMinor: number;
   platformFeeMinor: number;
@@ -79,7 +79,7 @@ export function createPaymentService(stripe: Stripe, db: DbExecutor) {
           metadata: {
             bookingId: params.bookingId,
             vendorId: params.vendorId,
-            vendorStripeAccountId: params.vendorStripeAccountId,
+            vendorStripeAccountId: params.vendorStripeAccountId ?? "",
             platform: "servyn",
           },
         },

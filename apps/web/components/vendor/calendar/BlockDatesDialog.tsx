@@ -78,6 +78,10 @@ interface BlockDatesDialogProps {
   preselectedDates?: string[];
   /** Active booking dates (ISO strings) for conflict detection */
   activeBookingDates?: string[];
+  /** Existing blocked dates */
+  blockedDates?: string[];
+  /** Existing override dates */
+  overrideDates?: string[];
 }
 
 export function BlockDatesDialog({
@@ -86,6 +90,8 @@ export function BlockDatesDialog({
   initialMode = "block",
   preselectedDates = [],
   activeBookingDates = [],
+  blockedDates = [],
+  overrideDates = [],
 }: BlockDatesDialogProps) {
   const [mode, setMode] = React.useState<"block" | "override">(initialMode);
   const [selected, setSelected] = React.useState<Set<string>>(new Set(preselectedDates));
@@ -96,6 +102,7 @@ export function BlockDatesDialog({
   const [showConflict, setShowConflict] = React.useState(false);
 
   const bookingDateSet = new Set(activeBookingDates);
+  const oppositeExceptionSet = new Set(mode === "override" ? blockedDates : overrideDates);
   const monthGrids = React.useMemo(() => buildMonthGrids(), []);
 
   // Reset form state each time the dialog opens (adjust state during render)
@@ -122,13 +129,15 @@ export function BlockDatesDialog({
   const conflictDates = [...selected].filter((d) => bookingDateSet.has(d));
   const conflictCount = conflictDates.length;
   const conflictEarliest = conflictDates.sort()[0] ?? null;
+  const exceptionConflictDates = [...selected].filter((d) => oppositeExceptionSet.has(d));
+  const exceptionConflictCount = exceptionConflictDates.length;
 
   async function handleSave(force = false) {
     if (selected.size === 0) {
       setError("Please select at least one date.");
       return;
     }
-    if (conflictCount > 0 && !force) {
+    if ((conflictCount > 0 || exceptionConflictCount > 0) && !force) {
       setShowConflict(true);
       return;
     }
@@ -309,6 +318,33 @@ export function BlockDatesDialog({
                 onSaveAnyway={() => handleSave(true)}
                 onCancel={() => setShowConflict(false)}
               />
+            </div>
+          )}
+
+          {showConflict && exceptionConflictCount > 0 && (
+            <div className="mt-4 rounded-md border border-gold-300 bg-butter/40 p-4 text-[13px] text-butter-d">
+              <p className="font-semibold">
+                {exceptionConflictCount} selected date{exceptionConflictCount === 1 ? "" : "s"}{" "}
+                currently {mode === "override" ? "blocked" : "using custom hours"} will be overwritten.
+              </p>
+              {conflictCount === 0 && (
+                <div className="mt-3 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleSave(true)}
+                    className="cursor-pointer rounded-full bg-leaf-800 px-3.5 py-1.5 text-[12px] font-semibold text-cream hover:bg-leaf-700"
+                  >
+                    Overwrite anyway
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowConflict(false)}
+                    className="cursor-pointer rounded-full border border-line-2 bg-surface px-3.5 py-1.5 text-[12px] font-semibold text-ink-2"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

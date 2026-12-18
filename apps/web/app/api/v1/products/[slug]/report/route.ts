@@ -27,6 +27,12 @@ export async function POST(
       { status: 401 },
     );
   }
+  if (session.impersonatedBy) {
+    return NextResponse.json(
+      { ok: false, error: { code: "FORBIDDEN", message: "This action is disabled during read-only impersonation." } },
+      { status: 403 },
+    );
+  }
   const rateLimited = await enforceRateLimit("report", session.identity.user.id);
   if (rateLimited) return rateLimited;
 
@@ -67,6 +73,16 @@ export async function POST(
       subject: `Listing report [${parsed.data.reason}]: ${record.title}${detailSuffix}`,
       state: "open",
       queue: "listing_reports",
+      notes: [
+        {
+          id: `report-${Date.now()}`,
+          adminId: "system",
+          text: `Product listing reported (listing: ${record.id}) — reason: ${parsed.data.reason}.`,
+          createdAt: new Date().toISOString(),
+          subjectKind: "listing",
+          subjectId: record.id,
+        },
+      ],
     });
 
     logger.info("listing_report_filed", {

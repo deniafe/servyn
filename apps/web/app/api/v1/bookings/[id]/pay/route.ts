@@ -40,6 +40,12 @@ export async function POST(
   ctx: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
   const session = await requireAuth();
+  if (session.impersonatedBy) {
+    return NextResponse.json(
+      { ok: false, error: { code: "IMPERSONATION_READ_ONLY", message: "Actions are disabled while impersonating a user." } },
+      { status: 403 },
+    );
+  }
   const rateLimited = await enforceRateLimit("api", session.identity.user.id as string);
   if (rateLimited) return rateLimited;
 
@@ -102,7 +108,32 @@ export async function POST(
       );
     }
     if (claim.existing) {
-      return NextResponse.json({ ok: true, data: { bookingId: claim.existing, replayed: true } });
+      let clientSecret: string | undefined;
+      if (protectedReleaseEnabled && process.env["STRIPE_SECRET_KEY"]) {
+        try {
+          const existingPayment = await createPaymentsRepository(getDb()).findPaymentByBookingId(
+            asBookingId(id),
+          );
+          if (existingPayment?.stripePaymentIntentId) {
+            const pi = await getStripeClient().paymentIntents.retrieve(
+              existingPayment.stripePaymentIntentId,
+            );
+            if (pi.client_secret) {
+              clientSecret = pi.client_secret;
+            }
+          }
+        } catch {
+          // Non-fatal fallback
+        }
+      }
+      return NextResponse.json({
+        ok: true,
+        data: {
+          bookingId: claim.existing,
+          replayed: true,
+          ...(clientSecret ? { clientSecret } : {}),
+        },
+      });
     }
   }
 
@@ -151,19 +182,6 @@ export async function POST(
     const vendor = await createVendorRepository(db).findVendorProfileById(
       booking.vendorId as string,
     );
-    if (!vendor?.stripeAccountId) {
-      await releaseIdempotencyKey("bookings.pay", idempotencyKey);
-      return NextResponse.json(
-        {
-          ok: false,
-          error: {
-            code: "CONFLICT",
-            message: "This vendor has not completed payment setup yet.",
-          },
-        },
-        { status: 409 },
-      );
-    }
 
     const feeConfig = getFeeConfig();
     const waiver = await createPaymentsRepository(db).findActiveFeeWaiverForVendor(
@@ -176,7 +194,7 @@ export async function POST(
     const intent = await paymentService.createPaymentIntent({
       bookingId: booking.id as string,
       vendorId: booking.vendorId as string,
-      vendorStripeAccountId: vendor.stripeAccountId,
+      vendorStripeAccountId: vendor?.stripeAccountId ?? null,
       customerTotalMinor: fee.customerTotal.amountMinor,
       platformFeeMinor: fee.platformFee.amountMinor,
       vendorShareMinor: fee.vendorShare.amountMinor,

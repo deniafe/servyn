@@ -219,10 +219,18 @@ export function createCommerceRepository(executor: DbExecutor) {
       return rows.map(mapOrder);
     },
 
-    async updateOrderStatus(id: OrderId, status: OrderStatus): Promise<Order> {
+    async updateOrderStatus(
+      id: OrderId,
+      status: OrderStatus,
+      delivery?: DeliveryDetails,
+    ): Promise<Order> {
       const [row] = await executor
         .update(orders)
-        .set({ status, updatedAt: new Date() })
+        .set({
+          status,
+          ...(delivery !== undefined ? { delivery } : {}),
+          updatedAt: new Date(),
+        })
         .where(eq(orders.id, id))
         .returning();
       if (!row) throw new Error(`Order ${id} not found`);
@@ -502,6 +510,19 @@ export function createCommerceRepository(executor: DbExecutor) {
       const [row] = await executor
         .update(orders)
         .set({ status: "refunded", delivery, updatedAt: new Date() })
+        .where(and(eq(orders.id, id), inArray(orders.status, [...allowedStatuses])))
+        .returning();
+      return row ? mapOrder(row) : null;
+    },
+
+    async cancelOrderIfAllowed(
+      id: OrderId,
+      allowedStatuses: ReadonlyArray<OrderStatus>,
+      delivery: DeliveryDetails,
+    ): Promise<Order | null> {
+      const [row] = await executor
+        .update(orders)
+        .set({ status: "cancelled", delivery, updatedAt: new Date() })
         .where(and(eq(orders.id, id), inArray(orders.status, [...allowedStatuses])))
         .returning();
       return row ? mapOrder(row) : null;

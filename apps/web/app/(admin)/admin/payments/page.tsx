@@ -1,7 +1,7 @@
 import "server-only";
 import type { Metadata } from "next";
+import { forbidden } from "next/navigation";
 import { requireAdminPermission } from "@/lib/auth";
-import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 import { getDb } from "@servyn/db";
 import { buildReconciliationSummary, createAdminRepository } from "@servyn/domain-admin";
 import { AdminPaymentsClient } from "@/components/admin/payments/AdminPaymentsClient";
@@ -17,7 +17,7 @@ interface Props {
 
 export default async function AdminPaymentsPage({ searchParams }: Props) {
   const gate = await requireAdminPermission("admin.payments.read");
-  if (!gate.allowed) return <AdminForbiddenCard />;
+  if (!gate.allowed) forbidden();
 
   const { state } = await searchParams;
   const repo = createAdminRepository(getDb());

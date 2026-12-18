@@ -1,7 +1,7 @@
 import "server-only";
+import { forbidden } from "next/navigation";
 import type { Metadata } from "next";
 import { requireAdminPermission } from "@/lib/auth";
-import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 import { getDb } from "@servyn/db";
 import { createAdminRepository } from "@servyn/domain-admin";
 import { resolveSiteUrl } from "@/lib/seo/metadata";
@@ -56,7 +56,7 @@ function getCategoryTint(slug: string): string {
 
 export default async function AdminRecruitmentPage() {
   const gate = await requireAdminPermission("admin.recruitment.manage");
-  if (!gate.allowed) return <AdminForbiddenCard />;
+  if (!gate.allowed) forbidden();
 
   const adminRepo = createAdminRepository(getDb());
   const siteUrl = resolveSiteUrl();

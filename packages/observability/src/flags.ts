@@ -45,7 +45,12 @@ export async function getFeatureFlag(
   }
 
   const client = clientOverride ?? getPostHogServerClient();
-  if (!client || !distinctId) {
+  if (!client) {
+    // When PostHog is not configured, fall back to the env kill-switch for
+    // validate-then-launch flags so preview/staging environments aren't dead-ended.
+    return flag in FLAG_KILL_SWITCH_ENV;
+  }
+  if (!distinctId) {
     return false;
   }
 

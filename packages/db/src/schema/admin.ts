@@ -23,6 +23,9 @@ export const supportTickets = pgTable(
       >(),
     body: text("body"), // optional detailed description (U29)
     notes: jsonb("notes"), // admin-only internal notes array (U29)
+    assignedAdminId: text("assigned_admin_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

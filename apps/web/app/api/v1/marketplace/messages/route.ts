@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { asConversationId, asOrderId, asUserId } from "@servyn/core";
 import { eq, getDb, liveConversations, liveMessages } from "@servyn/db";
+import { createCommerceRepository } from "@servyn/domain-commerce";
 import { createMessagingRepository } from "@servyn/domain-messaging";
 import { getCurrentIdentity } from "@/lib/auth";
 
@@ -45,10 +47,57 @@ export async function POST(request: Request): Promise<NextResponse> {
       .limit(1);
 
     if (!conv) {
-      return NextResponse.json(
-        { ok: false, error: { code: "NOT_FOUND", message: "Conversation not found" } },
-        { status: 404 },
+      // Fallback: check order-linked `conversations` table
+      const messagingRepo = createMessagingRepository(db);
+      const orderConv = await messagingRepo.findConversationById(
+        asConversationId(parsed.data.conversationId),
       );
+      if (!orderConv || !orderConv.orderId) {
+        return NextResponse.json(
+          { ok: false, error: { code: "NOT_FOUND", message: "Conversation not found" } },
+          { status: 404 },
+        );
+      }
+      const order = await createCommerceRepository(db).findOrderById(
+        asOrderId(String(orderConv.orderId)),
+      );
+      if (
+        !order ||
+        (String(order.customerId) !== user.id && String(order.sellerId) !== user.id)
+      ) {
+        return NextResponse.json(
+          { ok: false, error: { code: "FORBIDDEN", message: "Not part of this conversation" } },
+          { status: 403 },
+        );
+      }
+      const otherId = String(order.customerId) === user.id ? String(order.sellerId) : String(order.customerId);
+      const blocked = await messagingRepo.isBlockedBetween(user.id, otherId);
+      if (blocked) {
+        return NextResponse.json(
+          { ok: false, error: { code: "USER_BLOCKED", message: "You cannot message this user." } },
+          { status: 403 },
+        );
+      }
+      const msg = await messagingRepo.insertMessage({
+        conversationId: orderConv.id,
+        senderId: asUserId(user.id),
+        body: parsed.data.text,
+      });
+      const senderRole = String(order.sellerId) === user.id ? "provider" : "customer";
+      const safeSenderName =
+        senderRole === "provider"
+          ? (current.identity.vendorProfile?.businessName ?? "Seller")
+          : (current.identity.customerProfile?.displayName ?? "Customer");
+      return NextResponse.json({
+        ok: true,
+        message: {
+          id: String(msg.id),
+          sender: senderRole,
+          senderName: safeSenderName,
+          text: parsed.data.text,
+          at: msg.createdAt.toISOString(),
+        },
+      });
     }
 
     if (conv.customerUserId !== user.id && conv.providerUserId !== user.id) {

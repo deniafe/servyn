@@ -1,4 +1,5 @@
 import type { Verification, VendorProfile } from "./repository";
+import type { VerificationKind } from "./schema";
 
 /**
  * The standard (non-childcare) required verification kinds.
@@ -17,11 +18,9 @@ export const STANDARD_REQUIRED_KINDS: readonly ("identity" | "business")[] = [
  */
 export function getRequiredKinds(
   trustTier: "standard" | "enhanced",
-): Array<"identity" | "business" | "dbs" | "qualification" | "reference"> {
+): Array<VerificationKind> {
   if (trustTier === "enhanced") {
-    // Enhanced path is U21; return standard for now so U20 doesn't break
-    // when enhanced categories are encountered before U21 is built.
-    return ["identity", "business", "dbs", "qualification", "reference"];
+    return ["identity", "business", "dbs", "qualification", "reference", "insurance"];
   }
   return ["identity", "business"];
 }
@@ -32,8 +31,8 @@ export function getRequiredKinds(
  */
 export function getMissingKinds(
   verificationList: Verification[],
-  required: Array<"identity" | "business" | "dbs" | "qualification" | "reference">,
-): Array<"identity" | "business" | "dbs" | "qualification" | "reference"> {
+  required: Array<VerificationKind>,
+): Array<VerificationKind> {
   return required.filter((kind) => {
     const v = verificationList.find((x) => x.kind === kind);
     return !v || v.state === "unverified" || v.state === "rejected" || v.state === "expired";
@@ -51,7 +50,7 @@ export function getMissingKinds(
  */
 export function computeRolledUpStatus(
   verificationList: Verification[],
-  required: Array<"identity" | "business" | "dbs" | "qualification" | "reference">,
+  required: Array<VerificationKind>,
 ): "unverified" | "pending" | "verified" | "rejected" {
   const relevant = required.map((kind) => verificationList.find((v) => v.kind === kind));
 
@@ -83,7 +82,7 @@ export function canPublishListing(
  *
  * Returns true only when ALL of the following hold:
  *   - The vendor has explicitly accepted the safeguarding policy
- *   - All five enhanced kinds (identity, business, dbs, qualification, reference)
+ *   - All six enhanced kinds (identity, business, dbs, qualification, reference, insurance)
  *     are present and in "verified" state (none missing, rejected, or expired)
  *   - vendor.verificationStatus === "verified"
  *

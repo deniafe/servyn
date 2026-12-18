@@ -328,9 +328,17 @@ export function CustomSignInForm({ redirectUrl = "/dashboard", hideSignUpLink = 
         </div>
 
         <div className="space-y-1.5">
-          <label htmlFor="signin-password" className="block text-xs font-semibold text-ink-2">
-            Password
-          </label>
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="signin-password" className="block text-xs font-semibold text-ink-2">
+              Password
+            </label>
+            <Link
+              href="/forgot-password"
+              className="text-xs font-medium text-leaf-700 hover:text-leaf-900 hover:underline"
+            >
+              Forgot password?
+            </Link>
+          </div>
           <div className="relative">
             <input
               id="signin-password"

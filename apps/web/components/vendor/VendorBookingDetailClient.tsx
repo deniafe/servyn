@@ -204,6 +204,7 @@ export function VendorBookingDetailClient({ booking, events, customerId }: Props
             events={events}
             currentStatus={booking.status}
             customerId={customerId}
+            viewerRole="vendor"
           />
         </section>
       )}
@@ -219,36 +220,46 @@ export function VendorBookingDetailClient({ booking, events, customerId }: Props
             Accept or decline
           </button>
         )}
-        {(booking.status === "accepted" || booking.status === "confirmed") && (
+        {(booking.status === "accepted" ||
+          booking.status === "confirmed" ||
+          booking.status === "in_progress") && (
           <>
-            <button
-              type="button"
-              onClick={() => setProposeOpen(true)}
-              className="cursor-pointer rounded-full border border-line-2 bg-surface-2 px-5 py-2.5 text-[13px] font-semibold text-ink-2 hover:border-leaf-500 hover:text-ink"
-            >
-              Propose new time
-            </button>
-            <button
-              type="button"
-              onClick={() => setCompleteOpen(true)}
-              className="cursor-pointer rounded-full bg-leaf-800 px-5 py-2.5 text-[13px] font-semibold text-cream hover:bg-leaf-700"
-            >
-              Mark complete
-            </button>
-            <button
-              type="button"
-              onClick={() => setNoShowOpen(true)}
-              className="cursor-pointer rounded-full border border-line-2 bg-surface-2 px-5 py-2.5 text-[13px] font-semibold text-ink-2 hover:border-leaf-500 hover:text-ink"
-            >
-              Report no-show
-            </button>
-            <button
-              type="button"
-              onClick={() => setCancelOpen(true)}
-              className="cursor-pointer rounded-full border border-blush bg-blush px-5 py-2.5 text-[13px] font-semibold text-blush-d hover:brightness-95"
-            >
-              Cancel booking
-            </button>
+            {(booking.status === "accepted" || booking.status === "confirmed") && (
+              <button
+                type="button"
+                onClick={() => setProposeOpen(true)}
+                className="cursor-pointer rounded-full border border-line-2 bg-surface-2 px-5 py-2.5 text-[13px] font-semibold text-ink-2 hover:border-leaf-500 hover:text-ink"
+              >
+                Propose new time
+              </button>
+            )}
+            {(booking.status === "confirmed" || booking.status === "in_progress") && (
+              <button
+                type="button"
+                onClick={() => setCompleteOpen(true)}
+                className="cursor-pointer rounded-full bg-leaf-800 px-5 py-2.5 text-[13px] font-semibold text-cream hover:bg-leaf-700"
+              >
+                Mark complete
+              </button>
+            )}
+            {booking.status === "confirmed" && (
+              <button
+                type="button"
+                onClick={() => setNoShowOpen(true)}
+                className="cursor-pointer rounded-full border border-line-2 bg-surface-2 px-5 py-2.5 text-[13px] font-semibold text-ink-2 hover:border-leaf-500 hover:text-ink"
+              >
+                Report no-show
+              </button>
+            )}
+            {(booking.status === "accepted" || booking.status === "confirmed") && (
+              <button
+                type="button"
+                onClick={() => setCancelOpen(true)}
+                className="cursor-pointer rounded-full border border-blush bg-blush px-5 py-2.5 text-[13px] font-semibold text-blush-d hover:brightness-95"
+              >
+                Cancel booking
+              </button>
+            )}
           </>
         )}
       </div>

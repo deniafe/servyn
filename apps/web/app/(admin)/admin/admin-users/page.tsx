@@ -1,12 +1,12 @@
 import "server-only";
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { forbidden } from "next/navigation";
 import { requireAdminPermission } from "@/lib/auth";
 import { getDb } from "@servyn/db";
 import { createAdminRepository } from "@servyn/domain-admin";
 import { resolveSiteUrl } from "@/lib/seo/metadata";
 import { createLogger } from "@servyn/observability";
-import { AdminForbiddenCard } from "@/components/admin/AdminForbiddenCard";
 import { AdminUsersListClient } from "@/components/admin/admin-users/AdminUsersListClient";
 
 const logger = createLogger({ service: "web", module: "admin.admin-users" });
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 async function AdminAdminUsersContent() {
   const gate = await requireAdminPermission("admin.admins.manage");
   if (!gate.allowed) {
-    return <AdminForbiddenCard message="Only Super Admins can create, edit, or revoke admin accounts." />;
+    forbidden();
   }
 
   const repo = createAdminRepository(getDb());
